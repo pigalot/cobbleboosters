@@ -4,7 +4,6 @@ import dev.pigalot.cobbleboosters.booster.BoosterRevealPayload
 import dev.pigalot.cobbleboosters.card.CardTooltipData
 import dev.pigalot.cobbleboosters.card.TrainerCardItem
 import dev.pigalot.cobbleboosters.card.TrainerCardTooltipData
-import net.minecraft.world.item.ItemStack
 import dev.pigalot.cobbleboosters.client.card.BoosterRenderer
 import dev.pigalot.cobbleboosters.client.card.CardItemRenderer
 import dev.pigalot.cobbleboosters.client.card.CardPreviewTooltip
@@ -91,7 +90,9 @@ object CobbleBoostersClient : ClientModInitializer {
             }
         }
         ItemTooltipCallback.EVENT.register { stack, _, _, lines ->
-            val isCard = stack.has(ModComponents.CARD) || stack.has(ModComponents.TRAINER_CARD) || stack.has(ModComponents.ITEM_CARD) ||
+            val isCard = stack.has(ModComponents.CARD) ||
+                stack.has(ModComponents.TRAINER_CARD) ||
+                stack.has(ModComponents.ITEM_CARD) ||
                 stack.has(ModComponents.META_CARD)
             if (isCard && ClientConfig.current.cardPreview == ClientConfig.Preview.SHIFT && !Screen.hasShiftDown()) {
                 lines += Component.translatable("tooltip.cobbleboosters.card.preview_hint").withStyle(ChatFormatting.DARK_GRAY)

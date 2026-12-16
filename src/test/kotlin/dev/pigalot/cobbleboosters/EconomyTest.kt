@@ -214,7 +214,10 @@ class EconomyTest {
         // rarity_up +5 is capped at max_rarity (rare)
         val up = (rules.applyMeta(candy, pikachu, card, Random(1)) as Outcome.Ok).value
         assertEquals(parseId("rare"), up.card.rarity)
-        assertEquals("meta.too_high", (rules.applyMeta(candy, pikachu, up.copy(card = up.card.copy(rarity = parseId("ultra"))), Random(1)) as Outcome.Fail).reason)
+        assertEquals(
+            "meta.too_high",
+            (rules.applyMeta(candy, pikachu, up.copy(card = up.card.copy(rarity = parseId("ultra"))), Random(1)) as Outcome.Fail).reason
+        )
         assertEquals("meta.target", rules.metaProblem(candy, "trainer", parseId("common"), CardStatus.NONE)?.reason)
 
         // foil adds the finish and rolls a foil-only effect
@@ -244,7 +247,9 @@ class EconomyTest {
     @Test
     fun `booster meta slots pull meta cards`() {
         val booster = BoosterDefinition.parse(
-            parseId("meta_pack"), json("""{"slots":[{"count":2,"kind":"meta","meta_cards":["candy"]}]}""").asJsonObject, rarities,
+            parseId("meta_pack"),
+            json("""{"slots":[{"count":2,"kind":"meta","meta_cards":["candy"]}]}""").asJsonObject,
+            rarities,
         )
         val opener = BoosterOpener(data, metaCards = economy.metaCards.mapValues { it.value.card })
         val pulled = opener.open(booster, listOf(SpeciesEntry(pikachuId, 25, pikachu)), Random(1))

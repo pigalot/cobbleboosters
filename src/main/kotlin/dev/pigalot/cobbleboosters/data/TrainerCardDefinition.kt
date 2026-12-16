@@ -29,7 +29,10 @@ data class TrainerCardDefinition(
 ) {
     companion object {
         fun parse(
-            id: ResourceLocation, o: JsonObject, rarityIds: Set<ResourceLocation>, effectIds: Set<ResourceLocation>,
+            id: ResourceLocation,
+            o: JsonObject,
+            rarityIds: Set<ResourceLocation>,
+            effectIds: Set<ResourceLocation>,
             defaultCategory: String = "Trainer",
         ): TrainerCardDefinition {
             val rarity = parseId(o.get("rarity")?.asString ?: "common").also { require(it in rarityIds) { "unknown rarity $it" } }
@@ -60,6 +63,8 @@ data class TrainerCardDefinition(
                 val a = el.asJsonArray[0].asDouble
                 val b = el.asJsonArray[1].asDouble
                 minOf(a, b)..maxOf(a, b)
-            } else el.asDouble..el.asDouble
+            } else {
+                el.asDouble..el.asDouble
+            }
     }
 }

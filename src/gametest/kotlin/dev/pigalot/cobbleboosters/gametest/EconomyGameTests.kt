@@ -36,10 +36,21 @@ class EconomyGameTests : FabricGameTest {
 
     private fun card(species: String, rarity: String, status: CardStatus = CardStatus.NONE, vararg effects: Pair<String, Double>): ItemStack =
         ItemStack(ModItems.POKEMON_CARD).also {
-            it.set(ModComponents.CARD, CardData(ResourceLocation.parse("cobblemon:$species"), parseId(rarity), effects.map { (id, v) -> CardEffect(parseId(id), v) }))
+            it.set(
+                ModComponents.CARD,
+                CardData(
+                    ResourceLocation.parse("cobblemon:$species"),
+                    parseId(rarity),
+                    effects.map { (id, v) ->
+                        CardEffect(parseId(id), v)
+                    }
+                )
+            )
             if (status != CardStatus.NONE) it.set(ModComponents.CARD_STATUS, status)
         }
 
+    // Deprecated in vanilla as "for tests only", which is what this is.
+    @Suppress("DEPRECATION")
     private fun GameTestHelper.player(): ServerPlayer = makeMockServerPlayerInLevel().also { it.inventory.clearContent() }
 
     private fun workbench(player: ServerPlayer, actions: List<String> = WorkbenchOpenData.ALL, block: Boolean = true) =

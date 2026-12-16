@@ -114,6 +114,7 @@ class ModConfig {
             }
             // Write back so new fields appear in the file with their defaults.
             runCatching { Files.writeString(path, GSON.toJson(current)) }
+                .onFailure { CobbleBoosters.LOGGER.warn("Could not write {}: {}", path, it.message) }
         }
     }
 }

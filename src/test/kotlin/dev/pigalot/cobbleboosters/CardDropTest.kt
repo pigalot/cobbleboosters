@@ -26,18 +26,25 @@ class CardDropTest {
             parseId("rare") to json("""{"order":1,"weight":10}"""),
             parseId("hyper") to json("""{"order":2,"weight":1}"""),
         ),
-        effectJson = emptyMap(), poolJson = emptyMap(),
+        effectJson = emptyMap(),
+        poolJson = emptyMap(),
         ruleJson = mapOf(parseId("legendary") to json("""{"selector":{"label":"legendary"},"min_rarity":"rare"}""")),
         errors = errors,
         cardDropJson = drops.mapKeys { parseId(it.key) }.mapValues { json(it.value) },
     )
 
     /** Always rolls 0: every chance succeeds and the first weighted option is picked. */
-    private val lucky = object : Random() { override fun nextBits(bitCount: Int) = 0 }
+    private val lucky = object : Random() {
+        override fun nextBits(bitCount: Int) = 0
+    }
 
     @Test
     fun `chance combines base, species, shiny and card bonus`() {
-        val set = data(mapOf("c" to """{"trigger":"capture","chance":0.02,"shiny_multiplier":5,"chance_multipliers":[{"selector":{"label":"legendary"},"multiplier":3}]}"""))
+        val set = data(
+            mapOf(
+                "c" to """{"trigger":"capture","chance":0.02,"shiny_multiplier":5,"chance_multipliers":[{"selector":{"label":"legendary"},"multiplier":3}]}"""
+            )
+        )
         val rule = set.cardDrops.single()
         val r = CardDropRoller(set)
         assertEquals(0.02, r.chance(rule, pikachu, false, 0.0), 1e-9)

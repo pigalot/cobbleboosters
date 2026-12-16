@@ -61,9 +61,12 @@ data class WorkbenchCraftPayload(val kind: Int, val id: ResourceLocation, val ra
 
         val TYPE = CustomPacketPayload.Type<WorkbenchCraftPayload>(parseId("workbench_craft"))
         val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, WorkbenchCraftPayload> = StreamCodec.composite(
-            ByteBufCodecs.VAR_INT, WorkbenchCraftPayload::kind,
-            ResourceLocation.STREAM_CODEC, WorkbenchCraftPayload::id,
-            ResourceLocation.STREAM_CODEC, WorkbenchCraftPayload::rarity,
+            ByteBufCodecs.VAR_INT,
+            WorkbenchCraftPayload::kind,
+            ResourceLocation.STREAM_CODEC,
+            WorkbenchCraftPayload::id,
+            ResourceLocation.STREAM_CODEC,
+            WorkbenchCraftPayload::rarity,
             ::WorkbenchCraftPayload,
         )
     }

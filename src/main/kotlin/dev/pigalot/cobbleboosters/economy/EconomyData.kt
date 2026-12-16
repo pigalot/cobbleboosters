@@ -118,7 +118,12 @@ data class EconomyData(
         private fun rarityMap(o: JsonObject?, rarities: Set<ResourceLocation>, errors: MutableList<String>, what: String): Map<ResourceLocation, Int> =
             o?.entrySet()?.mapNotNull { (k, v) ->
                 val id = parseId(k)
-                if (id !in rarities) { errors += "$what: unknown rarity $id"; null } else id to v.asInt
+                if (id !in rarities) {
+                    errors += "$what: unknown rarity $id"
+                    null
+                } else {
+                    id to v.asInt
+                }
             }?.toMap() ?: emptyMap()
 
         /** Parses `economy/default.json`; [rarities] are the loaded rarity ids (for validation). */
@@ -150,7 +155,10 @@ data class EconomyData(
                 mergeKeep = merge.get("keep")?.asString ?: "best_effects",
                 mergeSteps = merge.getAsJsonObject("steps")?.entrySet()?.mapNotNull { (k, v) ->
                     val id = parseId(k)
-                    if (id !in rarities) { errors += "merge.steps: unknown rarity $id"; return@mapNotNull null }
+                    if (id !in rarities) {
+                        errors += "merge.steps: unknown rarity $id"
+                        return@mapNotNull null
+                    }
                     val s = v.asJsonObject
                     id to MergeStep(s.get("count")?.asInt ?: 2, s.get("dust")?.asInt ?: 0)
                 }?.toMap() ?: emptyMap(),

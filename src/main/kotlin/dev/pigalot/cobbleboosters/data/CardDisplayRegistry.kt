@@ -86,9 +86,12 @@ data class TrainerDisplay(
 
     companion object {
         private val TEXT: StreamCodec<ByteBuf, Triple<String, String, List<String>>> = StreamCodec.composite(
-            ByteBufCodecs.STRING_UTF8, { it.first },
-            ByteBufCodecs.STRING_UTF8, { it.second },
-            ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()), { it.third },
+            ByteBufCodecs.STRING_UTF8,
+            { it.first },
+            ByteBufCodecs.STRING_UTF8,
+            { it.second },
+            ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()),
+            { it.third },
             ::Triple,
         )
         val STREAM_CODEC: StreamCodec<ByteBuf, TrainerDisplay> = StreamCodec.composite(
@@ -171,7 +174,13 @@ object CardDisplayRegistry {
     }
 
     private fun customDisplay(t: TrainerCardDefinition) = TrainerDisplay(
-        t.id, t.name ?: "", t.category, t.description, t.color, t.icon?.toString() ?: "", t.rarity,
+        t.id,
+        t.name ?: "",
+        t.category,
+        t.description,
+        t.color,
+        t.icon?.toString() ?: "",
+        t.rarity,
         t.effects.map { e -> dev.pigalot.cobbleboosters.card.CardEffect(e.effect, (e.range.start + e.range.endInclusive) / 2) },
     )
 
@@ -205,7 +214,9 @@ object CardDisplayRegistry {
         val display = effects[id]
         val text = formatValue(value, display?.percent ?: false)
         return Component.translatableWithFallback(
-            "${CobbleBoosters.MOD_ID}.effect.${id.namespace}.${id.path}", "%s $id", text,
+            "${CobbleBoosters.MOD_ID}.effect.${id.namespace}.${id.path}",
+            "%s $id",
+            text,
         )
     }
 

@@ -53,8 +53,18 @@ object BoosterRenderer : BuiltinItemRendererRegistry.DynamicItemRenderer {
     }
 
     private fun quad(
-        pose: PoseStack, buffers: MultiBufferSource, texture: ResourceLocation,
-        x: Float, y: Float, w: Float, h: Float, z: Float, rgb: Int, light: Int, mirrored: Boolean = false, flipV: Boolean = false,
+        pose: PoseStack,
+        buffers: MultiBufferSource,
+        texture: ResourceLocation,
+        x: Float,
+        y: Float,
+        w: Float,
+        h: Float,
+        z: Float,
+        rgb: Int,
+        light: Int,
+        mirrored: Boolean = false,
+        flipV: Boolean = false,
     ) {
         val consumer = buffers.getBuffer(RenderType.text(texture))
         val m = pose.last().pose()
@@ -63,7 +73,13 @@ object BoosterRenderer : BuiltinItemRendererRegistry.DynamicItemRenderer {
             consumer.addVertex(m, px, py, z).setColor(color)
                 .setUv(if (mirrored) 1f - u else u, if (flipV) 1f - vv else vv).setLight(light)
         }
-        v(x, y + h, 0f, 1f); v(x + w, y + h, 1f, 1f); v(x + w, y, 1f, 0f); v(x, y, 0f, 0f)
-        v(x, y, 0f, 0f); v(x + w, y, 1f, 0f); v(x + w, y + h, 1f, 1f); v(x, y + h, 0f, 1f)
+        v(x, y + h, 0f, 1f)
+        v(x + w, y + h, 1f, 1f)
+        v(x + w, y, 1f, 0f)
+        v(x, y, 0f, 0f)
+        v(x, y, 0f, 0f)
+        v(x + w, y, 1f, 0f)
+        v(x + w, y + h, 1f, 1f)
+        v(x, y + h, 0f, 1f)
     }
 }

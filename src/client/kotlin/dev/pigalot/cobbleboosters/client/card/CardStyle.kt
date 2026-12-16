@@ -40,18 +40,30 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
         "dark" to 0x705746, "steel" to 0xB7B7CE, "fairy" to 0xD685AD,
     )
 
-    var width = 64f; private set
-    var height = 88f; private set
-    var art = Rect(6f, 13f, 52f, 40f); private set
-    var name = Rect(6f, 4f, 52f, 8f); private set
-    var info = Rect(6f, 56f, 52f, 24f); private set
-    var raritySymbol = Rect(44f, 80f, 16f, 6f); private set
-    var textColor = 0x202020; private set
-    var modelScale = 1f; private set
-    var typeColors: Map<String, Int> = DEFAULT_TYPE_COLORS; private set
-    var boosterWidth = 48f; private set
-    var boosterHeight = 80f; private set
-    var boosterArt = Rect(4f, 26f, 40f, 31f); private set
+    var width = 64f
+        private set
+    var height = 88f
+        private set
+    var art = Rect(6f, 13f, 52f, 40f)
+        private set
+    var name = Rect(6f, 4f, 52f, 8f)
+        private set
+    var info = Rect(6f, 56f, 52f, 24f)
+        private set
+    var raritySymbol = Rect(44f, 80f, 16f, 6f)
+        private set
+    var textColor = 0x202020
+        private set
+    var modelScale = 1f
+        private set
+    var typeColors: Map<String, Int> = DEFAULT_TYPE_COLORS
+        private set
+    var boosterWidth = 48f
+        private set
+    var boosterHeight = 80f
+        private set
+    var boosterArt = Rect(4f, 26f, 40f, 31f)
+        private set
 
     private var manager: ResourceManager? = null
     private val exists = HashMap<ResourceLocation, Boolean>()
@@ -75,7 +87,8 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
     }
 
     private fun reset() {
-        width = 64f; height = 88f
+        width = 64f
+        height = 88f
         art = Rect(6f, 13f, 52f, 40f)
         name = Rect(6f, 4f, 52f, 8f)
         info = Rect(6f, 56f, 52f, 24f)
@@ -83,7 +96,8 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
         textColor = 0x202020
         modelScale = 1f
         typeColors = DEFAULT_TYPE_COLORS
-        boosterWidth = 48f; boosterHeight = 80f
+        boosterWidth = 48f
+        boosterHeight = 80f
         boosterArt = Rect(4f, 26f, 40f, 31f)
     }
 
@@ -97,7 +111,10 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
         rect("rarity_symbol")?.let { raritySymbol = it }
         o.get("text_color")?.let { textColor = color(it.asString) }
         o.get("model_scale")?.let { modelScale = it.asFloat }
-        o.getAsJsonArray("booster_size")?.let { boosterWidth = it[0].asFloat; boosterHeight = it[1].asFloat }
+        o.getAsJsonArray("booster_size")?.let {
+            boosterWidth = it[0].asFloat
+            boosterHeight = it[1].asFloat
+        }
         rect("booster_art")?.let { boosterArt = it }
         o.getAsJsonObject("type_colors")?.let { tc ->
             typeColors = DEFAULT_TYPE_COLORS + tc.entrySet().associate { (k, v) -> k.lowercase() to color(v.asString) }
@@ -176,7 +193,12 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
      */
     fun trainerBackground(trainer: ResourceLocation, kind: String = "trainer"): Pair<ResourceLocation, Boolean> {
         val specific = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/$kind/${trainer.path}.png")
-        return if (has(specific)) specific to false else ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/$kind/default.png") to (kind != "meta") // meta: special art colours
+        return if (has(specific)) {
+            specific to false
+        } else {
+            ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/$kind/default.png") to
+                (kind != "meta") // meta: special art colours
+        }
     }
 
     /** A pack's own image (whole face), if a resource pack has one: `<ns>:textures/cobbleboosters/booster/<name>.png`. */

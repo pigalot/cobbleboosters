@@ -13,8 +13,6 @@ import dev.pigalot.cobbleboosters.data.DropTrigger
 import dev.pigalot.cobbleboosters.data.EffectDefinition
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
 import dev.pigalot.cobbleboosters.effect.EffectTypes
-import dev.pigalot.cobbleboosters.registry.ModComponents
-import dev.pigalot.cobbleboosters.registry.ModItems
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents
 import net.minecraft.network.chat.Component
 import net.minecraft.server.level.ServerPlayer
@@ -46,7 +44,13 @@ object CardDrops {
                 val losers = actor.getPlayerUUIDs().toSet()
                 for (player in event.battle.players) {
                     if (player.uuid in losers) continue
-                    handle(player, event.killed.originalPokemon, DropTrigger.DEFEAT, npcOwned = actor.type == ActorType.NPC, at = event.killed.entity?.position())
+                    handle(
+                        player,
+                        event.killed.originalPokemon,
+                        DropTrigger.DEFEAT,
+                        npcOwned = actor.type == ActorType.NPC,
+                        at = event.killed.entity?.position()
+                    )
                 }
             }
         }

@@ -76,7 +76,11 @@ data class BoosterDefinition(
                     itemCard = kind == "item",
                     metaCard = kind == "meta",
                 )
-            } ?: DEFAULT_SLOTS.filter { slot -> slot.rarityWeights.orEmpty().keys.all { it in rarityIds } && (slot.minRarity == null || slot.minRarity in rarityIds) }
+            }
+                ?: DEFAULT_SLOTS.filter { slot ->
+                    slot.rarityWeights.orEmpty().keys.all { it in rarityIds } &&
+                        (slot.minRarity == null || slot.minRarity in rarityIds)
+                }
             require(slots.isNotEmpty() && slots.all { it.count > 0 }) { "a booster needs at least one slot with count > 0" }
             return BoosterDefinition(
                 id = id,

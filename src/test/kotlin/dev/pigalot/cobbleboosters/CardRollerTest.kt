@@ -103,18 +103,22 @@ class CardRollerTest {
         val fire = parseId("fire_catch")
         fun card(species: String, rarity: String, value: Double) =
             dev.pigalot.cobbleboosters.card.CardData(
-                parseId("cobblemon:$species"), parseId(rarity),
+                parseId("cobblemon:$species"),
+                parseId(rarity),
                 listOf(dev.pigalot.cobbleboosters.card.CardEffect(fire, value)),
             )
         val plain = dev.pigalot.cobbleboosters.config.ModConfig.Stacking()
         val totals = dev.pigalot.cobbleboosters.effect.ActiveCardEffects.computeTotals(
             listOf(card("charmander", "common", 0.03), card("charmander", "rare", 0.07), card("vulpix", "common", 0.02)),
-            set, plain,
+            set,
+            plain,
         )
         assertEquals(0.09, totals[fire]!!, 1e-9)
 
         val capped = dev.pigalot.cobbleboosters.effect.ActiveCardEffects.computeTotals(
-            (1..20).map { card("mon$it", "rare", 0.08) }, set, plain,
+            (1..20).map { card("mon$it", "rare", 0.08) },
+            set,
+            plain,
         )
         assertEquals(0.5, capped[fire]!!, 1e-9)
     }
@@ -139,7 +143,9 @@ class CardRollerTest {
                 parseId("lure") to json("""{"type":"cobbleboosters:spawn_lure","stacking":{"max_cards":3,"falloff":0.8}}"""),
                 parseId("bad") to json("""{"type":"cobbleboosters:spawn_lure","stacking":{"falloff":2}}"""),
             ),
-            poolJson = emptyMap(), ruleJson = emptyMap(), errors = errors,
+            poolJson = emptyMap(),
+            ruleJson = emptyMap(),
+            errors = errors,
         )
         val lure = set.effects.getValue(parseId("lure"))
         assertEquals(3, lure.maxCards)

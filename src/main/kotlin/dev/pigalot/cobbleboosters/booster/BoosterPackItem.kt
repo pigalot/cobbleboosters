@@ -49,7 +49,13 @@ class BoosterPackItem(properties: Properties) : Item(properties) {
             player.displayClientMessage(Component.translatable("message.cobbleboosters.booster.unknown", id.toString()).withStyle(ChatFormatting.RED), true)
             return InteractionResultHolder.fail(stack)
         }
-        val cards = BoosterOpener(CardDataManager.data, CardDataManager.roller, CardDataManager.economy.metaCards.mapValues { it.value.card }).open(booster, SpeciesCatalog.all, Random.Default)
+        val cards = BoosterOpener(
+            CardDataManager.data,
+            CardDataManager.roller,
+            CardDataManager.economy.metaCards.mapValues {
+                it.value.card
+            }
+        ).open(booster, SpeciesCatalog.all, Random.Default)
         if (cards.isEmpty()) {
             player.displayClientMessage(Component.translatable("message.cobbleboosters.booster.empty").withStyle(ChatFormatting.RED), true)
             return InteractionResultHolder.fail(stack)
@@ -102,8 +108,10 @@ data class BoosterRevealPayload(val booster: ResourceLocation, val cards: List<I
     companion object {
         val TYPE = CustomPacketPayload.Type<BoosterRevealPayload>(parseId("booster_reveal"))
         val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, BoosterRevealPayload> = StreamCodec.composite(
-            ResourceLocation.STREAM_CODEC, BoosterRevealPayload::booster,
-            ItemStack.STREAM_CODEC.apply(ByteBufCodecs.list()), BoosterRevealPayload::cards,
+            ResourceLocation.STREAM_CODEC,
+            BoosterRevealPayload::booster,
+            ItemStack.STREAM_CODEC.apply(ByteBufCodecs.list()),
+            BoosterRevealPayload::cards,
             ::BoosterRevealPayload,
         )
     }

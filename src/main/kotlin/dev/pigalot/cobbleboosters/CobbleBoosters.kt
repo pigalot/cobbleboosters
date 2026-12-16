@@ -4,11 +4,11 @@ import dev.pigalot.cobbleboosters.booster.BoosterRevealPayload
 import dev.pigalot.cobbleboosters.booster.SpeciesCatalog
 import dev.pigalot.cobbleboosters.card.CardDrops
 import dev.pigalot.cobbleboosters.command.CardCommands
+import dev.pigalot.cobbleboosters.config.ModConfig
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.data.CardDisplaySyncPayload
 import dev.pigalot.cobbleboosters.economy.EconomySyncPayload
-import dev.pigalot.cobbleboosters.config.ModConfig
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
 import dev.pigalot.cobbleboosters.effect.CobblemonHooks
 import dev.pigalot.cobbleboosters.effect.ItemCardBattles

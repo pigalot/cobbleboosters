@@ -12,11 +12,11 @@ import dev.pigalot.cobbleboosters.booster.BoosterPackItem
 import dev.pigalot.cobbleboosters.booster.SpeciesCatalog
 import dev.pigalot.cobbleboosters.card.PokemonCardItem
 import dev.pigalot.cobbleboosters.card.TrainerCardItem
+import dev.pigalot.cobbleboosters.config.ModConfig
 import dev.pigalot.cobbleboosters.data.BoosterDefinition
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.data.Rarity
-import dev.pigalot.cobbleboosters.config.ModConfig
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
 import dev.pigalot.cobbleboosters.effect.SpawnLure
 import net.minecraft.commands.CommandSourceStack
@@ -235,9 +235,11 @@ object CardCommands {
 
     private fun random(ctx: CommandContext<CommandSourceStack>, count: Int): Int {
         val targets = EntityArgument.getPlayers(ctx, "targets")
-        for (player in targets) repeat(count) {
-            val card = PokemonCardItem.create(PokemonSpecies.random()) ?: return noData(ctx)
-            giveTo(player, card)
+        for (player in targets) {
+            repeat(count) {
+                val card = PokemonCardItem.create(PokemonSpecies.random()) ?: return noData(ctx)
+                giveTo(player, card)
+            }
         }
         ctx.source.sendSuccess({ Component.translatable("commands.cobbleboosters.random", count, targets.size) }, true)
         return count * targets.size

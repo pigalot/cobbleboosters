@@ -24,14 +24,18 @@ data class TrainerCardData(val trainer: ResourceLocation, val rarity: ResourceLo
             ).apply(i, ::TrainerCardData)
         }
         val STREAM_CODEC: StreamCodec<ByteBuf, TrainerCardData> = StreamCodec.composite(
-            ResourceLocation.STREAM_CODEC, TrainerCardData::trainer,
-            ResourceLocation.STREAM_CODEC, TrainerCardData::rarity,
-            CardEffect.STREAM_CODEC.apply(ByteBufCodecs.list()), TrainerCardData::effects,
+            ResourceLocation.STREAM_CODEC,
+            TrainerCardData::trainer,
+            ResourceLocation.STREAM_CODEC,
+            TrainerCardData::rarity,
+            CardEffect.STREAM_CODEC.apply(ByteBufCodecs.list()),
+            TrainerCardData::effects,
             ::TrainerCardData,
         )
 
         fun roll(def: TrainerCardDefinition, random: Random) = TrainerCardData(
-            def.id, def.rarity,
+            def.id,
+            def.rarity,
             def.effects.map { e ->
                 val v = e.range.start + random.nextDouble() * (e.range.endInclusive - e.range.start)
                 CardEffect(e.effect, (v * 10_000).roundToLong() / 10_000.0)

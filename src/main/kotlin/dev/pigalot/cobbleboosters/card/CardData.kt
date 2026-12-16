@@ -17,8 +17,10 @@ data class CardEffect(val effect: ResourceLocation, val value: Double) {
             ).apply(i, ::CardEffect)
         }
         val STREAM_CODEC: StreamCodec<ByteBuf, CardEffect> = StreamCodec.composite(
-            ResourceLocation.STREAM_CODEC, CardEffect::effect,
-            ByteBufCodecs.DOUBLE, CardEffect::value,
+            ResourceLocation.STREAM_CODEC,
+            CardEffect::effect,
+            ByteBufCodecs.DOUBLE,
+            CardEffect::value,
             ::CardEffect,
         )
     }
@@ -43,9 +45,12 @@ data class CardData(
             ).apply(i, ::CardData)
         }
         val STREAM_CODEC: StreamCodec<ByteBuf, CardData> = StreamCodec.composite(
-            ResourceLocation.STREAM_CODEC, CardData::species,
-            ResourceLocation.STREAM_CODEC, CardData::rarity,
-            CardEffect.STREAM_CODEC.apply(ByteBufCodecs.list()), CardData::effects,
+            ResourceLocation.STREAM_CODEC,
+            CardData::species,
+            ResourceLocation.STREAM_CODEC,
+            CardData::rarity,
+            CardEffect.STREAM_CODEC.apply(ByteBufCodecs.list()),
+            CardData::effects,
             ::CardData,
         )
     }

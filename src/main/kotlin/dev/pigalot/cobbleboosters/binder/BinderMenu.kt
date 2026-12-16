@@ -40,13 +40,16 @@ data class BinderOpenData(
     companion object {
         private val SIZES: StreamCodec<ByteBuf, List<Int>> = ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.list())
         val STREAM_CODEC: StreamCodec<ByteBuf, BinderOpenData> = StreamCodec.composite(
-            SIZES, {
+            SIZES,
+            {
                 val flags = (if (it.personal) 1 else 0) or (if (it.team) 2 else 0) or (if (it.collectionTab) 4 else 0) or
                     (if (it.workshop) 8 else 0) or (if (it.cabinet) 16 else 0)
                 listOf(it.lockedSlot, it.pages, it.trainerSlots, it.itemSlots, flags)
             },
-            ByteBufCodecs.STRING_UTF8, BinderOpenData::tier,
-            ByteBufCodecs.STRING_UTF8, BinderOpenData::teamName,
+            ByteBufCodecs.STRING_UTF8,
+            BinderOpenData::tier,
+            ByteBufCodecs.STRING_UTF8,
+            BinderOpenData::teamName,
         ) { s, tier, teamName ->
             val f = s[4]
             BinderOpenData(s[0], tier, s[1], s[2], s[3], f and 1 != 0, f and 2 != 0, teamName, f and 4 != 0, f and 8 != 0, f and 16 != 0)
@@ -208,8 +211,10 @@ class BinderMenu private constructor(
         for (i in 0 until 9) {
             addSlot(StripSlot(i, STRIP_X + i * STRIP_STEP, STRIP_Y))
         }
-        for (row in 0 until 3) for (col in 0 until 9) {
-            addSlot(playerSlot(col + row * 9 + 9, INV_X + col * 18, INV_Y + row * 18))
+        for (row in 0 until 3) {
+            for (col in 0 until 9) {
+                addSlot(playerSlot(col + row * 9 + 9, INV_X + col * 18, INV_Y + row * 18))
+            }
         }
         for (col in 0 until 9) addSlot(playerSlot(col, INV_X + col * 18, INV_Y + 58))
     }

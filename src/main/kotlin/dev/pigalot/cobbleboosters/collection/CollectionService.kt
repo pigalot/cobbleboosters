@@ -65,8 +65,10 @@ data class BinderSummaryPayload(val effects: List<CardEffect>, val counts: List<
     companion object {
         val TYPE = CustomPacketPayload.Type<BinderSummaryPayload>(parseId("binder_summary"))
         val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, BinderSummaryPayload> = StreamCodec.composite(
-            CardEffect.STREAM_CODEC.apply(ByteBufCodecs.list()), BinderSummaryPayload::effects,
-            ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.list()), BinderSummaryPayload::counts,
+            CardEffect.STREAM_CODEC.apply(ByteBufCodecs.list()),
+            BinderSummaryPayload::effects,
+            ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.list()),
+            BinderSummaryPayload::counts,
             ::BinderSummaryPayload,
         )
     }
@@ -96,8 +98,13 @@ object CollectionService {
 
     private fun list(player: ServerPlayer, team: Boolean): MutableList<ItemStack>? {
         val store = CollectionStore.get(player.server)
-        return if (team) teamFor(player)?.let { store.list(it.id, true) }
-        else if (personalEnabled()) store.list(player.uuid, false) else null
+        return if (team) {
+            teamFor(player)?.let { store.list(it.id, true) }
+        } else if (personalEnabled()) {
+            store.list(player.uuid, false)
+        } else {
+            null
+        }
     }
 
     private fun limit(team: Boolean) = with(ModConfig.current.collection) { if (team) this.team.maxCards else personal.maxCards }
@@ -145,7 +152,11 @@ object CollectionService {
                 }
                 if (i < 0) return sync(player)
                 val card = list.removeAt(i)
-                if (menu.carried.isEmpty) menu.setCarried(card) else if (!player.inventory.add(card)) player.drop(card, false)
+                if (menu.carried.isEmpty) {
+                    menu.setCarried(card)
+                } else if (!player.inventory.add(card)) {
+                    player.drop(card, false)
+                }
                 menu.broadcastChanges()
                 changed(player, payload.team)
             }

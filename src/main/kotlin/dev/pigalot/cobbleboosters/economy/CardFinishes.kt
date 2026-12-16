@@ -33,13 +33,22 @@ object CardFinishes {
     /** [status] with foil [foil] applied, rolling that finish's foil-only effects for a Pokémon card. */
     fun withFoil(card: CardData?, status: CardStatus, foil: ResourceLocation, random: Random): CardStatus {
         val type = CardDataManager.economy.foils[foil] ?: return status
-        val extra = if (card == null || type.foilEffects <= 0) emptyList() else {
+        val extra = if (card == null || type.foilEffects <= 0) {
+            emptyList()
+        } else {
             val species = PokemonSpecies.getByIdentifier(card.species)
             val rarity = CardDataManager.data.raritiesById[card.rarity]
-            if (species == null || rarity == null) emptyList()
-            else CardDataManager.roller.rollFoilEffects(
-                PokemonCardItem.speciesInfo(species), rarity, type.foilEffects, random, card.effects.map { it.effect }.toSet(),
-            )
+            if (species == null || rarity == null) {
+                emptyList()
+            } else {
+                CardDataManager.roller.rollFoilEffects(
+                    PokemonCardItem.speciesInfo(species),
+                    rarity,
+                    type.foilEffects,
+                    random,
+                    card.effects.map { it.effect }.toSet(),
+                )
+            }
         }
         return status.copy(foil = foil.toString(), foilEffects = extra)
     }

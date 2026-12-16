@@ -1,6 +1,5 @@
 package dev.pigalot.cobbleboosters.economy
 
-import dev.pigalot.cobbleboosters.binder.BinderMenu
 import dev.pigalot.cobbleboosters.registry.ModItems
 import dev.pigalot.cobbleboosters.registry.ModMenus
 import io.netty.buffer.ByteBuf
@@ -25,9 +24,12 @@ import net.minecraft.world.item.ItemStack
 data class WorkbenchOpenData(val actions: List<String>, val lockedSlot: Int, val workbench: Boolean) {
     companion object {
         val STREAM_CODEC: StreamCodec<ByteBuf, WorkbenchOpenData> = StreamCodec.composite(
-            ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()), WorkbenchOpenData::actions,
-            ByteBufCodecs.VAR_INT, WorkbenchOpenData::lockedSlot,
-            ByteBufCodecs.BOOL, WorkbenchOpenData::workbench,
+            ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()),
+            WorkbenchOpenData::actions,
+            ByteBufCodecs.VAR_INT,
+            WorkbenchOpenData::lockedSlot,
+            ByteBufCodecs.BOOL,
+            WorkbenchOpenData::workbench,
             ::WorkbenchOpenData,
         )
 
@@ -99,17 +101,23 @@ class WorkbenchMenu(syncId: Int, private val playerInventory: Inventory, val dat
             override fun mayPlace(stack: ItemStack) = false
             override fun isActive() = tab in setOf(Tab.CRAFT, Tab.MERGE, Tab.TRADE)
         })
-        for (row in 0 until 3) for (col in 0 until 9) {
-            addSlot(playerSlot(col + row * 9 + 9, INV_X + col * 18, INV_Y + row * 18))
+        for (row in 0 until 3) {
+            for (col in 0 until 9) {
+                addSlot(playerSlot(col + row * 9 + 9, INV_X + col * 18, INV_Y + row * 18))
+            }
         }
         for (col in 0 until 9) addSlot(playerSlot(col, INV_X + col * 18, INV_Y + 58))
     }
 
     private fun playerSlot(index: Int, x: Int, y: Int): Slot =
-        if (index == data.lockedSlot) object : Slot(playerInventory, index, x, y) {
-            override fun mayPickup(player: Player) = false
-            override fun mayPlace(stack: ItemStack) = false
-        } else Slot(playerInventory, index, x, y)
+        if (index == data.lockedSlot) {
+            object : Slot(playerInventory, index, x, y) {
+                override fun mayPickup(player: Player) = false
+                override fun mayPlace(stack: ItemStack) = false
+            }
+        } else {
+            Slot(playerInventory, index, x, y)
+        }
 
     private inner class TabSlot(index: Int, x: Int, y: Int, private val tabs: Set<Tab>) : Slot(container, index, x, y) {
         override fun isActive() = tab in tabs
@@ -131,22 +139,32 @@ class WorkbenchMenu(syncId: Int, private val playerInventory: Inventory, val dat
         val server = player as? ServerPlayer ?: return true
         val economy = dev.pigalot.cobbleboosters.data.CardDataManager.economy
         val result: Outcome<*> = when (id) {
-            BUTTON_DUST -> if (!allowed(Tab.DUST)) Outcome.Fail("disabled") else {
+            BUTTON_DUST -> if (!allowed(Tab.DUST)) {
+                Outcome.Fail("disabled")
+            } else {
                 val got = EconomyService.dust(server, grid) + EconomyService.depositDustItems(server, grid)
                 if (got > 0) Outcome.Ok(EconomyService.message("dusted", listOf(got))) else Outcome.Fail("nothing")
             }
-            BUTTON_DEPOSIT -> if (!allowed(Tab.DUST)) Outcome.Fail("disabled") else {
+            BUTTON_DEPOSIT -> if (!allowed(Tab.DUST)) {
+                Outcome.Fail("disabled")
+            } else {
                 val got = EconomyService.depositDustItems(server, playerInventory.items)
                 if (got > 0) Outcome.Ok(EconomyService.message("deposited", listOf(got))) else Outcome.Fail("nothing")
             }
-            BUTTON_WITHDRAW -> if (!allowed(Tab.DUST)) Outcome.Fail("disabled") else {
+            BUTTON_WITHDRAW -> if (!allowed(Tab.DUST)) {
+                Outcome.Fail("disabled")
+            } else {
                 val stack = EconomyService.withdrawDustItems(server, 64)
-                if (stack.isEmpty) Outcome.Fail("no_dust", listOf(economy.dustItemValue)) else {
+                if (stack.isEmpty) {
+                    Outcome.Fail("no_dust", listOf(economy.dustItemValue))
+                } else {
                     give(server, stack)
                     Outcome.Ok(Component.empty())
                 }
             }
-            BUTTON_AUTO_DUST -> if (!economy.autoDustAllowed) Outcome.Fail("disabled") else {
+            BUTTON_AUTO_DUST -> if (!economy.autoDustAllowed) {
+                Outcome.Fail("disabled")
+            } else {
                 val w = EconomyService.wallet(server)
                 w.autoDust = !w.autoDust
                 dev.pigalot.cobbleboosters.collection.CollectionStore.get(server.server).setDirty()
@@ -156,9 +174,13 @@ class WorkbenchMenu(syncId: Int, private val playerInventory: Inventory, val dat
             BUTTON_MERGE -> if (!allowed(Tab.MERGE)) Outcome.Fail("disabled") else output(server, EconomyService.merge(server, grid))
             BUTTON_TRADE -> if (!allowed(Tab.TRADE)) Outcome.Fail("disabled") else output(server, EconomyService.tradeUp(server, grid))
             BUTTON_GRADE -> if (!allowed(Tab.GRADE)) Outcome.Fail("disabled") else EconomyService.grade(server, target)
-            BUTTON_GRADE_UP -> if (!allowed(Tab.GRADE)) Outcome.Fail("disabled") else when (val r = EconomyService.upgradeGrade(server, target)) {
-                is Outcome.Ok -> Outcome.Ok(EconomyService.message(if (r.value) "grade.up" else "grade.up_failed"))
-                is Outcome.Fail -> r
+            BUTTON_GRADE_UP -> if (!allowed(Tab.GRADE)) {
+                Outcome.Fail("disabled")
+            } else {
+                when (val r = EconomyService.upgradeGrade(server, target)) {
+                    is Outcome.Ok -> Outcome.Ok(EconomyService.message(if (r.value) "grade.up" else "grade.up_failed"))
+                    is Outcome.Fail -> r
+                }
             }
             BUTTON_APPLY -> when {
                 !allowed(Tab.APPLY) -> Outcome.Fail("disabled")

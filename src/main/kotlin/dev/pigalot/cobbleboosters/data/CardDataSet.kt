@@ -257,6 +257,8 @@ class CardDataSet(
                 val a = el.asJsonArray[0].asDouble
                 val b = el.asJsonArray[1].asDouble
                 minOf(a, b)..maxOf(a, b)
-            } else el.asDouble..el.asDouble
+            } else {
+                el.asDouble..el.asDouble
+            }
     }
 }

@@ -61,7 +61,9 @@ class CardRoller(private val data: CardDataSet) {
             val entry = pool.firstOrNull { it.effect == e.effect }
             val a = entry?.ranges?.get(from.id)
             val b = entry?.ranges?.get(to.id)
-            if (a == null || b == null) e else {
+            if (a == null || b == null) {
+                e
+            } else {
                 val t = if (a.endInclusive - a.start <= 0) 1.0 else ((e.value - a.start) / (a.endInclusive - a.start)).coerceIn(0.0, 1.0)
                 CardEffect(e.effect, round(b.start + t * (b.endInclusive - b.start)))
             }

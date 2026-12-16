@@ -9,9 +9,14 @@ import java.nio.file.Files
 /** Client settings in `config/cobbleboosters-client.json` (created with defaults, read at startup). */
 class ClientConfig {
     enum class Preview {
-        @SerializedName("always") ALWAYS,
-        @SerializedName("shift") SHIFT,
-        @SerializedName("never") NEVER,
+        @SerializedName("always")
+        ALWAYS,
+
+        @SerializedName("shift")
+        SHIFT,
+
+        @SerializedName("never")
+        NEVER,
     }
 
     /** Show the large card picture in card tooltips: always, only while Shift is held, or never. */
@@ -36,13 +41,17 @@ class ClientConfig {
         fun load() {
             val path = FabricLoader.getInstance().configDir.resolve("${CobbleBoosters.MOD_ID}-client.json")
             current = try {
-                if (Files.exists(path)) Files.newBufferedReader(path).use { GSON.fromJson(it, ClientConfig::class.java) } ?: ClientConfig()
-                else ClientConfig()
+                if (Files.exists(path)) {
+                    Files.newBufferedReader(path).use { GSON.fromJson(it, ClientConfig::class.java) } ?: ClientConfig()
+                } else {
+                    ClientConfig()
+                }
             } catch (e: Exception) {
                 CobbleBoosters.LOGGER.error("Could not read {}, using defaults: {}", path, e.message)
                 ClientConfig()
             }
             runCatching { Files.writeString(path, GSON.toJson(current)) }
+                .onFailure { CobbleBoosters.LOGGER.warn("Could not write {}: {}", path, it.message) }
         }
     }
 }

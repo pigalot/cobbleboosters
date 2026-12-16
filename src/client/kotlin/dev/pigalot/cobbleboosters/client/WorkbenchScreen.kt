@@ -90,17 +90,23 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
 
     // ---- what is on -------------------------------------------------------------------------------------------------
 
-    private fun enabled(t: Tab): Boolean = menu.allowed(t) && when (t) {
-        Tab.DUST -> true
-        Tab.CRAFT -> economy.craftRandomEnabled || economy.craftPokedexEnabled || economy.metaCards.values.any { it.dustCost != null }
-        Tab.MERGE -> economy.mergeEnabled
-        Tab.TRADE -> economy.tradeUpEnabled
-        Tab.GRADE -> economy.gradingEnabled
-        Tab.APPLY -> true
-    }
+    private fun enabled(t: Tab): Boolean = menu.allowed(t) &&
+        when (t) {
+            Tab.DUST -> true
+            Tab.CRAFT -> economy.craftRandomEnabled || economy.craftPokedexEnabled || economy.metaCards.values.any { it.dustCost != null }
+            Tab.MERGE -> economy.mergeEnabled
+            Tab.TRADE -> economy.tradeUpEnabled
+            Tab.GRADE -> economy.gradingEnabled
+            Tab.APPLY -> true
+        }
 
     private val tabLabels = mapOf(
-        Tab.DUST to "Dust", Tab.CRAFT to "Craft", Tab.MERGE to "Merge", Tab.TRADE to "Trade-up", Tab.GRADE to "Grade", Tab.APPLY to "Apply",
+        Tab.DUST to "Dust",
+        Tab.CRAFT to "Craft",
+        Tab.MERGE to "Merge",
+        Tab.TRADE to "Trade-up",
+        Tab.GRADE to "Grade",
+        Tab.APPLY to "Apply",
     )
 
     private fun tabRect(t: Tab) = intArrayOf(5 + t.ordinal * 41, 4, 40, 13)
@@ -155,10 +161,32 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
         val x = (if (absolute) 0 else leftPos) + r[0]
         val y = (if (absolute) 0 else topPos) + r[1]
         val hovered = state != 2 && inside(mx, my, r)
-        inset(g, x, y, r[2], r[3], when (state) { 1 -> Theme.ACCENT; 2 -> Theme.DISABLED; else -> if (hovered) Theme.HIGHLIGHT else Theme.INSET_LIGHT })
+        inset(
+            g,
+            x,
+            y,
+            r[2],
+            r[3],
+            when (state) {
+                1 -> Theme.ACCENT
+                2 -> Theme.DISABLED
+                else -> if (hovered) Theme.HIGHLIGHT else Theme.INSET_LIGHT
+            }
+        )
         val scale = 0.75f
         val tw = (font.width(label) * scale).toInt()
-        small(g, label, x + (r[2] - tw) / 2, y + (r[3] - 6) / 2, when (state) { 1 -> Theme.ACCENT_TEXT; 2 -> 0xFF6A6A6A.toInt(); else -> Theme.TEXT }, scale)
+        small(
+            g,
+            label,
+            x + (r[2] - tw) / 2,
+            y + (r[3] - 6) / 2,
+            when (state) {
+                1 -> Theme.ACCENT_TEXT
+                2 -> 0xFF6A6A6A.toInt()
+                else -> Theme.TEXT
+            },
+            scale
+        )
     }
 
     private fun dust(n: Number) = "%,d".format(n.toLong())
@@ -171,7 +199,22 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
         val mx = mouseX.toDouble()
         val my = mouseY.toDouble()
         bevel(g, x, y, IMAGE_W, IMAGE_H)
-        for (t in Tab.entries) button(g, tabRect(t), tabLabels.getValue(t), if (t == tab) 1 else if (enabled(t)) 0 else 2, mx, my)
+        for (t in Tab.entries) {
+            button(
+                g,
+                tabRect(t),
+                tabLabels.getValue(t),
+                if (t == tab) {
+                    1
+                } else if (enabled(t)) {
+                    0
+                } else {
+                    2
+                },
+                mx,
+                my
+            )
+        }
         inset(g, x + 4, y + 20, IMAGE_W - 8, 116)
         for (row in 0 until 3) for (col in 0 until 9) slotBg(g, x + INV_X + col * 18, y + INV_Y + row * 18)
         for (col in 0 until 9) slotBg(g, x + INV_X + col * 18, y + INV_Y + 58)
@@ -215,8 +258,14 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
         button(g, actionSecond, "Deposit dust items", if (economy.dustItemValue > 0) 0 else 2, mx, my)
         button(g, actionThird, "Withdraw 64", if (economy.dustItemValue > 0 && ClientWallet.wallet.dust >= economy.dustItemValue) 0 else 2, mx, my)
         if (economy.autoDustAllowed) {
-            button(g, intArrayOf(14, 88, 106, 14), "Auto-dust spares: ${if (ClientWallet.wallet.autoDust) "On" else "Off"}",
-                if (ClientWallet.wallet.autoDust) 1 else 0, mx, my)
+            button(
+                g,
+                intArrayOf(14, 88, 106, 14),
+                "Auto-dust spares: ${if (ClientWallet.wallet.autoDust) "On" else "Off"}",
+                if (ClientWallet.wallet.autoDust) 1 else 0,
+                mx,
+                my
+            )
         }
     }
 
@@ -248,8 +297,13 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
                 val ry = topPos + speciesList[1] + 1 + i * 10
                 val selected = s.resourceIdentifier == selectedSpecies
                 if (selected) g.fill(leftPos + speciesList[0] + 1, ry, leftPos + speciesList[0] + speciesList[2] - 1, ry + 10, Theme.ACCENT)
-                small(g, "#${s.nationalPokedexNumber} ${s.translatedName.string}", leftPos + speciesList[0] + 3, ry + 2,
-                    if (selected) Theme.ACCENT_TEXT else Theme.TEXT)
+                small(
+                    g,
+                    "#${s.nationalPokedexNumber} ${s.translatedName.string}",
+                    leftPos + speciesList[0] + 3,
+                    ry + 2,
+                    if (selected) Theme.ACCENT_TEXT else Theme.TEXT
+                )
             }
             if (list.isEmpty()) small(g, "No Pokédex entries", leftPos + 12, topPos + 70, Theme.TEXT_DIM)
             val rarities = pokedexRarities()
@@ -284,7 +338,10 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
     private fun mergeBg(g: GuiGraphics, mx: Double, my: Double) {
         val group = mergeGroup()
         val step = group?.let { economy.mergeSteps[it.second.rarity] }
-        val ready = group != null && step != null && group.first == step.count && ClientWallet.wallet.dust >= step.dust &&
+        val ready = group != null &&
+            step != null &&
+            group.first == step.count &&
+            ClientWallet.wallet.dust >= step.dust &&
             gridCards().none { CardStatus.of(it).locked }
         button(g, actionMain, if (step != null) "Merge · ${dust(step.dust)}" else "Merge", if (ready) 0 else 2, mx, my)
     }
@@ -293,7 +350,9 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
         val cards = gridCards()
         val rarity = cards.firstOrNull()?.get(ModComponents.CARD)?.rarity
         val need = rarity?.let { economy.tradeUpSteps[it] }
-        val ready = need != null && cards.size == need && cards.all { it.get(ModComponents.CARD)?.rarity == rarity && !CardStatus.of(it).locked } &&
+        val ready = need != null &&
+            cards.size == need &&
+            cards.all { it.get(ModComponents.CARD)?.rarity == rarity && !CardStatus.of(it).locked } &&
             ClientWallet.wallet.dust >= economy.tradeUpDust
         button(g, actionMain, "Trade up" + if (economy.tradeUpDust > 0) " · ${dust(economy.tradeUpDust)}" else "", if (ready) 0 else 2, mx, my)
     }
@@ -384,8 +443,11 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
         val metaId = tool.get(ModComponents.META_CARD)?.trainer
         val meta = metaId?.let { economy.metaCards[it] }
         if (meta != null) {
-            val line = Component.translatable("cobbleboosters.meta_action.${meta.action}", meta.steps,
-                meta.foil?.let { dev.pigalot.cobbleboosters.card.CardStatusText.foilName(it.toString()) } ?: "")
+            val line = Component.translatable(
+                "cobbleboosters.meta_action.${meta.action}",
+                meta.steps,
+                meta.foil?.let { dev.pigalot.cobbleboosters.card.CardStatusText.foilName(it.toString()) } ?: ""
+            )
             small(g, line, 128, 42, Theme.TEXT, 0.7f)
             val reqs = buildList {
                 if (meta.requiresFoil) add("needs foil")
@@ -421,9 +483,11 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
     }
 
     override fun mouseClicked(mx: Double, my: Double, button: Int): Boolean {
-        for (t in Tab.entries) if (inside(mx, my, tabRect(t))) {
-            if (enabled(t)) press(WorkbenchMenu.BUTTON_TAB + t.ordinal)
-            return true
+        for (t in Tab.entries) {
+            if (inside(mx, my, tabRect(t))) {
+                if (enabled(t)) press(WorkbenchMenu.BUTTON_TAB + t.ordinal)
+                return true
+            }
         }
         if (tab == Tab.CRAFT && search.visible && search.mouseClicked(mx, my, button)) {
             setFocused(search)
@@ -457,7 +521,10 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
     }
 
     private fun craftClick(mx: Double, my: Double): Boolean {
-        if (economy.craftRandomEnabled && inside(mx, my, craftRandom)) { press(WorkbenchMenu.BUTTON_CRAFT_RANDOM); return true }
+        if (economy.craftRandomEnabled && inside(mx, my, craftRandom)) {
+            press(WorkbenchMenu.BUTTON_CRAFT_RANDOM)
+            return true
+        }
         if (economy.craftPokedexEnabled) {
             if (inside(mx, my, speciesList)) {
                 val row = ((my - topPos - speciesList[1] - 1) / 10).toInt()
@@ -465,7 +532,10 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
                 return true
             }
             val rarities = pokedexRarities()
-            if (inside(mx, my, rarityCycle) && rarities.isNotEmpty()) { rarityIndex = (rarityIndex + 1) % rarities.size; return true }
+            if (inside(mx, my, rarityCycle) && rarities.isNotEmpty()) {
+                rarityIndex = (rarityIndex + 1) % rarities.size
+                return true
+            }
             if (inside(mx, my, craftPokedex)) {
                 val s = selectedSpecies ?: return true
                 val r = rarities.getOrNull(rarityIndex) ?: return true
@@ -475,7 +545,10 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
         }
         val metas = craftableMetas()
         if (metas.isNotEmpty()) {
-            if (inside(mx, my, metaCycle)) { metaIndex = (metaIndex + 1) % metas.size; return true }
+            if (inside(mx, my, metaCycle)) {
+                metaIndex = (metaIndex + 1) % metas.size
+                return true
+            }
             if (inside(mx, my, craftMeta)) {
                 val m = metas[metaIndex.coerceIn(0, metas.size - 1)]
                 ClientPlayNetworking.send(WorkbenchCraftPayload(WorkbenchCraftPayload.META, m.id, m.card.rarity))

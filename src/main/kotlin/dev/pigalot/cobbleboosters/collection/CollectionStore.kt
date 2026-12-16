@@ -35,11 +35,14 @@ class CollectionStore : SavedData() {
         tag.put("team", MAP_CODEC.encodeStart(ops, team).getOrThrow())
         val w = CompoundTag()
         wallets.forEach { (id, wallet) ->
-            w.put(id.toString(), CompoundTag().also {
-                it.putLong("dust", wallet.dust)
-                it.putInt("pity", wallet.pity)
-                it.putBoolean("auto_dust", wallet.autoDust)
-            })
+            w.put(
+                id.toString(),
+                CompoundTag().also {
+                    it.putLong("dust", wallet.dust)
+                    it.putInt("pity", wallet.pity)
+                    it.putBoolean("auto_dust", wallet.autoDust)
+                }
+            )
         }
         tag.put("wallets", w)
         return tag
@@ -69,6 +72,8 @@ class CollectionStore : SavedData() {
             return store
         }
 
+        // No data fixer: DimensionDataStorage skips fixing when it is null. The Java parameter isn't marked nullable.
+        @Suppress("TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS")
         private val FACTORY = Factory(::CollectionStore, ::load, null)
 
         fun get(server: MinecraftServer): CollectionStore =

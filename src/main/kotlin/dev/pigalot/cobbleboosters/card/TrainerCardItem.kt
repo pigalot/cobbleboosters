@@ -36,7 +36,7 @@ class TrainerCardItem(properties: Properties, val kind: CustomCardKind = CustomC
         val display = kind.display(data.trainer)
         val rarity = CardDisplayRegistry.rarity(data.rarity)
         val header = Component.empty()
-        if (!rarity?.symbol.isNullOrEmpty()) header.append(rarity!!.symbol + " ")
+        if (rarity != null && rarity.symbol.isNotEmpty()) header.append(rarity.symbol + " ")
         header.append(CardDisplayRegistry.rarityName(data.rarity)).append(" · ").append(categoryText(display?.category ?: kind.defaultCategory))
         tooltip += header.withStyle { it.withColor(rarity?.color ?: 0xAAAAAA) }
         CardStatusText.statusLine(CardStatus.of(stack))?.let { tooltip += it }
@@ -44,8 +44,13 @@ class TrainerCardItem(properties: Properties, val kind: CustomCardKind = CustomC
         tooltip += CardStatusText.effectLines(data.effects, stack) { _, line -> line.withStyle(ChatFormatting.BLUE) }
         if (kind == CustomCardKind.META) {
             dev.pigalot.cobbleboosters.data.CardDataManager.economy.metaCards[data.trainer]?.let { meta ->
-                tooltip += Component.translatable("cobbleboosters.meta_action.${meta.action}", meta.steps, meta.foil?.let { CardStatusText.foilName(it.toString()) } ?: "")
-                    .withStyle(ChatFormatting.LIGHT_PURPLE)
+                tooltip +=
+                    Component.translatable(
+                        "cobbleboosters.meta_action.${meta.action}",
+                        meta.steps,
+                        meta.foil?.let { CardStatusText.foilName(it.toString()) } ?: ""
+                    )
+                        .withStyle(ChatFormatting.LIGHT_PURPLE)
             }
             tooltip += Component.translatable("tooltip.cobbleboosters.meta_card.hint").withStyle(ChatFormatting.DARK_GRAY)
         }

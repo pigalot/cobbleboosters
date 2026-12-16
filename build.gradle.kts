@@ -3,9 +3,11 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 // Based on the official Cobblemon MDK (fabric-kotlin), bumped to the pack's versions.
 plugins {
     id("java")
-    id("dev.architectury.loom") version("1.11-SNAPSHOT")
-    id("architectury-plugin") version("3.4-SNAPSHOT")
-    kotlin("jvm") version("2.5.0")
+    id("dev.architectury.loom") version ("1.11-SNAPSHOT")
+    id("architectury-plugin") version ("3.4-SNAPSHOT")
+    kotlin("jvm") version ("2.5.0")
+    // Lint: `gradlew ktlintCheck` (part of `check`/`build`); `gradlew ktlintFormat` fixes what it can. Rules: .editorconfig.
+    id("org.jlleitschuh.gradle.ktlint") version ("12.1.2")
 }
 
 group = property("mod_group") as String
@@ -169,6 +171,15 @@ tasks {
     compileKotlin {
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_21)
+            // Keep the build warning-free: fix a warning, or suppress it with a comment saying why.
+            allWarningsAsErrors.set(true)
         }
+    }
+}
+
+ktlint {
+    version.set("1.5.0")
+    filter {
+        exclude { it.file.path.contains("generated") }
     }
 }

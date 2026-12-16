@@ -23,7 +23,7 @@ import net.minecraft.util.profiling.ProfilerFiller
 object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(), IdentifiableResourceReloadListener {
     private val ID = parseId("card_data")
 
-    class Loaded(val set: CardDataSet, val economy: EconomyData, val sync: EconomySyncPayload)
+    class Loaded(val set: CardDataSet, val economy: EconomyData, val sync: EconomySyncPayload, val errors: List<String>)
 
     @Volatile
     var data: CardDataSet = CardDataSet.EMPTY
@@ -36,6 +36,11 @@ object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(
     /** Economy settings; on clients this is set from [EconomySyncPayload]. */
     @Volatile
     var economy: EconomyData = EconomyData.EMPTY
+
+    /** Problems found in the last data load (also logged). */
+    @Volatile
+    var loadErrors: List<String> = emptyList()
+        private set
 
     @Volatile
     var economySync: EconomySyncPayload = EconomySyncPayload("{}", "{}", "{}", "{}")
@@ -88,7 +93,7 @@ object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(
             set.rarities.size, set.effects.size, set.pools.size, set.boosters.size, set.cardDrops.size,
             set.trainerCards.size, set.itemCards.size, economy.foils.size, economy.metaCards.size, economy.addons.size, errors.size,
         )
-        return Loaded(set, economy, sync)
+        return Loaded(set, economy, sync, errors.toList())
     }
 
     override fun apply(loaded: Loaded, manager: ResourceManager, profiler: ProfilerFiller) {
@@ -96,6 +101,7 @@ object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(
         roller = CardRoller(loaded.set)
         economy = loaded.economy
         economySync = loaded.sync
+        loadErrors = loaded.errors
         CardDisplayRegistry.update(CardDisplayRegistry.fromData(loaded.set))
     }
 }

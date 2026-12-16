@@ -154,7 +154,9 @@ object ActiveCardEffects {
     fun trainerCards(binder: ItemStack): List<TrainerCardData> {
         val items = BinderMenu.contents(binder)
         val tier = dev.pigalot.cobbleboosters.binder.BinderTiers.of(binder)
-        return (0 until tier.trainerSlots).mapNotNull { dev.pigalot.cobbleboosters.card.CardStatus.effectiveCustom(items[BinderMenu.TRAINER_START + it], ModComponents.TRAINER_CARD) }
+        return (0 until tier.trainerSlots).mapNotNull {
+            dev.pigalot.cobbleboosters.card.CardStatus.effectiveCustom(items[BinderMenu.TRAINER_START + it], ModComponents.TRAINER_CARD)
+        }
     }
 
     fun computeTotals(

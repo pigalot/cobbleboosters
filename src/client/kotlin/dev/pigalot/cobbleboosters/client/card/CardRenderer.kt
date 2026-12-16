@@ -92,7 +92,11 @@ object CardRenderer {
 
     /** A trainer card face: background (trainer colour) -> art (image or icon item) -> rarity frame. */
     fun renderTrainer(
-        card: TrainerCardData, pose: PoseStack, buffers: MultiBufferSource, light: Int, drawArt: Boolean = true,
+        card: TrainerCardData,
+        pose: PoseStack,
+        buffers: MultiBufferSource,
+        light: Int,
+        drawArt: Boolean = true,
         kind: CustomCardKind = CustomCardKind.TRAINER,
         status: CardStatus = CardStatus.NONE,
     ) {
@@ -138,8 +142,11 @@ object CardRenderer {
         }
         val info = style.info
         val category = dev.pigalot.cobbleboosters.card.TrainerCardItem.categoryText(display?.category ?: kind.defaultCategory)
-        val heading = if (kind != CustomCardKind.TRAINER) category
-        else Component.translatableWithFallback("card.cobbleboosters.trainer_heading", "Trainer · %s", category)
+        val heading = if (kind != CustomCardKind.TRAINER) {
+            category
+        } else {
+            Component.translatableWithFallback("card.cobbleboosters.trainer_heading", "Trainer · %s", category)
+        }
         fitText(graphics, font, heading, Rect(info.x, info.y, info.w, 6f), style.textColor, center = false)
         // Description: small wrapped lines under the category.
         val scale = 0.5f
@@ -225,8 +232,18 @@ object CardRenderer {
 
     /** A textured, tinted, double-sided quad in card pixel space. */
     private fun quad(
-        pose: PoseStack, buffers: MultiBufferSource, texture: ResourceLocation,
-        x: Float, y: Float, w: Float, h: Float, z: Float, rgb: Int, light: Int, mirrored: Boolean = false, flipV: Boolean = false,
+        pose: PoseStack,
+        buffers: MultiBufferSource,
+        texture: ResourceLocation,
+        x: Float,
+        y: Float,
+        w: Float,
+        h: Float,
+        z: Float,
+        rgb: Int,
+        light: Int,
+        mirrored: Boolean = false,
+        flipV: Boolean = false,
         uShift: Float = 0f,
     ) {
         val consumer = buffers.getBuffer(RenderType.text(texture))
@@ -238,8 +255,14 @@ object CardRenderer {
                 .setUv((if (mirrored) 1f - u else u) + uShift, if (flipV) 1f - vv else vv).setLight(light)
         }
         // front
-        v(x, y + h, 0f, 1f); v(x + w, y + h, 1f, 1f); v(x + w, y, 1f, 0f); v(x, y, 0f, 0f)
+        v(x, y + h, 0f, 1f)
+        v(x + w, y + h, 1f, 1f)
+        v(x + w, y, 1f, 0f)
+        v(x, y, 0f, 0f)
         // back (so the card shows from both sides and under any mirroring)
-        v(x, y, 0f, 0f); v(x + w, y, 1f, 0f); v(x + w, y + h, 1f, 1f); v(x, y + h, 0f, 1f)
+        v(x, y, 0f, 0f)
+        v(x + w, y, 1f, 0f)
+        v(x + w, y + h, 1f, 1f)
+        v(x, y + h, 0f, 1f)
     }
 }

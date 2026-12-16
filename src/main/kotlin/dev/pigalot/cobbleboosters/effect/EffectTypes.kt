@@ -83,7 +83,14 @@ object EffectTypes {
     val PLANNED: Set<ResourceLocation> = emptySet()
 
     val ACTIVE: Set<ResourceLocation> = setOf(
-        ATTRIBUTE, MOB_EFFECT, CATCH_RATE, SHINY_CHANCE, EXPERIENCE, SPAWN_LURE, CARD_DROP_CHANCE, CARD_DROP_LUCK,
+        ATTRIBUTE,
+        MOB_EFFECT,
+        CATCH_RATE,
+        SHINY_CHANCE,
+        EXPERIENCE,
+        SPAWN_LURE,
+        CARD_DROP_CHANCE,
+        CARD_DROP_LUCK,
     ) + POKEMON_TYPES
 
     fun isActive(type: ResourceLocation) = type in ACTIVE
@@ -103,7 +110,9 @@ object EffectTypes {
                 "glow" -> null
                 "aspect" -> if (def.params.get("aspect")?.asString.isNullOrBlank()) "cosmetic aspect needs \"aspect\"" else null
                 "particles" -> {
-                    val id = ResourceLocation.parse(def.params.get("particle")?.asString ?: throw IllegalArgumentException("cosmetic particles need \"particle\""))
+                    val id = ResourceLocation.parse(
+                        def.params.get("particle")?.asString ?: throw IllegalArgumentException("cosmetic particles need \"particle\"")
+                    )
                     val type = BuiltInRegistries.PARTICLE_TYPE.get(id) ?: throw IllegalArgumentException("unknown particle $id")
                     if (type !is net.minecraft.core.particles.SimpleParticleType) "particle $id needs extra options; use a simple particle" else null
                 }

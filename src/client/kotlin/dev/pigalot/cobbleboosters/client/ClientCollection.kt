@@ -67,7 +67,9 @@ object ClientCollection {
             val effects = effectsOf(stack)
             if (effect != EffectGroup.ANY &&
                 effects.none { e -> CardDisplayRegistry.effect(e.effect)?.type?.path in effect.types }
-            ) return@filter false
+            ) {
+                return@filter false
+            }
             if (query.isEmpty()) return@filter true
             stack.hoverName.string.lowercase().contains(query) ||
                 effects.any { CardDisplayRegistry.effectLine(it.effect, it.value).string.lowercase().contains(query) }

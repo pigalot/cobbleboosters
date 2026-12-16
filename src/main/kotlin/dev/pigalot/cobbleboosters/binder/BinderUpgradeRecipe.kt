@@ -72,9 +72,12 @@ class BinderUpgradeRecipe(val from: String, val to: String, private val inputs: 
             ).apply(i, ::BinderUpgradeRecipe)
         }
         private val STREAM: StreamCodec<RegistryFriendlyByteBuf, BinderUpgradeRecipe> = StreamCodec.composite(
-            ByteBufCodecs.STRING_UTF8, BinderUpgradeRecipe::from,
-            ByteBufCodecs.STRING_UTF8, BinderUpgradeRecipe::to,
-            Ingredient.CONTENTS_STREAM_CODEC.apply(ByteBufCodecs.list()), { it.inputs },
+            ByteBufCodecs.STRING_UTF8,
+            BinderUpgradeRecipe::from,
+            ByteBufCodecs.STRING_UTF8,
+            BinderUpgradeRecipe::to,
+            Ingredient.CONTENTS_STREAM_CODEC.apply(ByteBufCodecs.list()),
+            { it.inputs },
             ::BinderUpgradeRecipe,
         )
 

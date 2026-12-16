@@ -116,7 +116,10 @@ class EconomyRules(val economy: EconomyData, val data: CardDataSet, val roller: 
         val options = roller.allowedRarities(pick.info).filter { it in good }
         val total = options.sumOf { it.weight }
         var r = random.nextInt(total)
-        val rarity = options.first { r -= it.weight; r < 0 }
+        val rarity = options.first {
+            r -= it.weight
+            r < 0
+        }
         return roller.roll(pick.info, pick.id, random, rarity)?.let { Outcome.Ok(it) } ?: Outcome.Fail("species_rarity")
     }
 
@@ -182,7 +185,13 @@ class EconomyRules(val economy: EconomyData, val data: CardDataSet, val roller: 
         return when (meta.action) {
             "foil" -> if (status.foil == meta.foil.toString()) Outcome.Fail("meta.already") else null
             "make_shiny" -> if (status.shiny) Outcome.Fail("meta.already") else null
-            "grade_up" -> if (status.grade == 0) Outcome.Fail("grade.ungraded") else if (status.grade >= 10) Outcome.Fail("grade.max") else null
+            "grade_up" -> if (status.grade == 0) {
+                Outcome.Fail("grade.ungraded")
+            } else if (status.grade >= 10) {
+                Outcome.Fail("grade.max")
+            } else {
+                null
+            }
             "rarity_up" -> if (kind != "pokemon") Outcome.Fail("meta.target") else null
             else -> null
         }
@@ -209,8 +218,11 @@ class EconomyRules(val economy: EconomyData, val data: CardDataSet, val roller: 
             "foil" -> {
                 val type = economy.foils[meta.foil] ?: return Outcome.Fail("meta.target")
                 val rarity = data.raritiesById[c.rarity] ?: return Outcome.Fail("meta.target")
-                val extra = if (s.isFoil && s.foilEffects.isNotEmpty()) s.foilEffects
-                else roller.rollFoilEffects(species, rarity, type.foilEffects, random, c.effects.map { it.effect }.toSet())
+                val extra = if (s.isFoil && s.foilEffects.isNotEmpty()) {
+                    s.foilEffects
+                } else {
+                    roller.rollFoilEffects(species, rarity, type.foilEffects, random, c.effects.map { it.effect }.toSet())
+                }
                 Outcome.Ok(PokemonCard(c, s.copy(foil = type.id.toString(), foilEffects = extra)))
             }
             "grade_up" -> Outcome.Ok(PokemonCard(c, s.copy(grade = (s.grade + meta.steps.coerceAtLeast(1)).coerceAtMost(10))))

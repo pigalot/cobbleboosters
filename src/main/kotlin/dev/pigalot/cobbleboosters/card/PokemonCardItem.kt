@@ -7,7 +7,6 @@ import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.data.Rarity
 import dev.pigalot.cobbleboosters.data.SpeciesInfo
 import dev.pigalot.cobbleboosters.registry.ModComponents
-import dev.pigalot.cobbleboosters.registry.ModItems
 import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.Component
 import net.minecraft.world.item.Item
@@ -39,7 +38,7 @@ class PokemonCardItem(properties: Properties) : Item(properties) {
         val data = stack.get(ModComponents.CARD) ?: return
         val rarity = CardDisplayRegistry.rarity(data.rarity)
         val rarityLine = Component.empty()
-        if (!rarity?.symbol.isNullOrEmpty()) rarityLine.append(rarity!!.symbol + " ")
+        if (rarity != null && rarity.symbol.isNotEmpty()) rarityLine.append(rarity.symbol + " ")
         rarityLine.append(CardDisplayRegistry.rarityName(data.rarity))
         tooltip += rarityLine.withStyle { it.withColor(rarity?.color ?: 0xAAAAAA) }
         CardStatusText.statusLine(CardStatus.of(stack))?.let { tooltip += it }

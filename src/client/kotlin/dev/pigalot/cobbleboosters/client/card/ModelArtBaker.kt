@@ -111,7 +111,9 @@ object ModelArtBaker {
         val itemStack = if (key.item) {
             val item = net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(key.species).orElse(null) ?: return null
             ItemStack(item)
-        } else null
+        } else {
+            null
+        }
         val mc = Minecraft.getInstance()
         val (w, h) = key.w to key.h
 

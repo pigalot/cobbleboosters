@@ -1,10 +1,10 @@
 package dev.pigalot.cobbleboosters.binder
 
 import dev.pigalot.cobbleboosters.collection.CollectionService
+import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.economy.EconomyService
 import dev.pigalot.cobbleboosters.economy.WorkbenchOpenData
 import dev.pigalot.cobbleboosters.economy.Workbenches
-import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerFactory
 import net.minecraft.ChatFormatting
@@ -64,8 +64,11 @@ class BinderItem(properties: Properties) : Item(properties) {
     companion object {
         /** Workbench actions this binder's Workshop offers (add-on unlocks, or all with the config switch). */
         fun workshopActions(stack: ItemStack): List<String> =
-            if (dev.pigalot.cobbleboosters.config.ModConfig.current.collection.workshopWithoutAddons) WorkbenchOpenData.ALL
-            else EconomyService.unlocks(stack).let { u -> WorkbenchOpenData.ALL.filter { it in u } }
+            if (dev.pigalot.cobbleboosters.config.ModConfig.current.collection.workshopWithoutAddons) {
+                WorkbenchOpenData.ALL
+            } else {
+                EconomyService.unlocks(stack).let { u -> WorkbenchOpenData.ALL.filter { it in u } }
+            }
 
         fun open(player: ServerPlayer, stack: ItemStack, slot: Int) {
             val tier = BinderTiers.of(stack)

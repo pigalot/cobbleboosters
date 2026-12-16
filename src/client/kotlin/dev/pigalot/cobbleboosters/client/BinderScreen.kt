@@ -135,7 +135,20 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
     private fun small(g: GuiGraphics, text: String, x: Int, y: Int, color: Int, scale: Float = 0.75f) = small(g, Component.literal(text), x, y, color, scale)
 
     private fun button(g: GuiGraphics, x: Int, y: Int, w: Int, h: Int, label: String, active: Boolean, hovered: Boolean) {
-        inset(g, x, y, w, h, if (active) Theme.ACCENT else if (hovered) Theme.HIGHLIGHT else Theme.INSET_LIGHT)
+        inset(
+            g,
+            x,
+            y,
+            w,
+            h,
+            if (active) {
+                Theme.ACCENT
+            } else if (hovered) {
+                Theme.HIGHLIGHT
+            } else {
+                Theme.INSET_LIGHT
+            }
+        )
         val scale = 0.75f
         val tw = (font.width(label) * scale).toInt()
         small(g, label, x + (w - tw) / 2, y + (h - 6) / 2, if (active) Theme.ACCENT_TEXT else Theme.TEXT, scale)
@@ -179,7 +192,16 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         if (!menu.data.cabinet) {
             button(g, x + tabBinder[0], y + tabBinder[1], tabBinder[2], tabBinder[3], "Binder", tab == BinderMenu.Tab.BINDER, hit(mx, my, tabBinder))
             if (hasCollection) {
-                button(g, x + tabCollection[0], y + tabCollection[1], tabCollection[2], tabCollection[3], "Collection", tab == BinderMenu.Tab.COLLECTION, hit(mx, my, tabCollection))
+                button(
+                    g,
+                    x + tabCollection[0],
+                    y + tabCollection[1],
+                    tabCollection[2],
+                    tabCollection[3],
+                    "Collection",
+                    tab == BinderMenu.Tab.COLLECTION,
+                    hit(mx, my, tabCollection)
+                )
             }
             if (menu.data.workshop) {
                 button(g, x + tabWorkshop[0], y + tabWorkshop[1], tabWorkshop[2], tabWorkshop[3], "Workshop", false, hit(mx, my, tabWorkshop))
@@ -211,7 +233,11 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
             }
             g.fill(x + px, y + PAGE_Y, x + px + 84, y + PAGE_Y + 86, Theme.PAGE)
             for (cell in 0 until 9) {
-                pocket(g, x + px + BinderMenu.POCKET_X + (cell % 3) * BinderMenu.POCKET_STEP, y + PAGE_Y + BinderMenu.POCKET_Y + (cell / 3) * BinderMenu.POCKET_STEP)
+                pocket(
+                    g,
+                    x + px + BinderMenu.POCKET_X + (cell % 3) * BinderMenu.POCKET_STEP,
+                    y + PAGE_Y + BinderMenu.POCKET_Y + (cell / 3) * BinderMenu.POCKET_STEP
+                )
             }
         }
         for (i in 0 until 6) {
@@ -232,17 +258,51 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         inset(g, x + 3, y + 17, FILTER_W + 6, 102)
         val c = ClientCollection.contents
         if (data.personal) {
-            button(g, x + sectionPersonal[0], y + sectionPersonal[1], sectionPersonal[2], sectionPersonal[3],
-                "Personal ${c.personal.size}/${c.limits.getOrElse(0) { 0 }}", !menu.teamSection, hit(mx, my, sectionPersonal))
+            button(
+                g,
+                x + sectionPersonal[0],
+                y + sectionPersonal[1],
+                sectionPersonal[2],
+                sectionPersonal[3],
+                "Personal ${c.personal.size}/${c.limits.getOrElse(0) { 0 }}",
+                !menu.teamSection,
+                hit(mx, my, sectionPersonal)
+            )
         }
         if (data.team) {
             val name = data.teamName.ifEmpty { "Team" }.take(14)
-            button(g, x + sectionTeam[0], y + sectionTeam[1], sectionTeam[2], sectionTeam[3],
-                "$name ${c.team.size}/${c.limits.getOrElse(1) { 0 }}", menu.teamSection, hit(mx, my, sectionTeam))
+            button(
+                g,
+                x + sectionTeam[0],
+                y + sectionTeam[1],
+                sectionTeam[2],
+                sectionTeam[3],
+                "$name ${c.team.size}/${c.limits.getOrElse(1) { 0 }}",
+                menu.teamSection,
+                hit(mx, my, sectionTeam)
+            )
         }
         button(g, x + kindButton[0], y + kindButton[1], kindButton[2], kindButton[3], "Kind: ${ClientCollection.kind.label}", false, hit(mx, my, kindButton))
-        button(g, x + rarityButton[0], y + rarityButton[1], rarityButton[2], rarityButton[3], "Rarity: ${ClientCollection.rarityLabel()}", false, hit(mx, my, rarityButton))
-        button(g, x + effectButton[0], y + effectButton[1], effectButton[2], effectButton[3], "Effect: ${ClientCollection.effect.label}", false, hit(mx, my, effectButton))
+        button(
+            g,
+            x + rarityButton[0],
+            y + rarityButton[1],
+            rarityButton[2],
+            rarityButton[3],
+            "Rarity: ${ClientCollection.rarityLabel()}",
+            false,
+            hit(mx, my, rarityButton)
+        )
+        button(
+            g,
+            x + effectButton[0],
+            y + effectButton[1],
+            effectButton[2],
+            effectButton[3],
+            "Effect: ${ClientCollection.effect.label}",
+            false,
+            hit(mx, my, effectButton)
+        )
         button(g, x + sortButton[0], y + sortButton[1], sortButton[2], sortButton[3], "Sort: ${ClientCollection.sort.label}", false, hit(mx, my, sortButton))
         button(g, x + deposit[0], y + deposit[1], deposit[2], deposit[3], "Deposit inventory cards", false, hit(mx, my, deposit))
 
@@ -291,7 +351,20 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
             renderSummary(g)
         } else {
             val heading = if (data.cabinet) title else Component.translatable("screen.cobbleboosters.collection")
-            g.drawString(font, heading, if (data.cabinet) 6 else if (data.workshop) 182 else 126, 7, Theme.TEXT, false)
+            g.drawString(
+                font,
+                heading,
+                if (data.cabinet) {
+                    6
+                } else if (data.workshop) {
+                    182
+                } else {
+                    126
+                },
+                7,
+                Theme.TEXT,
+                false
+            )
             val list = ClientCollection.filtered(menu.teamSection)
             val pages = maxOf(1, (list.size + GRID_COLS * GRID_ROWS - 1) / (GRID_COLS * GRID_ROWS))
             ClientCollection.page = ClientCollection.page.coerceIn(0, pages - 1)
@@ -301,10 +374,12 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
             val c = ClientCollection.contents
             var ly = 160
             if (data.personal) {
-                small(g, "Personal: ${c.personal.size} / ${c.limits.getOrElse(0) { 0 }}", 210, ly, Theme.INFO_TEXT); ly += 9
+                small(g, "Personal: ${c.personal.size} / ${c.limits.getOrElse(0) { 0 }}", 210, ly, Theme.INFO_TEXT)
+                ly += 9
             }
             if (data.team) {
-                small(g, "${data.teamName.ifEmpty { "Team" }}: ${c.team.size} / ${c.limits.getOrElse(1) { 0 }}", 210, ly, Theme.INFO_TEXT); ly += 9
+                small(g, "${data.teamName.ifEmpty { "Team" }}: ${c.team.size} / ${c.limits.getOrElse(1) { 0 }}", 210, ly, Theme.INFO_TEXT)
+                ly += 9
             }
             small(g, "Click a card to take it.", 210, ly + 4, 0xFF555555.toInt(), 0.65f)
             small(g, "Click empty space or shift-", 210, ly + 11, 0xFF555555.toInt(), 0.65f)
@@ -355,14 +430,31 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
     // ---- input --------------------------------------------------------------------------------------------------------
 
     override fun mouseClicked(mx: Double, my: Double, button: Int): Boolean {
-        if (!menu.data.cabinet) when {
-            hit(mx, my, tabBinder) -> { press(BinderMenu.BUTTON_TAB_BINDER); return true }
-            hit(mx, my, tabCollection) && hasCollection -> { press(BinderMenu.BUTTON_TAB_COLLECTION); return true }
-            hit(mx, my, tabWorkshop) && menu.data.workshop -> { press(BinderMenu.BUTTON_WORKSHOP); return true }
+        if (!menu.data.cabinet) {
+            when {
+                hit(mx, my, tabBinder) -> {
+                    press(BinderMenu.BUTTON_TAB_BINDER)
+                    return true
+                }
+                hit(mx, my, tabCollection) && hasCollection -> {
+                    press(BinderMenu.BUTTON_TAB_COLLECTION)
+                    return true
+                }
+                hit(mx, my, tabWorkshop) && menu.data.workshop -> {
+                    press(BinderMenu.BUTTON_WORKSHOP)
+                    return true
+                }
+            }
         }
         if (tab == BinderMenu.Tab.BINDER) {
-            if (hit(mx, my, prevPage) && menu.spread > 0) { press(BinderMenu.BUTTON_PREV); return true }
-            if (hit(mx, my, nextPage) && menu.spread < menu.spreads - 1) { press(BinderMenu.BUTTON_NEXT); return true }
+            if (hit(mx, my, prevPage) && menu.spread > 0) {
+                press(BinderMenu.BUTTON_PREV)
+                return true
+            }
+            if (hit(mx, my, nextPage) && menu.spread < menu.spreads - 1) {
+                press(BinderMenu.BUTTON_NEXT)
+                return true
+            }
             return super.mouseClicked(mx, my, button)
         }
         if (search.mouseClicked(mx, my, button)) {
@@ -373,10 +465,16 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         when {
             hit(mx, my, sectionPersonal) && menu.data.personal -> press(BinderMenu.BUTTON_SECTION_PERSONAL)
             hit(mx, my, sectionTeam) && menu.data.team -> press(BinderMenu.BUTTON_SECTION_TEAM)
-            hit(mx, my, kindButton) -> ClientCollection.kind = ClientCollection.Kind.entries[(ClientCollection.kind.ordinal + 1) % ClientCollection.Kind.entries.size]
+            hit(mx, my, kindButton) ->
+                ClientCollection.kind =
+                    ClientCollection.Kind.entries[(ClientCollection.kind.ordinal + 1) % ClientCollection.Kind.entries.size]
             hit(mx, my, rarityButton) -> ClientCollection.nextRarity()
-            hit(mx, my, effectButton) -> ClientCollection.effect = ClientCollection.EffectGroup.entries[(ClientCollection.effect.ordinal + 1) % ClientCollection.EffectGroup.entries.size]
-            hit(mx, my, sortButton) -> ClientCollection.sort = ClientCollection.Sort.entries[(ClientCollection.sort.ordinal + 1) % ClientCollection.Sort.entries.size]
+            hit(mx, my, effectButton) ->
+                ClientCollection.effect =
+                    ClientCollection.EffectGroup.entries[(ClientCollection.effect.ordinal + 1) % ClientCollection.EffectGroup.entries.size]
+            hit(mx, my, sortButton) ->
+                ClientCollection.sort =
+                    ClientCollection.Sort.entries[(ClientCollection.sort.ordinal + 1) % ClientCollection.Sort.entries.size]
             hit(mx, my, gridPrev) -> ClientCollection.page = maxOf(0, ClientCollection.page - 1)
             hit(mx, my, gridNext) -> ClientCollection.page++
             hit(mx, my, deposit) -> send(CollectionActionPayload.DEPOSIT_INVENTORY, -1, ItemStack.EMPTY)
@@ -384,8 +482,11 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
                 val col = ((mx - leftPos - GRID_X) / GRID_STEP).toInt()
                 val row = ((my - topPos - GRID_Y) / GRID_STEP).toInt()
                 val entry = visibleEntries().getOrNull(row * GRID_COLS + col)
-                if (!menu.carried.isEmpty) send(CollectionActionPayload.STORE_CARRIED, -1, ItemStack.EMPTY)
-                else if (entry != null) send(CollectionActionPayload.TAKE, entry.first, entry.second)
+                if (!menu.carried.isEmpty) {
+                    send(CollectionActionPayload.STORE_CARRIED, -1, ItemStack.EMPTY)
+                } else if (entry != null) {
+                    send(CollectionActionPayload.TAKE, entry.first, entry.second)
+                }
             }
             else -> return super.mouseClicked(mx, my, button)
         }
@@ -406,5 +507,4 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
 
     override fun charTyped(codePoint: Char, modifiers: Int): Boolean =
         if (search.isFocused && search.visible) search.charTyped(codePoint, modifiers) else super.charTyped(codePoint, modifiers)
-
 }

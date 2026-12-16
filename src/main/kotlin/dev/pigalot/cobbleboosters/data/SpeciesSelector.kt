@@ -85,8 +85,11 @@ sealed interface SpeciesSelector {
         }
 
         private fun strings(value: JsonElement): Set<String> =
-            if (value.isJsonArray) value.asJsonArray.map { it.asString.lowercase() }.toSet()
-            else setOf(value.asString.lowercase())
+            if (value.isJsonArray) {
+                value.asJsonArray.map { it.asString.lowercase() }.toSet()
+            } else {
+                setOf(value.asString.lowercase())
+            }
 
         fun JsonObject.selector(key: String = "selector"): SpeciesSelector =
             get(key)?.let(::parse) ?: throw IllegalArgumentException("missing \"$key\"")

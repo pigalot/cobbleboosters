@@ -3,10 +3,10 @@ package dev.pigalot.cobbleboosters.effect
 import com.cobblemon.mod.common.Cobblemon
 import com.cobblemon.mod.common.api.Priority
 import com.cobblemon.mod.common.api.events.CobblemonEvents
+import com.cobblemon.mod.common.api.pokemon.PokemonProperties
 import com.cobblemon.mod.common.api.pokemon.aspect.AspectProvider
 import com.cobblemon.mod.common.api.pokemon.experience.BattleExperienceSource
 import com.cobblemon.mod.common.api.pokemon.experience.SidemodExperienceSource
-import com.cobblemon.mod.common.api.pokemon.PokemonProperties
 import com.cobblemon.mod.common.pokemon.Pokemon
 import dev.pigalot.cobbleboosters.CobbleBoosters
 import dev.pigalot.cobbleboosters.data.CardDataManager
@@ -121,7 +121,10 @@ object ItemCardHooks {
                 for (p in params.filter { it.get("kind")?.asString == "particles" }) {
                     val type = BuiltInRegistries.PARTICLE_TYPE.get(ResourceLocation.parse(p.get("particle").asString)) as? SimpleParticleType ?: continue
                     val count = p.get("count")?.asInt ?: 3
-                    level.sendParticles(type, entity.x, entity.y + entity.bbHeight * 0.6, entity.z, count, entity.bbWidth * 0.4, entity.bbHeight * 0.3, entity.bbWidth * 0.4, 0.02)
+                    level.sendParticles(
+                        type, entity.x, entity.y + entity.bbHeight * 0.6, entity.z, count, entity.bbWidth * 0.4, entity.bbHeight * 0.3,
+                        entity.bbWidth * 0.4, 0.02
+                    )
                 }
                 if (params.any { it.get("kind")?.asString == "glow" }) {
                     glowNow += pokemon.uuid

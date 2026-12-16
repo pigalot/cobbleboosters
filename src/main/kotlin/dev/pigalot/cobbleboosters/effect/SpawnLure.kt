@@ -6,7 +6,6 @@ import com.cobblemon.mod.common.api.spawning.CobblemonSpawnPools
 import com.cobblemon.mod.common.api.spawning.CobblemonSpawnRules
 import com.cobblemon.mod.common.api.spawning.SpawnCause
 import com.cobblemon.mod.common.api.spawning.detail.EntitySpawnResult
-import com.cobblemon.mod.common.api.spawning.detail.PokemonHerdSpawnDetail
 import com.cobblemon.mod.common.api.spawning.detail.PokemonSpawnDetail
 import com.cobblemon.mod.common.api.spawning.detail.SpawnDetail
 import com.cobblemon.mod.common.api.spawning.influence.SpawningInfluence
@@ -84,7 +83,10 @@ object SpawnLure {
 
         // Pick which lure fired, weighted by its value. null type = any Pokémon.
         var pick = Random.nextDouble() * lures.sumOf { it.second }
-        val type = lures.first { (_, v) -> pick -= v; pick < 0 }.first
+        val type = lures.first { (_, v) ->
+            pick -= v
+            pick < 0
+        }.first
 
         spawnFor(player, type, config)?.let { state.lured += it }
     }
@@ -118,7 +120,8 @@ object SpawnLure {
         private val minDistanceSq = minDistance.toDouble() * minDistance
 
         override fun affectSpawnable(detail: SpawnDetail, spawnablePosition: SpawnablePosition): Boolean {
-            if (detail !is PokemonSpawnDetail || detail is PokemonHerdSpawnDetail) return false
+            // Herd spawns are their own SpawnDetail type, so this also rules them out.
+            if (detail !is PokemonSpawnDetail) return false
             if (type == null) return true
             val speciesName = detail.pokemon.species ?: return false
             val species = PokemonSpecies.getByIdentifier(speciesName.asIdentifierDefaultingNamespace()) ?: return false

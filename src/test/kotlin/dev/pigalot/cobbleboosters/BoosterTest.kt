@@ -58,7 +58,8 @@ class BoosterTest {
         )
 
     private val trainerJson = mapOf(
-        parseId("researcher") to """{"name":"Field Researcher","category":"Supporter","rarity":"uncommon","effects":[{"effect":"exp","value":[0.1,0.2]}],"weight":10}""",
+        parseId("researcher") to
+            """{"name":"Field Researcher","category":"Supporter","rarity":"uncommon","effects":[{"effect":"exp","value":[0.1,0.2]}],"weight":10}""",
         parseId("crafter") to """{"name":"Ball Crafter","rarity":"rare","effects":[{"effect":"catch","value":0.1}],"weight":5}""",
     )
 
