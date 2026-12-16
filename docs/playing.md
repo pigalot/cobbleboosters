@@ -1,0 +1,88 @@
+# Playing with CobbleBoosters
+
+This page is for players. It explains how to get cards, how the binder works and what the Card Workbench does. Numbers here are the defaults; your modpack may have changed them.
+
+## Cards
+
+Each Pokémon species has one kind of card. A card has a rarity, shown by its frame colour and symbol, and one or more effects rolled when the card was made. Rarer cards roll more effects, and stronger ones. The rarities follow the TCG, from Common up to Hyper Rare.
+
+Hover over a card to see its effects. Hold Shift to see the full card.
+
+There are three other kinds of card:
+- **Trainer cards** give effects to you, like Pokémon cards do.
+- **Item cards** work like held items: they boost one Pokémon in your party.
+- **Meta cards** are used up on another card to change it, for example to raise its rarity or give it a holo finish.
+
+## Getting cards
+
+- **Catching, defeating and killing Pokémon.** When you catch a Pokémon there is a 3% chance you get its card. It's 1.5% when you defeat one in battle, and 1% when you kill a wild one outside battle. A shiny Pokémon is five times as likely to drop its card when caught or defeated, and the card is shiny. Legendary and mythical Pokémon are three times as likely when caught.
+- **Booster packs.** Use a pack to open it. Each pack type has its own mix: one type, one generation, legendary Pokémon, trainer cards or item cards. How you get packs depends on the modpack (quests, shops, loot).
+- **Crafting with dust** at a Card Workbench (below).
+
+## The binder
+
+Craft a binder from a book, leather and string. Use it to open it, and put cards in:
+- **Pokémon cards** go on the pages, 9 to a page.
+- **Trainer cards** go in the column on the left.
+- **Item cards** go in the party column on the right. Slot 1 boosts the first Pokémon in your party, slot 2 the second, and so on. If you reorder your party, the boost follows the slot.
+
+The cards only count while the binder is worn in the **Card Binder** accessory slot. To change the cards, take the binder off, open it, then put it back on. The box in the bottom right of the binder screen shows the totals the binder gives.
+
+Only one card per Pokémon species counts: the rarest, then the one with the most effects. The same goes for trainer cards. Most effects have a cap, so stacking the same effect stops helping after a point.
+
+### Binder tiers
+
+A bigger binder holds more cards. Upgrade it in a crafting grid with the binder and the upgrade material; the cards inside are kept.
+
+| Tier | Pages | Trainer slots | Party slots | Upgrade from the tier above with |
+|---|---|---|---|---|
+| Leather | 1 | 1 | 2 | (book, leather and string) |
+| Iron | 2 | 2 | 3 | 4 iron ingots |
+| Gold | 3 | 3 | 4 | 4 gold ingots |
+| Diamond | 4 | 4 | 5 | 2 diamonds |
+| Netherite | 5 | 5 | 6 | 1 netherite ingot |
+
+## The collection
+
+Spare cards go in your collection instead of your inventory. It has a personal section and, if you are in an FTB Teams party, a team section your teammates share.
+
+You can open it two ways:
+- the **Card Cabinet** block
+- the **Collection** tab of a binder that has the **Collection Link** add-on
+
+In the collection, click a card to take it, and click an empty spot while holding a card to store it. Shift-click a card in your inventory to store it, or press **Deposit inventory cards** to store every card you are carrying. The filters on the left search by name or effect, kind, rarity and effect type.
+
+## The Card Workbench
+
+The Card Workbench block turns spare cards into dust and dust into better cards. Your dust balance is shown at the top and stays with you.
+
+| Tab | What it does |
+|---|---|
+| Dust | Put cards in the grid and press Dust to turn them into dust. Rarer, graded, foil and shiny cards are worth more. You can also turn dust into Card Dust items to carry or trade, and back. |
+| Craft | Make a random card for dust. After 25 random crafts without a Double Rare or better, the next one is at least Double Rare. You can also pay more to make a card of a Pokémon you have caught, at a rarity you choose, or craft some meta cards. |
+| Merge | Two copies of the same Pokémon at the same rarity make one card of the next rarity. Higher rarities need three. The new card keeps the best effects of the copies. |
+| Trade-up | Ten Commons of any Pokémon make one random Uncommon. Fewer cards are needed at higher rarities. |
+| Grade | Pay dust to have a card graded from 1 to 10. A high grade makes its effects stronger. You can pay to try to raise the grade; if the attempt fails, the grade stays the same. |
+| Apply | Use a meta card on a card, or fit a binder add-on to a binder. |
+
+**Locking a card** stops it from being dusted, merged or traded up by mistake. Sneak and use the card while holding it, or press Lock on the Grade or Apply tab.
+
+**Auto-dust** (Dust tab) dusts plain spare copies as they go into your collection, when you already have a copy of that Pokémon at the same rarity or better. Locked, foil, shiny and graded cards are never auto-dusted.
+
+### Finishes and shiny cards
+
+Some cards come with a finish: Holo, Reverse Holo, Cosmos Holo, Etched or Gold. A finish makes the card's effects stronger and adds an extra effect that only works while the card has the finish. Shiny cards show the shiny Pokémon and have slightly stronger effects.
+
+### Binder add-ons
+
+Add-ons are fitted to a binder on the Workbench's Apply tab: binder on the left, add-on on the right. They let the binder do some of the Workbench's jobs from its **Workshop** button.
+
+| Add-on | Gives the binder | Needs at least |
+|---|---|---|
+| Collection Link | the Collection tab | any binder |
+| Dust Pocket | dusting | any binder |
+| Card Press | merging and trade-ups | Iron |
+| Loupe | grading and meta cards | Gold |
+| Craft Kit | crafting with dust | Diamond |
+
+Fitting add-ons can only be done at the Workbench block. A binder keeps its add-ons when you upgrade it.

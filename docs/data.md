@@ -1,0 +1,267 @@
+# Card data reference
+
+This page is for modpack and datapack makers. It describes every JSON file that defines cards, effects, boosters and card drops. Dust, crafting, grading, finishes, meta cards and binder add-ons are in [economy.md](economy.md). Server settings are in [server.md](server.md).
+
+## How data loads
+
+Files live in a datapack under `data/<namespace>/cobbleboosters/<folder>/<name>.json`. The mod's own files are in [`src/main/resources/data/cobbleboosters/cobbleboosters/`](../src/main/resources/data/cobbleboosters/cobbleboosters/); copy one of them as a starting point.
+
+- To change a default, put a file at the same path in your datapack. To add something, use any namespace.
+- An id written without a namespace (`"rare"`, `"luck"`) means `cobbleboosters:`. Species ids without one mean `cobblemon:`.
+- Run `/reload` after editing. A file with a mistake is skipped and the reason is logged as `Card data: <folder> <id>: <problem>`; everything else still loads.
+- `/cobbleboosters pools <species>` shows what a species can roll at each rarity, so you can check your edits.
+
+Cards keep the values they were rolled with. Changing a range affects new cards, not ones players already have.
+
+## Rarities: `rarity/<name>.json`
+
+```json
+{ "order": 2, "symbol": "★", "color": "#FFFFFF", "weight": 1200, "effect_rolls": 2, "effect_scale": 1.5 }
+```
+
+| Field | Meaning |
+|---|---|
+| `order` | Required. Rank from common (low) to rare (high). `min_rarity` and `max_rarity` everywhere compare this. |
+| `weight` | Chance of this rarity when a card's rarity is rolled, relative to the others. `0` means it is never rolled, only given by boosters that ask for it, merges, meta cards or commands. |
+| `effect_rolls` | How many different effects a card of this rarity gets. |
+| `effect_scale` | Multiplies pool entries that use `base`. |
+| `color`, `symbol` | Frame colour and the symbol printed on the card. |
+
+The name comes from the lang key `cobbleboosters.rarity.<namespace>.<name>`.
+
+The defaults are Common, Uncommon, Rare, Double Rare, Illustration Rare, Ultra Rare, Special Illustration Rare and Hyper Rare.
+
+## Effects: `effect/<name>.json`
+
+An effect file says what an effect does. Pools and cards then refer to it by id.
+
+```json
+{ "type": "cobbleboosters:attribute", "attribute": "minecraft:generic.movement_speed",
+  "operation": "add_multiplied_base", "format": "percent", "cap": 0.25 }
+```
+
+| Field | Meaning |
+|---|---|
+| `type` | What the effect does; see the tables below. |
+| `format` | How the value is shown: `percent` shows 0.05 as "+5%", `flat` shows "+0.05". |
+| `cap` | The most all of a binder's cards together can give, by absolute value. Negative totals are capped too. |
+| `stacking` | Optional `{ "max_cards": 5, "falloff": 0.85 }`. Overrides the server's `stacking` setting for this effect (see [server.md](server.md#stacking)). |
+| `elemental_type` | Optional, for the catch, shiny, EXP, lure and card drop types: only counts for Pokémon of that type. |
+
+The text on the card is the lang key `cobbleboosters.effect.<namespace>.<name>`, with `%s` where the value goes, for example `"%s Fire Catch Rate"`.
+
+### Player effects
+
+These come from Pokémon cards and trainer cards in the worn binder.
+
+| Type | Extra fields | Effect of the total |
+|---|---|---|
+| `cobbleboosters:attribute` | `attribute` (any attribute id), `operation` (`add_value`, `add_multiplied_base`, `add_multiplied_total`) | An attribute modifier on the player. |
+| `cobbleboosters:mob_effect` | `effect` (a mob effect id) | A potion effect while the binder is worn. The total, rounded down, is the level: 1.0 is level I, 2.0 is level II. |
+| `cobbleboosters:catch_rate` | | Catch rate × (1 + total) for the Pokémon being caught. |
+| `cobbleboosters:shiny_chance` | | Shiny odds × (1 + total) for Pokémon that Cobblemon spawns for the player. |
+| `cobbleboosters:experience` | | EXP gained by the player's Pokémon × (1 + total). |
+| `cobbleboosters:spawn_lure` | | Chance per lure attempt to spawn a wild Pokémon nearby. Timing and limits are server config. |
+| `cobbleboosters:card_drop_chance` | optional `trigger` | Card drop chance × (1 + total); see [card drops](#card-drops-card_dropnamejson). |
+| `cobbleboosters:card_drop_luck` | optional `trigger` | Pushes dropped cards towards higher rarities: each rarity's weight × (1 + total) per rank above the lowest. |
+
+### Party effects
+
+These come from item cards and act on one Pokémon: the one in the party slot matching the binder slot.
+
+| Type | Extra fields | Effect of the value |
+|---|---|---|
+| `cobbleboosters:battle` | `stat` | In battle only. See the stats below. |
+| `cobbleboosters:pokemon_experience` | | EXP it gains × (1 + value). |
+| `cobbleboosters:exp_share` | | It also gains value × the battle EXP each other party member gains. |
+| `cobbleboosters:ev_gain` | | EVs it gains × (1 + value). |
+| `cobbleboosters:friendship_gain` | | Friendship it gains × (1 + value). |
+| `cobbleboosters:cosmetic` | `kind`: `particles` (with `particle` and optional `count`), `glow`, or `aspect` (with `aspect`) | Looks only. Aspects are not saved on the Pokémon; resource packs can use them for alternate models or textures. |
+
+Battle `stat` values:
+- `atk`, `def`, `spa`, `spd`, `spe`: the stat × (1 + value)
+- `accuracy`: its moves' accuracy × (1 + value)
+- `evasion`: moves aimed at it have accuracy ÷ (1 + value)
+- `power`: damage it deals × (1 + value)
+- `damage_reduction`: damage it takes × (1 − value)
+- `crit`: + value critical-hit stages
+- `regen`: heals value × max HP each turn
+- `quick`: chance to move first within its priority bracket
+- `sash`: survives one hit from full HP, once per battle
+- `balloon`: immune to Ground moves until it is hit
+
+There is no flat max HP bonus, because Cobblemon and its battle engine would disagree about the Pokémon's HP. Use `regen` or `damage_reduction` instead.
+
+### How totals add up
+
+- Only a binder in the Card Binder accessory slot counts.
+- One card per species counts: the rarest, then the one with the most effects. One card per trainer card counts the same way.
+- Grade, finish and shiny multiply a card's values before they are added (see [economy.md](economy.md)).
+- Values for the same effect are added under the stacking rule, then limited by `cap`.
+
+## Effect pools: `effect_pool/<name>.json`
+
+A pool lists the effects that species matching its selector can roll.
+
+```json
+{
+  "selector": { "type": "fire" },
+  "entries": [
+    { "effect": "catch_rate_fire", "weight": 10, "base": [0.02, 0.04] },
+    { "effect": "experience", "weight": 3, "base": [0.02, 0.04], "min_rarity": "rare" },
+    { "effect": "step_height", "weight": 2, "values": { "ultra_rare": 0.5, "hyper_rare": [0.5, 0.75] } }
+  ]
+}
+```
+
+Each entry has an `effect`, a `weight` (default 1) and its values, given one of two ways:
+- `base`: a range that is multiplied by the rarity's `effect_scale`. `min_rarity` and `max_rarity` limit which rarities can roll it.
+- `values`: a range, or a single number, for each rarity that can roll it.
+
+A new card gathers the entries of every pool whose selector matches its species, then picks `effect_rolls` different effects by weight, each with a value in its range.
+
+`"foil_only": true` marks an entry as a foil effect: it is only rolled when a card gets a finish, never as a normal effect. See [economy.md](economy.md#what-a-card-can-have).
+
+## Species rules: `species_rule/<name>.json`
+
+```json
+{ "selector": { "label": ["legendary", "mythical"] }, "min_rarity": "rare" }
+```
+
+Limits which rarities matching species can be, with `min_rarity` and/or `max_rarity`. The rule applies everywhere a card is made: boosters, drops, crafting and merging.
+
+## Boosters: `booster/<name>.json`
+
+```json
+{
+  "name": "Standard Booster",
+  "color": "#3B6FD8",
+  "cover": "pikachu",
+  "species": { "always": true },
+  "slots": [
+    { "count": 5, "rarity": { "common": 1 } },
+    { "count": 3, "rarity": { "uncommon": 1 } },
+    { "count": 1 },
+    { "count": 1, "min_rarity": "rare" },
+    { "count": 1, "kind": "trainer", "chance": 0.3 }
+  ],
+  "weights": [ { "selector": { "label": ["legendary", "mythical"] }, "multiplier": 0.1 } ],
+  "duplicates": false
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `species` | Which Pokémon can be in the pack (a selector). Default: all. |
+| `slots` | Groups of cards, in order. See below. Default: 3 Common, 1 Uncommon, 1 Rare or better. |
+| `weights` | Makes matching species more or less likely. `0` leaves them out. |
+| `duplicates` | Whether one species can appear twice in a pack. Default `false`. |
+| `name` | Used when there is no lang key `cobbleboosters.booster.<namespace>.<name>`. |
+| `color` | Colour of the default wrapper. |
+| `cover` | The Pokémon on the default wrapper. Default: one of the pack's species. |
+
+A slot gives `count` cards:
+- `rarity` sets weights for the rarities, for example `{ "rare": 3, "double_rare": 1 }`.
+- Without `rarity`, `min_rarity` and `max_rarity` use the normal rarity weights within that range.
+- With neither, each species rolls its own rarity.
+- `chance` (0 to 1) is the chance for each card in the slot to appear.
+- `kind` makes the slot give hand-made cards instead of Pokémon cards: `trainer` (choose from `trainer_cards`), `item` (`item_cards`) or `meta` (`meta_cards`). Without a list, any card of that kind can appear, picked by its `weight`. The rarity fields then filter by the card's own rarity.
+
+Species rules still apply. If a slot asks for Common, species that can't be Common are skipped for that slot.
+
+A booster is one item with a component: `cobbleboosters:booster_pack[cobbleboosters:booster="cobbleboosters:standard"]`. Use that in loot tables, quests and shops.
+
+The default boosters are `standard`, `legendary`, `trainer` and `item`, plus the generated ones below.
+
+## Booster generators: `booster_generator/<name>.json`
+
+One file that makes a booster for each type, generation, egg group or label.
+
+```json
+{ "for_each": "type", "id_format": "type_%s", "name_format": "%s Booster", "template": { "slots": [ { "count": 5 } ] } }
+```
+
+- `for_each`: `type` (all 18), `generation` (1 to 9), `egg_group` (all), or `label` (needs `values`).
+- `values`: optional list of which values get a booster, for example `["fire", "water"]`.
+- `template`: any booster fields. If it has a `species` selector, a generated booster needs both, so `"species": { "not": { "label": "legendary" } }` gives "generation 1 without legendaries".
+- `colors`, `covers`: optional maps from value to colour and to cover Pokémon. Types get their usual colours.
+
+A hand-written `booster/<id>.json` with the same id as a generated booster replaces it. To remove all of a generator's boosters, override the generator file with `"values": []`.
+
+The defaults make `type_<type>` and `generation_<n>` boosters.
+
+## Trainer cards: `trainer_card/<name>.json`
+
+Hand-made cards with fixed effects. They go in the binder's trainer slots and give their effects to the player.
+
+```json
+{
+  "name": "Field Researcher",
+  "category": "Supporter",
+  "description": ["Notes from the field help your team learn faster."],
+  "rarity": "uncommon",
+  "effects": [ { "effect": "experience", "value": [0.08, 0.15] } ],
+  "weight": 10,
+  "color": "#7FA7C9",
+  "icon": "cobblemon:exp_share"
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `name` | Used when there is no lang key `cobbleboosters.trainer.<namespace>.<name>`. |
+| `category` | Text on the card, such as Supporter or Stadium. Translatable as `cobbleboosters.trainer_category.<category>`. |
+| `description` | Lines on the card and in the tooltip. A line can be a lang key. |
+| `rarity` | The card's rarity. |
+| `effects` | Effect ids with a fixed `value` or a `[min, max]` range rolled when the card is made. |
+| `weight` | How often it is picked for booster slots. `0` means never. |
+| `color` | Tint of the default background. |
+| `icon` | Item drawn as the art when there is no art image. |
+
+## Item cards: `item_card/<name>.json`
+
+The same format as trainer cards; `category` defaults to "Held Item". They go in the binder's party column, and slot N affects the Pokémon in party slot N. Use the party effect types above.
+
+## Card drops: `card_drop/<name>.json`
+
+Rules for Pokémon dropping their own card.
+
+```json
+{
+  "trigger": "capture",
+  "chance": 0.03,
+  "species": { "always": true },
+  "chance_multipliers": [ { "selector": { "label": ["legendary", "mythical"] }, "multiplier": 3 } ],
+  "shiny_multiplier": 5,
+  "min_rarity": "common",
+  "deliver": "inventory"
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `trigger` | `capture`: the player catches it. `defeat`: it faints in a battle against the player, and every player on the winning side rolls. `kill`: the player kills a wild Pokémon outside battle. |
+| `chance` | Base chance, 0 to 1. |
+| `species` | Which Pokémon the rule covers. |
+| `chance_multipliers`, `shiny_multiplier` | Change the chance for matching species, or for shiny Pokémon. |
+| `rarity`, `min_rarity`, `max_rarity` | The dropped card's rarity, as in booster slots. |
+| `include_npc` | `defeat` only: whether NPC trainers' Pokémon count. Default `true`. |
+| `deliver` | `inventory`, or `ground` where the Pokémon was. Default: `ground` for `kill`, `inventory` otherwise. |
+
+Every matching rule rolls separately. The defaults are capture 3% (×5 shiny, ×3 legendary or mythical), defeat 1.5% (×5 shiny) and kill 1%. To turn one off, override its file with `"chance": 0`.
+
+## Selectors
+
+Pools, rules, boosters and drops pick species with a selector.
+
+| Selector | Matches |
+|---|---|
+| `{ "always": true }` | every species |
+| `{ "type": "fire" }`, `{ "type": ["fire", "dragon"] }` | species with that type; a list means any of them |
+| `{ "label": "legendary" }` | Cobblemon species labels: `legendary`, `mythical`, `ultra_beast`, `paradox`, `gen1`, regional form labels and so on |
+| `{ "generation": 1 }`, `{ "generation": [1, 2] }` | species from those generations |
+| `{ "egg_group": "dragon" }` | egg groups in lower case: `monster`, `water_1`, `human_like`, `undiscovered` and so on |
+| `{ "species": ["charizard", "cobblemon:mew"] }` | those species |
+| `{ "any_of": [ ... ] }`, `{ "all_of": [ ... ] }`, `{ "not": { ... } }` | combinations |
+
+Several keys in one object must all match: `{ "type": "fire", "label": "legendary" }` matches fire legendaries only.

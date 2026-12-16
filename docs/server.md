@@ -1,0 +1,115 @@
+# Server setup
+
+This page is for people running a server or putting together a modpack. It covers the config files and the commands. For changing cards, boosters and prices, see [data.md](data.md) and [economy.md](economy.md).
+
+Install the mod and its dependencies (see the [README](../README.md)) on both the server and the clients.
+
+## Server config: `config/cobbleboosters.json`
+
+Created with the defaults on first start. It is read again on server start and on `/reload`. Missing fields use the default, so you only need to keep the parts you change.
+
+```json
+{
+  "stacking": { "max_cards": 0, "falloff": 1.0 },
+  "spawn_lure": { "max_active": 3, "cooldown_seconds": 60, "radius": 16, "min_distance": 6 },
+  "binder_tiers": {
+    "leather":   { "name": "Leather Binder",   "color": "#8A5A34", "pages": 1, "trainer_slots": 1, "item_slots": 2 },
+    "iron":      { "name": "Iron Binder",      "color": "#C8CCD0", "pages": 2, "trainer_slots": 2, "item_slots": 3 },
+    "gold":      { "name": "Gold Binder",      "color": "#D4A838", "pages": 3, "trainer_slots": 3, "item_slots": 4 },
+    "diamond":   { "name": "Diamond Binder",   "color": "#4AD0D0", "pages": 4, "trainer_slots": 4, "item_slots": 5 },
+    "netherite": { "name": "Netherite Binder", "color": "#4A4048", "pages": 5, "trainer_slots": 5, "item_slots": 6 }
+  },
+  "collection": {
+    "personal": { "enabled": true, "max_cards": 500 },
+    "team":     { "enabled": true, "max_cards": 2000 },
+    "binder_tab_without_addon": false,
+    "workshop_without_addons": false
+  },
+  "item_cards": { "pvp": false, "battle_effects": true }
+}
+```
+
+### `stacking`
+
+How several cards with the same effect add up, for effects whose data doesn't set its own rule.
+- `max_cards`: how many cards count, best first. `0` counts all of them.
+- `falloff`: each further card counts this much of the one before: the first ×1, the second ×falloff, the third ×falloff², and so on. `1.0` is a plain sum.
+
+### `spawn_lure`
+
+Lure effects spawn extra wild Pokémon near the player.
+- `max_active`: the most lured Pokémon alive at once, per player.
+- `cooldown_seconds`: time between lure attempts, per player.
+- `radius`, `min_distance`: lured Pokémon spawn within `radius` blocks of the player, but no closer than `min_distance`.
+
+### `binder_tiers`
+
+The binder sizes, in upgrade order. The first tier is the one the base recipe makes.
+- `pages`: 1 to 20. Each page holds 9 Pokémon cards.
+- `trainer_slots`: 0 to 9.
+- `item_slots`: 0 to 6. Slot N boosts party slot N.
+- `name`, `color`: the item name and the cover colour. A lang key `item.cobbleboosters.binder.<tier>` overrides the name.
+
+To add a tier, add it here and add an upgrade recipe to a datapack:
+
+```json
+{ "type": "cobbleboosters:binder_upgrade", "from": "netherite", "to": "mythic",
+  "ingredients": [ { "item": "minecraft:nether_star" } ] }
+```
+
+The upgrade keeps the cards and add-ons in the binder. If you make a tier smaller, cards that no longer fit go back to the player the next time they open that binder.
+
+### `collection`
+
+- `personal`, `team`: each section can be turned off and has a card limit. The team section needs FTB Teams and is per party team. With both sections off there is no collection at all, and spare cards stay in inventories.
+- `binder_tab_without_addon`: give every binder the Collection tab. When off, a binder needs the Collection Link add-on; the Card Cabinet block always works.
+- `workshop_without_addons`: give every binder a Workshop with all the Card Workbench actions.
+
+The collection, dust balances and pity counters are saved with the world in `data/cobbleboosters_collection.dat`.
+
+### `item_cards`
+
+- `pvp`: whether item card battle effects apply in player-vs-player battles. Off by default.
+- `battle_effects`: set to `false` to turn off all item card battle effects. EXP, EV, friendship and cosmetic effects still work.
+
+## Client config: `config/cobbleboosters-client.json`
+
+Each player's own file.
+
+```json
+{ "card_preview": "shift", "card_preview_scale": 1.5, "models_in_inventory": true }
+```
+
+- `card_preview`: when a card's tooltip shows the full card: `always`, `shift` or `never`.
+- `card_preview_scale`: how big that card is drawn.
+- `models_in_inventory`: set to `false` if screens with many cards are slow. Inventory icons then leave out the 3D Pokémon.
+
+## Commands
+
+All commands need permission level 2. Names without a namespace mean `cobbleboosters:` for cards, boosters and rarities, and `cobblemon:` for species.
+
+| Command | Does |
+|---|---|
+| `/cobbleboosters give <players> <species> [rarity]` | A newly rolled card. |
+| `/cobbleboosters random <players> [count]` | Cards of random species. |
+| `/cobbleboosters booster <players> <booster> [count]` | Booster packs. |
+| `/cobbleboosters boosters` | Lists every booster and how many species it can contain. |
+| `/cobbleboosters trainer <players> <trainer_card>` | A trainer card. |
+| `/cobbleboosters item_card <players> <item_card>` | An item card. |
+| `/cobbleboosters meta <players> <meta_card>` | A meta card. |
+| `/cobbleboosters addon <players> <addon>` | A binder add-on. |
+| `/cobbleboosters dust get <player>` | Shows a player's dust. |
+| `/cobbleboosters dust add <players> <amount>` | Adds dust; a negative amount takes it away. |
+| `/cobbleboosters dust set <players> <amount>` | Sets dust. |
+| `/cobbleboosters effects [player]` | The effect totals from a player's worn binder. |
+| `/cobbleboosters pools <species>` | What a species' cards can roll at each rarity. Use it to check data edits. |
+
+## Items for loot tables, quests and shops
+
+Cards and packs are single items told apart by data components:
+- a booster pack: `cobbleboosters:booster_pack[cobbleboosters:booster="cobbleboosters:standard"]`
+- a binder add-on: `cobbleboosters:binder_addon[cobbleboosters:binder_addon="cobbleboosters:loupe"]`
+- a binder of a given tier: `cobbleboosters:binder[cobbleboosters:binder_tier="gold"]`
+- dust: `cobbleboosters:card_dust`
+
+Pokémon, trainer, item and meta cards hold rolled values, so give them with the commands above rather than writing the components by hand.
