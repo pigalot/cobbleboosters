@@ -8,12 +8,19 @@ import net.minecraft.resources.ResourceLocation
 /**
  * One slot group in a booster: [count] cards, each with a rarity picked from [rarityWeights] (explicit), or from the
  * normal rarity weights limited to [minRarity]..[maxRarity].
+ *
+ * A `"kind": "trainer"` slot gives trainer cards instead (picked by their `weight`, optionally only from
+ * [trainerCards]; the rarity fields then filter by the trainer card's own rarity). Each card in the slot appears
+ * with probability [chance].
  */
 data class BoosterSlot(
     val count: Int,
     val rarityWeights: Map<ResourceLocation, Int>?,
     val minRarity: ResourceLocation?,
     val maxRarity: ResourceLocation?,
+    val trainer: Boolean = false,
+    val trainerCards: List<ResourceLocation>? = null,
+    val chance: Double = 1.0,
 )
 
 /** Multiplies the pick weight of species matching [selector] (e.g. make legendaries rarer in a pack). */
@@ -49,11 +56,18 @@ data class BoosterDefinition(
             fun rarity(s: String) = parseId(s).also { require(it in rarityIds) { "unknown rarity $it" } }
             val slots = o.getAsJsonArray("slots")?.map { el ->
                 val s = el.asJsonObject
+                val kind = s.get("kind")?.asString ?: "pokemon"
+                require(kind == "pokemon" || kind == "trainer") { "slot kind must be pokemon or trainer" }
+                val chance = s.get("chance")?.asDouble ?: 1.0
+                require(chance in 0.0..1.0) { "slot chance must be between 0 and 1" }
                 BoosterSlot(
                     count = s.get("count")?.asInt ?: 1,
                     rarityWeights = s.getAsJsonObject("rarity")?.entrySet()?.associate { (k, v) -> rarity(k) to v.asInt },
                     minRarity = s.get("min_rarity")?.asString?.let(::rarity),
                     maxRarity = s.get("max_rarity")?.asString?.let(::rarity),
+                    trainer = kind == "trainer",
+                    trainerCards = s.getAsJsonArray("trainer_cards")?.map { parseId(it.asString) },
+                    chance = chance,
                 )
             } ?: DEFAULT_SLOTS.filter { slot -> slot.rarityWeights.orEmpty().keys.all { it in rarityIds } && (slot.minRarity == null || slot.minRarity in rarityIds) }
             require(slots.isNotEmpty() && slots.all { it.count > 0 }) { "a booster needs at least one slot with count > 0" }

@@ -1,0 +1,17 @@
+{
+  "name": "Night Trekker",
+  "category": "Item",
+  "rarity": "uncommon",
+  "color": "#4A5A8C",
+  "icon": "minecraft:lantern",
+  "weight": 8,
+  "description": [
+    "See clearly after dark."
+  ],
+  "effects": [
+    {
+      "effect": "potion_night_vision",
+      "value": 1.0
+    }
+  ]
+}

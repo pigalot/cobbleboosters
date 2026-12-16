@@ -253,8 +253,8 @@ class CobbleBoostersGameTests : FabricGameTest {
         player.inventory.setItem(2, card("pikachu", "common", "luck" to 0.5))
         val menu = BinderMenu.server(1, player.inventory, book, 0)
 
-        // Slot layout: 0..53 binder, 54..80 main inventory (inventory 9..35), 81..89 hotbar (inventory 0..8).
-        val hotbar = { i: Int -> BinderMenu.SIZE + 27 + i }
+        // Slot layout: 0..53 Pokémon cards, then the trainer slots, then main inventory (27), then hotbar (9).
+        val hotbar = { i: Int -> menu.playerSlotsStart + 27 + i }
         menu.quickMoveStack(player, hotbar(1))
         helper.check(player.inventory.getItem(1).`is`(Items.DIRT)) { "dirt must not move into the binder" }
         menu.quickMoveStack(player, hotbar(2))
@@ -317,6 +317,96 @@ class CobbleBoostersGameTests : FabricGameTest {
         }
         val standard = helper.openBooster(player, "standard")
         helper.check(standard.size == 10) { "standard pack should have 10 cards, got ${standard.size}" }
+        helper.succeed()
+    }
+
+    // ---- trainer cards ---------------------------------------------------------------------------
+
+    private fun trainer(id: String, vararg effects: Pair<String, Double>): ItemStack =
+        dev.pigalot.cobbleboosters.card.TrainerCardItem.stack(
+            dev.pigalot.cobbleboosters.card.TrainerCardData(parseId(id), parseId("rare"), effects.map { (e, v) -> CardEffect(parseId(e), v) }),
+        )
+
+    /** A binder with Pokémon cards in the page and trainer cards in the trainer slots. */
+    private fun binderWith(pokemon: List<ItemStack>, trainers: List<ItemStack>): ItemStack {
+        val items = MutableList(BinderMenu.STORAGE) { ItemStack.EMPTY }
+        pokemon.forEachIndexed { i, s -> items[i] = s }
+        trainers.forEachIndexed { i, s -> items[BinderMenu.SIZE + i] = s }
+        return ItemStack(ModItems.BINDER).also { it.set(ModComponents.BINDER_CONTENTS, ItemContainerContents.fromItems(items)) }
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun defaultTrainerCardsLoad(helper: GameTestHelper) {
+        val ids = CardDataManager.data.trainerCards.keys.map { it.path }.toSet()
+        helper.check(ids.containsAll(setOf("field_researcher", "ball_artisan", "card_collector", "star_gazer"))) { "trainer cards: $ids" }
+        helper.check(BinderMenu.trainerSlotCount() == 3) { "default trainer slots should be 3" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun trainerSlotsAddEffectsOnePerTrainer(helper: GameTestHelper) {
+        val player = helper.player()
+        wear(
+            player,
+            binderWith(
+                listOf(card("chansey", "common", "experience" to 0.1)),
+                listOf(
+                    trainer("field_researcher", "experience" to 0.15),
+                    trainer("field_researcher", "experience" to 0.12), // same trainer: only the best counts
+                    trainer("ball_artisan", "catch_rate" to 0.08),
+                ),
+            ),
+        )
+        ActiveCardEffects.update(player)
+        val totals = ActiveCardEffects.totals(player)
+        helper.near(0.25, totals[parseId("experience")] ?: 0.0, "experience (Pokémon 0.10 + best researcher 0.15)")
+        helper.near(0.08, totals[parseId("catch_rate")] ?: 0.0, "catch rate from trainer card")
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun trainerCardsBeyondSlotCountDoNotCount(helper: GameTestHelper) {
+        val player = helper.player()
+        // 4th trainer position is beyond the 3 configured slots.
+        wear(player, binderWith(emptyList(), listOf(ItemStack.EMPTY, ItemStack.EMPTY, ItemStack.EMPTY, trainer("ball_artisan", "catch_rate" to 0.08))))
+        ActiveCardEffects.update(player)
+        helper.check(ActiveCardEffects.totals(player).isEmpty()) { "hidden trainer slot should not count: ${ActiveCardEffects.totals(player)}" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun binderSlotsOnlyTakeTheirKindOfCard(helper: GameTestHelper) {
+        val player = helper.player()
+        val book = binder()
+        player.inventory.setItem(0, book)
+        player.inventory.selected = 0
+        player.inventory.setItem(1, trainer("trail_runner", "movement_speed" to 0.04))
+        player.inventory.setItem(2, card("pikachu", "common", "luck" to 0.5))
+        val menu = BinderMenu.server(1, player.inventory, book, 0)
+        helper.check(menu.trainerSlots == 3) { "expected 3 trainer slots" }
+        val trainerSlot = menu.getSlot(BinderMenu.SIZE)
+        helper.check(!trainerSlot.mayPlace(player.inventory.getItem(2))) { "Pokémon card must not fit a trainer slot" }
+        helper.check(trainerSlot.mayPlace(player.inventory.getItem(1))) { "trainer card should fit a trainer slot" }
+        helper.check(!menu.getSlot(0).mayPlace(player.inventory.getItem(1))) { "trainer card must not fit a Pokémon slot" }
+
+        val hotbar = { i: Int -> menu.playerSlotsStart + 27 + i }
+        menu.quickMoveStack(player, hotbar(1))
+        helper.check(player.inventory.getItem(1).isEmpty && menu.getSlot(BinderMenu.SIZE).hasItem()) { "shift-click should move the trainer card to a trainer slot" }
+        menu.quickMoveStack(player, hotbar(2))
+        helper.check(menu.getSlot(0).hasItem()) { "shift-click should move the Pokémon card to the page" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun trainerBoosterGivesTrainerCards(helper: GameTestHelper) {
+        val player = helper.player()
+        player.inventory.clearContent()
+        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL)
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, dev.pigalot.cobbleboosters.booster.BoosterPackItem.stack(parseId("trainer")))
+        ModItems.BOOSTER_PACK.use(helper.level, player, net.minecraft.world.InteractionHand.MAIN_HAND)
+        val trainers = (0 until player.inventory.containerSize).mapNotNull { player.inventory.getItem(it).get(ModComponents.TRAINER_CARD) }
+        helper.check(trainers.size == 3) { "trainer booster should give 3 trainer cards, got $trainers" }
+        helper.check(trainers.map { it.trainer }.toSet().size == 3) { "duplicate trainer cards: $trainers" }
         helper.succeed()
     }
 

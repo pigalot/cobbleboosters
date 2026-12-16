@@ -1,16 +1,16 @@
 package dev.pigalot.cobbleboosters.client.card
 
 import com.mojang.blaze3d.platform.Lighting
-import dev.pigalot.cobbleboosters.card.CardData
 import dev.pigalot.cobbleboosters.client.ClientConfig
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent
 import net.minecraft.client.renderer.LightTexture
+import net.minecraft.world.item.ItemStack
 
-/** The large card shown inside the item tooltip (always, with Shift, or never: client config). */
-class CardPreviewTooltip(private val card: CardData) : ClientTooltipComponent {
+/** The large card shown inside a card's tooltip (always, with Shift, or never: client config). Pokémon or trainer. */
+class CardPreviewTooltip(private val stack: ItemStack) : ClientTooltipComponent {
     private val shown: Boolean
         get() = when (ClientConfig.current.cardPreview) {
             ClientConfig.Preview.ALWAYS -> true
@@ -31,10 +31,10 @@ class CardPreviewTooltip(private val card: CardData) : ClientTooltipComponent {
         pose.translate(x.toFloat(), y.toFloat() + 2f, 0f)
         pose.scale(scale, scale, scale)
         Lighting.setupForFlatItems()
-        CardRenderer.render(card, pose, graphics.bufferSource(), LightTexture.FULL_BRIGHT, gui = true)
+        CardItemRenderer.drawFace(stack, pose, graphics.bufferSource(), LightTexture.FULL_BRIGHT)
         graphics.flush()
         Lighting.setupFor3DItems()
-        CardRenderer.renderText(card, graphics, font)
+        CardItemRenderer.drawText(stack, graphics, font)
         pose.popPose()
     }
 }

@@ -1,0 +1,20 @@
+{
+  "name": "Sweet Scent",
+  "category": "Item",
+  "rarity": "uncommon",
+  "color": "#E8B04A",
+  "icon": "minecraft:honey_bottle",
+  "weight": 8,
+  "description": [
+    "Draws wild Pokémon in from nearby."
+  ],
+  "effects": [
+    {
+      "effect": "spawn_lure",
+      "value": [
+        0.05,
+        0.1
+      ]
+    }
+  ]
+}

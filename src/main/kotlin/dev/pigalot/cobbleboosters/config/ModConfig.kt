@@ -15,6 +15,13 @@ class ModConfig {
 
     var spawnLure = SpawnLure()
 
+    var binder = Binder()
+
+    class Binder {
+        /** Trainer card slots in each binder (0-9). Cards left in slots beyond this are handed back when opened. */
+        var trainerSlots = 3
+    }
+
     class Stacking {
         /** How many cards count towards one effect (best values first). 0 = no limit. */
         var maxCards = 0

@@ -1,0 +1,62 @@
+package dev.pigalot.cobbleboosters.data
+
+import com.google.gson.JsonElement
+import com.google.gson.JsonObject
+import net.minecraft.resources.ResourceLocation
+
+/** One effect on a trainer card: a fixed value or a range rolled when the card is made. */
+data class TrainerEffect(val effect: ResourceLocation, val range: ClosedFloatingPointRange<Double>)
+
+/**
+ * A trainer card: a hand-designed card with fixed (or ranged) effects, worn in the binder's trainer slots.
+ * File: `data/<ns>/cobbleboosters/trainer_card/<name>.json`.
+ *
+ * @property category free text shown on the card, e.g. "Supporter", "Item", "Stadium".
+ * @property description lines shown on the card and tooltip (plain text, or lang keys if they exist).
+ * @property weight how likely it is to be picked for a trainer slot in boosters.
+ * @property icon item drawn as the card's art when no art image is provided.
+ */
+data class TrainerCardDefinition(
+    val id: ResourceLocation,
+    val name: String?,
+    val category: String,
+    val description: List<String>,
+    val rarity: ResourceLocation,
+    val effects: List<TrainerEffect>,
+    val weight: Int,
+    val color: Int,
+    val icon: ResourceLocation?,
+) {
+    companion object {
+        fun parse(id: ResourceLocation, o: JsonObject, rarityIds: Set<ResourceLocation>, effectIds: Set<ResourceLocation>): TrainerCardDefinition {
+            val rarity = parseId(o.get("rarity")?.asString ?: "common").also { require(it in rarityIds) { "unknown rarity $it" } }
+            val effects = o.getAsJsonArray("effects")?.map { el ->
+                val e = el.asJsonObject
+                val effect = parseId(e.get("effect")?.asString ?: throw IllegalArgumentException("effect entry missing \"effect\""))
+                require(effect in effectIds) { "unknown effect $effect" }
+                TrainerEffect(effect, range(e.get("value") ?: throw IllegalArgumentException("effect $effect missing \"value\"")))
+            } ?: emptyList()
+            return TrainerCardDefinition(
+                id = id,
+                name = o.get("name")?.asString,
+                category = o.get("category")?.asString ?: "Trainer",
+                description = when (val d = o.get("description")) {
+                    null -> emptyList()
+                    else -> if (d.isJsonArray) d.asJsonArray.map { it.asString } else listOf(d.asString)
+                },
+                rarity = rarity,
+                effects = effects,
+                weight = o.get("weight")?.asInt ?: 10,
+                color = o.get("color")?.asString?.removePrefix("#")?.toInt(16) ?: 0x8FA3B8,
+                icon = o.get("icon")?.asString?.let(ResourceLocation::parse),
+            )
+        }
+
+        private fun range(el: JsonElement): ClosedFloatingPointRange<Double> =
+            if (el.isJsonArray) {
+                val a = el.asJsonArray[0].asDouble
+                val b = el.asJsonArray[1].asDouble
+                minOf(a, b)..maxOf(a, b)
+            } else el.asDouble..el.asDouble
+    }
+}

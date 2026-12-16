@@ -121,6 +121,7 @@ class CardDataSet(
     val rules: List<SpeciesRule>,
     val boosters: Map<ResourceLocation, BoosterDefinition> = emptyMap(),
     val cardDrops: List<CardDropRule> = emptyList(),
+    val trainerCards: Map<ResourceLocation, TrainerCardDefinition> = emptyMap(),
 ) {
     val rarities: List<Rarity> = rarities.sortedBy { it.order }
     val raritiesById: Map<ResourceLocation, Rarity> = this.rarities.associateBy { it.id }
@@ -143,6 +144,7 @@ class CardDataSet(
             generatorJson: Map<ResourceLocation, JsonElement> = emptyMap(),
             eggGroups: List<String> = emptyList(),
             cardDropJson: Map<ResourceLocation, JsonElement> = emptyMap(),
+            trainerJson: Map<ResourceLocation, JsonElement> = emptyMap(),
         ): CardDataSet {
             fun <T> each(kind: String, map: Map<ResourceLocation, JsonElement>, f: (ResourceLocation, JsonObject) -> T?): List<T> =
                 map.mapNotNull { (id, json) ->
@@ -198,7 +200,10 @@ class CardDataSet(
 
             val cardDrops = each("card_drop", cardDropJson) { id, o -> CardDropRule.parse(id, o, rarityIds) }
 
-            return CardDataSet(rarities, effects, pools, rules, boosters, cardDrops)
+            val trainerCards = each("trainer_card", trainerJson) { id, o -> TrainerCardDefinition.parse(id, o, rarityIds, effects.keys) }
+                .associateBy { it.id }
+
+            return CardDataSet(rarities, effects, pools, rules, boosters, cardDrops, trainerCards)
         }
 
         /**

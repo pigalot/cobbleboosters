@@ -282,6 +282,41 @@ object ClientTestHarness : ClientModInitializer {
         step("standard reveal done", 100) { mc -> shot(mc, "14_reveal_standard"); true }
         step("close reveal", 5) { mc -> mc.setScreen(null); true }
 
+        // Trainer cards: binder with the trainer column, trainer card preview, trainer booster reveal.
+        step("trainer setup", 5) { mc ->
+            onServer(mc) { player ->
+                player.inventory.clearContent()
+                val ids = listOf("field_researcher", "card_collector", "star_gazer", "sweet_scent")
+                val trainers = ids.map { dev.pigalot.cobbleboosters.card.TrainerCardItem.create(dev.pigalot.cobbleboosters.data.parseId(it))!! }
+                val items = MutableList(dev.pigalot.cobbleboosters.binder.BinderMenu.STORAGE) { ItemStack.EMPTY }
+                listOf(card("pikachu", "common"), card("charizard", "rare"), card("snorlax", "uncommon")).forEachIndexed { i, c -> items[i] = c }
+                trainers.take(3).forEachIndexed { i, t -> items[dev.pigalot.cobbleboosters.binder.BinderMenu.SIZE + i] = t }
+                val book = ItemStack(ModItems.BINDER).also { it.set(ModComponents.BINDER_CONTENTS, ItemContainerContents.fromItems(items)) }
+                player.inventory.setItem(0, book)
+                player.inventory.setItem(1, trainers[3])
+                player.inventory.setItem(2, dev.pigalot.cobbleboosters.booster.BoosterPackItem.stack(dev.pigalot.cobbleboosters.data.parseId("trainer")))
+                player.inventory.selected = 0
+                ModItems.BINDER.use(player.serverLevel(), player, InteractionHand.MAIN_HAND)
+            }
+            mc.player!!.inventory.selected = 0
+            true
+        }
+        step("wait for trainer binder", 0) { mc -> mc.screen is AbstractContainerScreen<*> }
+        step("binder with trainer column", 20) { mc -> shot(mc, "15_binder_trainer_column"); true }
+        step("hover trainer in binder", 5) { mc -> hover(mc, mc.screen as AbstractContainerScreen<*>, dev.pigalot.cobbleboosters.binder.BinderMenu.SIZE + 1); true }
+        step("trainer card preview", 10) { mc -> shot(mc, "16_trainer_card_preview"); true }
+        step("close trainer binder", 5) { mc -> mc.player!!.closeContainer(); true }
+        step("open trainer booster", 10) { mc ->
+            onServer(mc) { player ->
+                player.inventory.selected = 2
+                ModItems.BOOSTER_PACK.use(player.serverLevel(), player, InteractionHand.MAIN_HAND)
+            }
+            true
+        }
+        step("wait for trainer reveal", 0) { mc -> mc.screen is dev.pigalot.cobbleboosters.client.BoosterRevealScreen }
+        step("trainer reveal", 50) { mc -> shot(mc, "17_trainer_booster_reveal"); true }
+        step("close trainer reveal", 5) { mc -> mc.setScreen(null); true }
+
         step("write results and quit", 20) { mc ->
             File(mc.gameDirectory, "cbtest_results.txt").writeText(results.joinToString("\n") + "\n")
             mc.stop()

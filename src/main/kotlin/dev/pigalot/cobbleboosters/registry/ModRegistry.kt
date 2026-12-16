@@ -5,8 +5,11 @@ import dev.pigalot.cobbleboosters.booster.BoosterPackItem
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import net.minecraft.resources.ResourceLocation
 import dev.pigalot.cobbleboosters.binder.BinderMenu
+import dev.pigalot.cobbleboosters.binder.BinderOpenData
 import dev.pigalot.cobbleboosters.card.CardData
 import dev.pigalot.cobbleboosters.card.PokemonCardItem
+import dev.pigalot.cobbleboosters.card.TrainerCardData
+import dev.pigalot.cobbleboosters.card.TrainerCardItem
 import dev.pigalot.cobbleboosters.data.parseId
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup
 import net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerType
@@ -36,6 +39,11 @@ object ModComponents {
             .build(),
     )
 
+    val TRAINER_CARD: DataComponentType<TrainerCardData> = Registry.register(
+        BuiltInRegistries.DATA_COMPONENT_TYPE, parseId("trainer_card"),
+        DataComponentType.builder<TrainerCardData>().persistent(TrainerCardData.CODEC).networkSynchronized(TrainerCardData.STREAM_CODEC).build(),
+    )
+
     /** Which booster definition a booster pack item opens. */
     val BOOSTER: DataComponentType<ResourceLocation> = Registry.register(
         BuiltInRegistries.DATA_COMPONENT_TYPE, parseId("booster"),
@@ -46,6 +54,11 @@ object ModComponents {
 }
 
 object ModItems {
+    val TRAINER_CARD: TrainerCardItem = Registry.register(
+        BuiltInRegistries.ITEM, parseId("trainer_card"),
+        TrainerCardItem(Item.Properties().stacksTo(1)),
+    )
+
     val BOOSTER_PACK: BoosterPackItem = Registry.register(
         BuiltInRegistries.ITEM, parseId("booster_pack"),
         BoosterPackItem(Item.Properties().stacksTo(16)),
@@ -75,6 +88,10 @@ object ModItems {
                 CardDisplayRegistry.current.boosters.sortedBy { it.id.toString() }.forEach { b ->
                     out.accept(BoosterPackItem.stack(b.id))
                 }
+                // One of each trainer card, with mid-range effect values.
+                CardDisplayRegistry.current.trainers.sortedBy { it.id.toString() }.forEach { t ->
+                    out.accept(TrainerCardItem.stack(TrainerCardData(t.id, t.rarity, t.effects)))
+                }
             }
             .build(),
     )
@@ -83,9 +100,9 @@ object ModItems {
 }
 
 object ModMenus {
-    val BINDER: ExtendedScreenHandlerType<BinderMenu, Int> = Registry.register(
+    val BINDER: ExtendedScreenHandlerType<BinderMenu, BinderOpenData> = Registry.register(
         BuiltInRegistries.MENU, parseId("binder"),
-        ExtendedScreenHandlerType({ syncId, inventory, lockedSlot -> BinderMenu.client(syncId, inventory, lockedSlot) }, ByteBufCodecs.VAR_INT),
+        ExtendedScreenHandlerType({ syncId, inventory, data -> BinderMenu.client(syncId, inventory, data) }, BinderOpenData.STREAM_CODEC),
     )
 
     fun init() = Unit

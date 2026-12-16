@@ -25,8 +25,8 @@ class BinderItem(properties: Properties) : Item(properties) {
         val stack = player.getItemInHand(hand)
         if (player is ServerPlayer) {
             val slot = if (hand == InteractionHand.MAIN_HAND) player.inventory.selected else Inventory.SLOT_OFFHAND
-            player.openMenu(object : ExtendedScreenHandlerFactory<Int> {
-                override fun getScreenOpeningData(player: ServerPlayer) = slot
+            player.openMenu(object : ExtendedScreenHandlerFactory<BinderOpenData> {
+                override fun getScreenOpeningData(player: ServerPlayer) = BinderOpenData(slot, BinderMenu.trainerSlotCount())
                 override fun getDisplayName(): Component = stack.hoverName
                 override fun createMenu(syncId: Int, inventory: Inventory, p: Player): AbstractContainerMenu =
                     BinderMenu.server(syncId, inventory, stack, slot)
@@ -36,8 +36,11 @@ class BinderItem(properties: Properties) : Item(properties) {
     }
 
     override fun appendHoverText(stack: ItemStack, context: TooltipContext, tooltip: MutableList<Component>, flag: TooltipFlag) {
-        val count = stack.get(ModComponents.BINDER_CONTENTS)?.nonEmptyItems()?.count() ?: 0
-        tooltip += Component.translatable("tooltip.cobbleboosters.binder.count", count, BinderMenu.SIZE).withStyle(ChatFormatting.GRAY)
+        val items = stack.get(ModComponents.BINDER_CONTENTS)?.nonEmptyItems()?.toList() ?: emptyList()
+        val pokemon = items.count(BinderMenu::isCard)
+        val trainers = items.count(BinderMenu::isTrainerCard)
+        tooltip += Component.translatable("tooltip.cobbleboosters.binder.count", pokemon, BinderMenu.SIZE).withStyle(ChatFormatting.GRAY)
+        if (trainers > 0) tooltip += Component.translatable("tooltip.cobbleboosters.binder.trainers", trainers).withStyle(ChatFormatting.GRAY)
         tooltip += Component.translatable("tooltip.cobbleboosters.binder.hint").withStyle(ChatFormatting.DARK_GRAY)
     }
 }

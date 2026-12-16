@@ -1,0 +1,20 @@
+{
+  "name": "Star Gazer",
+  "category": "Supporter",
+  "rarity": "ultra_rare",
+  "color": "#2E2A4F",
+  "icon": "minecraft:amethyst_shard",
+  "weight": 2,
+  "description": [
+    "Shiny Pokémon seem to find their way to you."
+  ],
+  "effects": [
+    {
+      "effect": "shiny_chance",
+      "value": [
+        0.15,
+        0.25
+      ]
+    }
+  ]
+}

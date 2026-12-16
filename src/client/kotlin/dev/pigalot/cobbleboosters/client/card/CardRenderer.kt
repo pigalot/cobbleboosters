@@ -3,6 +3,7 @@ package dev.pigalot.cobbleboosters.client.card
 import com.cobblemon.mod.common.api.pokemon.PokemonSpecies
 import com.mojang.blaze3d.vertex.PoseStack
 import dev.pigalot.cobbleboosters.card.CardData
+import dev.pigalot.cobbleboosters.card.TrainerCardData
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphics
@@ -62,6 +63,67 @@ object CardRenderer {
         val (frame, tintFrame) = style.frame(card.rarity)
         val frameColor = if (tintFrame) CardDisplayRegistry.rarity(card.rarity)?.color ?: 0xFFFFFF else 0xFFFFFF
         quad(pose, buffers, frame, 0f, 0f, style.width, style.height, Z_FRAME, frameColor, light)
+    }
+
+    /** A trainer card face: background (trainer colour) -> art (image or icon item) -> rarity frame. */
+    fun renderTrainer(card: TrainerCardData, pose: PoseStack, buffers: MultiBufferSource, light: Int, drawArt: Boolean = true) {
+        val style = CardStyle
+        style.trainerFull(card.trainer)?.let {
+            quad(pose, buffers, it, 0f, 0f, style.width, style.height, Z_BACKGROUND, 0xFFFFFF, light)
+            return
+        }
+        val display = CardDisplayRegistry.trainer(card.trainer)
+        val (bg, tint) = style.trainerBackground(card.trainer)
+        quad(pose, buffers, bg, 0f, 0f, style.width, style.height, Z_BACKGROUND, if (tint) display?.color ?: 0x8FA3B8 else 0xFFFFFF, light)
+
+        val art = style.art
+        if (drawArt) {
+            val image = style.trainerArt(card.trainer)
+            if (image != null) {
+                quad(pose, buffers, image, art.x, art.y, art.w, art.h, Z_ART, 0xFFFFFF, light)
+            } else {
+                display?.iconId?.let(ModelArtBaker::itemArt)?.let { baked ->
+                    quad(pose, buffers, baked, art.x, art.y, art.w, art.h, Z_ART, 0xFFFFFF, light, flipV = true)
+                }
+            }
+        }
+        val (frame, tintFrame) = style.frame(card.rarity)
+        val frameColor = if (tintFrame) CardDisplayRegistry.rarity(card.rarity)?.color ?: 0xFFFFFF else 0xFFFFFF
+        quad(pose, buffers, frame, 0f, 0f, style.width, style.height, Z_FRAME, frameColor, light)
+    }
+
+    /** Trainer card text for GUI previews: name, rarity symbol, category and description. */
+    fun renderTrainerText(card: TrainerCardData, graphics: GuiGraphics, font: Font) {
+        val style = CardStyle
+        if (style.trainerFull(card.trainer) != null) return
+        val display = CardDisplayRegistry.trainer(card.trainer)
+        val pose = graphics.pose()
+        pose.pushPose()
+        pose.translate(0f, 0f, Z_TEXT)
+        fitText(graphics, font, dev.pigalot.cobbleboosters.card.TrainerCardItem.name(card.trainer), style.name, style.textColor, center = false)
+        val rarity = CardDisplayRegistry.rarity(card.rarity)
+        if (rarity != null && rarity.symbol.isNotEmpty()) {
+            fitText(graphics, font, Component.literal(rarity.symbol), style.raritySymbol, rarity.color, center = false, shadow = true)
+        }
+        val info = style.info
+        val category = dev.pigalot.cobbleboosters.card.TrainerCardItem.categoryText(display?.category ?: "Trainer")
+        val heading = Component.translatableWithFallback("card.cobbleboosters.trainer_heading", "Trainer · %s", category)
+        fitText(graphics, font, heading, Rect(info.x, info.y, info.w, 6f), style.textColor, center = false)
+        // Description: small wrapped lines under the category.
+        val scale = 0.5f
+        var y = info.y + 8f
+        for (line in display?.description.orEmpty()) {
+            for (wrapped in font.split(dev.pigalot.cobbleboosters.card.TrainerCardItem.textOrKey(line), (info.w / scale).toInt())) {
+                if (y + font.lineHeight * scale > info.y + info.h) break
+                pose.pushPose()
+                pose.translate(info.x, y, 0f)
+                pose.scale(scale, scale, 1f)
+                graphics.drawString(font, wrapped, 0, 0, style.textColor or (0xFF shl 24), false)
+                pose.popPose()
+                y += font.lineHeight * scale
+            }
+        }
+        pose.popPose()
     }
 
     /**

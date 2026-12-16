@@ -4,27 +4,47 @@ import com.mojang.blaze3d.vertex.PoseStack
 import dev.pigalot.cobbleboosters.client.ClientConfig
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry
+import net.minecraft.client.gui.Font
+import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.renderer.MultiBufferSource
 import net.minecraft.world.item.ItemDisplayContext
 import net.minecraft.world.item.ItemStack
 
 /**
- * Renders the card item everywhere (inventory, hand, item frames, dropped). The item's model JSON
+ * Renders Pokémon and trainer card items everywhere (inventory, hand, item frames, dropped). The item model JSON
  * (`builtin/entity` parent) gives the display transforms; this draws the card in the 0..1 item cube.
  */
 object CardItemRenderer : BuiltinItemRendererRegistry.DynamicItemRenderer {
     override fun render(stack: ItemStack, mode: ItemDisplayContext, pose: PoseStack, buffers: MultiBufferSource, light: Int, overlay: Int) {
-        val card = stack.get(ModComponents.CARD) ?: return
         val style = CardStyle
         pose.pushPose()
-        // Card stands upright in the cube's middle plane, full height, centred horizontally.
+        // Card stands upright in the cube's middle plane, full height, centred horizontally; thin layers.
         val scale = 1f / style.height
         pose.translate((1f - style.width * scale) / 2f, 1f, 0.5f)
-        // Thin layers: one card's worth of depth in the world.
         pose.scale(scale, -scale, scale * 0.1f)
         val gui = mode == ItemDisplayContext.GUI
-        CardRenderer.render(card, pose, buffers, light, gui, drawModel = !gui || ClientConfig.current.modelsInInventory)
-        if (!gui) CardRenderer.renderBack(pose, buffers, light)
+        if (drawFace(stack, pose, buffers, light, drawArt = !gui || ClientConfig.current.modelsInInventory) && !gui) {
+            CardRenderer.renderBack(pose, buffers, light)
+        }
         pose.popPose()
+    }
+
+    /** Draws the face of a Pokémon or trainer card stack in card pixel space. Returns false if it is neither. */
+    fun drawFace(stack: ItemStack, pose: PoseStack, buffers: MultiBufferSource, light: Int, drawArt: Boolean = true): Boolean {
+        stack.get(ModComponents.CARD)?.let {
+            CardRenderer.render(it, pose, buffers, light, gui = true, drawModel = drawArt)
+            return true
+        }
+        stack.get(ModComponents.TRAINER_CARD)?.let {
+            CardRenderer.renderTrainer(it, pose, buffers, light, drawArt)
+            return true
+        }
+        return false
+    }
+
+    /** Text layer for GUI views of either card kind. */
+    fun drawText(stack: ItemStack, graphics: GuiGraphics, font: Font) {
+        stack.get(ModComponents.CARD)?.let { CardRenderer.renderText(it, graphics, font) }
+        stack.get(ModComponents.TRAINER_CARD)?.let { CardRenderer.renderTrainerText(it, graphics, font) }
     }
 }

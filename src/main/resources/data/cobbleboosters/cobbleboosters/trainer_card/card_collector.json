@@ -1,0 +1,24 @@
+{
+  "name": "Card Collector",
+  "category": "Supporter",
+  "rarity": "rare",
+  "color": "#B48CD9",
+  "icon": "cobblemon:premier_ball",
+  "weight": 6,
+  "description": [
+    "Knows where the good cards turn up."
+  ],
+  "effects": [
+    {
+      "effect": "card_drop_chance",
+      "value": [
+        0.25,
+        0.5
+      ]
+    },
+    {
+      "effect": "card_drop_luck",
+      "value": 0.1
+    }
+  ]
+}

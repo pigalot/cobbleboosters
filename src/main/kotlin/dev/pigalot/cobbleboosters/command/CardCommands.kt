@@ -11,6 +11,7 @@ import dev.pigalot.cobbleboosters.booster.BoosterOpener
 import dev.pigalot.cobbleboosters.booster.BoosterPackItem
 import dev.pigalot.cobbleboosters.booster.SpeciesCatalog
 import dev.pigalot.cobbleboosters.card.PokemonCardItem
+import dev.pigalot.cobbleboosters.card.TrainerCardItem
 import dev.pigalot.cobbleboosters.data.BoosterDefinition
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
@@ -42,6 +43,10 @@ object CardCommands {
 
     private val SPECIES_SUGGESTIONS = SuggestionProvider<CommandSourceStack> { _, builder ->
         SharedSuggestionProvider.suggestResource(PokemonSpecies.implemented.map { it.resourceIdentifier }, builder)
+    }
+    private val UNKNOWN_TRAINER = DynamicCommandExceptionType { Component.translatable("commands.cobbleboosters.unknown_trainer", it) }
+    private val TRAINER_SUGGESTIONS = SuggestionProvider<CommandSourceStack> { _, builder ->
+        SharedSuggestionProvider.suggestResource(CardDataManager.data.trainerCards.keys, builder)
     }
     private val UNKNOWN_BOOSTER = DynamicCommandExceptionType { Component.translatable("commands.cobbleboosters.unknown_booster", it) }
     private val BOOSTER_SUGGESTIONS = SuggestionProvider<CommandSourceStack> { _, builder ->
@@ -94,6 +99,13 @@ object CardCommands {
                     ),
                 )
                 .then(literal("boosters").executes(::listBoosters))
+                .then(
+                    literal("trainer").then(
+                        argument("targets", EntityArgument.players()).then(
+                            argument("trainer_card", ResourceLocationArgument.id()).suggests(TRAINER_SUGGESTIONS).executes(::giveTrainer),
+                        ),
+                    ),
+                )
                 .then(
                     literal("pools").then(
                         argument("species", ResourceLocationArgument.id()).suggests(SPECIES_SUGGESTIONS).executes(::pools),
@@ -184,6 +196,16 @@ object CardCommands {
         val targets = EntityArgument.getPlayers(ctx, "targets")
         for (player in targets) giveTo(player, BoosterPackItem.stack(booster.id, count))
         ctx.source.sendSuccess({ Component.translatable("commands.cobbleboosters.booster", count, BoosterPackItem.name(booster.id), targets.size) }, true)
+        return targets.size
+    }
+
+    private fun giveTrainer(ctx: CommandContext<CommandSourceStack>): Int {
+        val raw = ResourceLocationArgument.getId(ctx, "trainer_card")
+        val id = if (raw.namespace == ResourceLocation.DEFAULT_NAMESPACE) ResourceLocation.fromNamespaceAndPath("cobbleboosters", raw.path) else raw
+        if (id !in CardDataManager.data.trainerCards) throw UNKNOWN_TRAINER.create(id.toString())
+        val targets = EntityArgument.getPlayers(ctx, "targets")
+        for (player in targets) TrainerCardItem.create(id)?.let { giveTo(player, it) }
+        ctx.source.sendSuccess({ Component.translatable("commands.cobbleboosters.trainer", TrainerCardItem.name(id), targets.size) }, true)
         return targets.size
     }
 

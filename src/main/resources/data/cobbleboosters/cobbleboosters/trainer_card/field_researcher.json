@@ -1,0 +1,20 @@
+{
+  "name": "Field Researcher",
+  "category": "Supporter",
+  "rarity": "uncommon",
+  "color": "#7FA7C9",
+  "icon": "cobblemon:exp_share",
+  "weight": 10,
+  "description": [
+    "Notes from the field help your team learn faster."
+  ],
+  "effects": [
+    {
+      "effect": "experience",
+      "value": [
+        0.08,
+        0.15
+      ]
+    }
+  ]
+}

@@ -3,6 +3,8 @@ package dev.pigalot.cobbleboosters
 import com.google.gson.JsonParser
 import dev.pigalot.cobbleboosters.booster.BoosterOpener
 import dev.pigalot.cobbleboosters.booster.SpeciesEntry
+import dev.pigalot.cobbleboosters.booster.pokemonCards
+import dev.pigalot.cobbleboosters.booster.trainerCards
 import dev.pigalot.cobbleboosters.data.CardDataSet
 import dev.pigalot.cobbleboosters.data.SpeciesInfo
 import dev.pigalot.cobbleboosters.data.parseId
@@ -34,15 +36,31 @@ class BoosterTest {
         species("mewtwo", 150, setOf("psychic"), setOf("gen1", "legendary")),
     )
 
-    private fun data(boosters: Map<ResourceLocation, String> = emptyMap(), generators: Map<ResourceLocation, String> = emptyMap(), errors: MutableList<String> = mutableListOf()) =
+    private fun data(
+        boosters: Map<ResourceLocation, String> = emptyMap(),
+        generators: Map<ResourceLocation, String> = emptyMap(),
+        errors: MutableList<String> = mutableListOf(),
+        trainers: Map<ResourceLocation, String> = emptyMap(),
+    ) =
         CardDataSet.build(
-            rarityJson = rarities, effectJson = emptyMap(), poolJson = emptyMap(),
+            rarityJson = rarities,
+            effectJson = mapOf(
+                parseId("exp") to json("""{"type":"cobbleboosters:experience","format":"percent"}"""),
+                parseId("catch") to json("""{"type":"cobbleboosters:catch_rate","format":"percent"}"""),
+            ),
+            poolJson = emptyMap(),
             ruleJson = mapOf(parseId("legendary") to json("""{"selector":{"label":"legendary"},"min_rarity":"rare"}""")),
             errors = errors,
             boosterJson = boosters.mapValues { json(it.value) },
             generatorJson = generators.mapValues { json(it.value) },
             eggGroups = listOf("monster", "dragon"),
+            trainerJson = trainers.mapValues { json(it.value) },
         )
+
+    private val trainerJson = mapOf(
+        parseId("researcher") to """{"name":"Field Researcher","category":"Supporter","rarity":"uncommon","effects":[{"effect":"exp","value":[0.1,0.2]}],"weight":10}""",
+        parseId("crafter") to """{"name":"Ball Crafter","rarity":"rare","effects":[{"effect":"catch","value":0.1}],"weight":5}""",
+    )
 
     @Test
     fun `type generator makes one booster per type`() {
@@ -86,7 +104,7 @@ class BoosterTest {
         )
         val booster = set.boosters.getValue(parseId("fire"))
         repeat(200) { seed ->
-            val cards = BoosterOpener(set).open(booster, all, Random(seed))
+            val cards = BoosterOpener(set).open(booster, all, Random(seed)).pokemonCards()
             assertEquals(3, cards.size)
             assertEquals(3, cards.map { it.species }.toSet().size, "duplicates in $cards")
             assertEquals(listOf("common", "common"), cards.take(2).map { it.rarity.path })
@@ -99,7 +117,7 @@ class BoosterTest {
         val set = data(boosters = mapOf(parseId("gen1") to """{"species":{"generation":1},"slots":[{"count":5,"rarity":{"common":1}}]}"""))
         val booster = set.boosters.getValue(parseId("gen1"))
         repeat(200) { seed ->
-            val cards = BoosterOpener(set).open(booster, all, Random(seed))
+            val cards = BoosterOpener(set).open(booster, all, Random(seed)).pokemonCards()
             assertTrue(cards.none { it.species.path == "mewtwo" && it.rarity.path == "common" })
         }
     }
@@ -111,7 +129,7 @@ class BoosterTest {
         )
         val booster = set.boosters.getValue(parseId("no_mewtwo"))
         repeat(100) { seed ->
-            assertTrue(BoosterOpener(set).open(booster, all, Random(seed)).none { it.species.path == "mewtwo" })
+            assertTrue(BoosterOpener(set).open(booster, all, Random(seed)).pokemonCards().none { it.species.path == "mewtwo" })
         }
     }
 
@@ -121,5 +139,43 @@ class BoosterTest {
         val set = data(boosters = mapOf(parseId("bad") to """{"slots":[{"count":1,"rarity":{"mythic":1}}]}"""), errors = errors)
         assertTrue(set.boosters.isEmpty())
         assertTrue(errors.single().contains("unknown rarity"))
+    }
+
+    @Test
+    fun `trainer cards parse and roll values in range`() {
+        val set = data(trainers = trainerJson)
+        val researcher = set.trainerCards.getValue(parseId("researcher"))
+        assertEquals("Supporter", researcher.category)
+        repeat(50) { seed ->
+            val card = dev.pigalot.cobbleboosters.card.TrainerCardData.roll(researcher, Random(seed))
+            assertEquals(parseId("uncommon"), card.rarity)
+            assertTrue(card.effects.single().value in 0.1..0.2)
+        }
+        val errors = mutableListOf<String>()
+        data(trainers = mapOf(parseId("bad") to """{"effects":[{"effect":"nope","value":1}]}"""), errors = errors)
+        assertTrue(errors.single().contains("unknown effect"))
+    }
+
+    @Test
+    fun `trainer slots pull trainer cards with chance, rarity limits and list`() {
+        val set = data(
+            trainers = trainerJson,
+            boosters = mapOf(
+                parseId("mixed") to """{"slots":[{"count":2,"rarity":{"common":1}},{"count":1,"kind":"trainer"}]}""",
+                parseId("rare_trainer") to """{"slots":[{"count":1,"kind":"trainer","min_rarity":"rare"}]}""",
+                parseId("listed") to """{"slots":[{"count":1,"kind":"trainer","trainer_cards":["researcher"]}]}""",
+                parseId("sometimes") to """{"slots":[{"count":1,"kind":"trainer","chance":0.25}]}""",
+            ),
+        )
+        val opener = BoosterOpener(set)
+        repeat(50) { seed ->
+            val mixed = opener.open(set.boosters.getValue(parseId("mixed")), all, Random(seed))
+            assertEquals(2, mixed.pokemonCards().size)
+            assertEquals(1, mixed.trainerCards().size)
+            assertEquals("crafter", opener.open(set.boosters.getValue(parseId("rare_trainer")), all, Random(seed)).trainerCards().single().trainer.path)
+            assertEquals("researcher", opener.open(set.boosters.getValue(parseId("listed")), all, Random(seed)).trainerCards().single().trainer.path)
+        }
+        val hits = (0 until 2000).count { opener.open(set.boosters.getValue(parseId("sometimes")), all, Random(it)).isNotEmpty() }
+        assertTrue(hits in 400..600, "chance 0.25 slot hit $hits / 2000")
     }
 }

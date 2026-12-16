@@ -2,6 +2,9 @@ package dev.pigalot.cobbleboosters.client
 
 import dev.pigalot.cobbleboosters.booster.BoosterRevealPayload
 import dev.pigalot.cobbleboosters.card.CardTooltipData
+import dev.pigalot.cobbleboosters.card.TrainerCardItem
+import dev.pigalot.cobbleboosters.card.TrainerCardTooltipData
+import net.minecraft.world.item.ItemStack
 import dev.pigalot.cobbleboosters.client.card.BoosterRenderer
 import dev.pigalot.cobbleboosters.client.card.CardItemRenderer
 import dev.pigalot.cobbleboosters.client.card.CardPreviewTooltip
@@ -37,14 +40,22 @@ object CobbleBoostersClient : ClientModInitializer {
         ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(CardStyle)
         ModelArtBaker.register()
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.POKEMON_CARD, CardItemRenderer)
+        BuiltinItemRendererRegistry.INSTANCE.register(ModItems.TRAINER_CARD, CardItemRenderer)
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.BOOSTER_PACK, BoosterRenderer)
         ClientPlayNetworking.registerGlobalReceiver(BoosterRevealPayload.TYPE) { payload, context ->
             context.client().setScreen(BoosterRevealScreen(payload.booster, payload.cards))
         }
 
-        TooltipComponentCallback.EVENT.register { data -> if (data is CardTooltipData) CardPreviewTooltip(data.card) else null }
+        TooltipComponentCallback.EVENT.register { data ->
+            when (data) {
+                is CardTooltipData -> CardPreviewTooltip(ItemStack(ModItems.POKEMON_CARD).also { it.set(ModComponents.CARD, data.card) })
+                is TrainerCardTooltipData -> CardPreviewTooltip(TrainerCardItem.stack(data.card))
+                else -> null
+            }
+        }
         ItemTooltipCallback.EVENT.register { stack, _, _, lines ->
-            if (stack.has(ModComponents.CARD) && ClientConfig.current.cardPreview == ClientConfig.Preview.SHIFT && !Screen.hasShiftDown()) {
+            val isCard = stack.has(ModComponents.CARD) || stack.has(ModComponents.TRAINER_CARD)
+            if (isCard && ClientConfig.current.cardPreview == ClientConfig.Preview.SHIFT && !Screen.hasShiftDown()) {
                 lines += Component.translatable("tooltip.cobbleboosters.card.preview_hint").withStyle(ChatFormatting.DARK_GRAY)
             }
         }

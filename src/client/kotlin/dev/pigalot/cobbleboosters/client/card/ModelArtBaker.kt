@@ -19,6 +19,7 @@ import net.minecraft.client.renderer.texture.OverlayTexture
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.packs.resources.ResourceManager
 import net.minecraft.world.item.ItemDisplayContext
+import net.minecraft.world.item.ItemStack
 import org.joml.Matrix4f
 
 /**
@@ -35,7 +36,8 @@ object ModelArtBaker {
     private const val MAX_CACHED = 256
     private const val BAKES_PER_TICK = 6
 
-    private data class Key(val species: ResourceLocation, val view: ModelView, val w: Int, val h: Int)
+    /** [item] true: [species] is an item id drawn as a flat icon (trainer card art) instead of a Pokémon. */
+    private data class Key(val species: ResourceLocation, val view: ModelView, val w: Int, val h: Int, val item: Boolean = false)
 
     private class Baked(val id: ResourceLocation, val target: TextureTarget)
 
@@ -59,6 +61,15 @@ object ModelArtBaker {
     fun art(species: ResourceLocation): ResourceLocation? {
         val art = CardStyle.art
         val key = Key(species, CardStyle.modelView(species), (art.w * PIXELS_PER_CARD_PIXEL).toInt(), (art.h * PIXELS_PER_CARD_PIXEL).toInt())
+        cache[key]?.let { return it.id }
+        queue += key
+        return null
+    }
+
+    /** The baked icon of [item] (for trainer card art), or null while it is still queued. */
+    fun itemArt(item: ResourceLocation): ResourceLocation? {
+        val art = CardStyle.art
+        val key = Key(item, ModelView(), (art.w * PIXELS_PER_CARD_PIXEL).toInt(), (art.h * PIXELS_PER_CARD_PIXEL).toInt(), item = true)
         cache[key]?.let { return it.id }
         queue += key
         return null
@@ -95,7 +106,11 @@ object ModelArtBaker {
     }
 
     private fun bake(key: Key): Baked? {
-        val species = PokemonSpecies.getByIdentifier(key.species) ?: return null
+        val species = if (key.item) null else PokemonSpecies.getByIdentifier(key.species) ?: return null
+        val itemStack = if (key.item) {
+            val item = net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(key.species).orElse(null) ?: return null
+            ItemStack(item)
+        } else null
         val mc = Minecraft.getInstance()
         val (w, h) = key.w to key.h
 
@@ -113,21 +128,34 @@ object ModelArtBaker {
         RenderSystem.applyModelViewMatrix()
 
         try {
-            val view = key.view
-            val size = h * CardStyle.modelScale * view.scale
-            val scale = w / CardStyle.art.w // image pixels per card pixel
-            val pose = PoseStack()
-            // Same framing as the art window: a size x size unit cube, bottom-centred.
-            pose.translate(w / 2f - size / 2f + view.offsetX * scale, h + view.offsetY * scale, 0f)
-            pose.scale(size, -size, size)
-            if (view.rotationY != 0f) {
-                pose.translate(0.5f, 0f, 0.5f)
-                pose.mulPose(Axis.YP.rotationDegrees(view.rotationY))
-                pose.translate(-0.5f, 0f, -0.5f)
+            if (itemStack != null) {
+                // Flat item icon, centred, filling most of the window height (same as GuiGraphics.renderItem).
+                val size = h * 0.8f
+                val pose = PoseStack()
+                pose.translate(w / 2f, h / 2f, 100f)
+                pose.scale(size, -size, size)
+                val model = mc.itemRenderer.getModel(itemStack, null, null, 0)
+                if (!model.usesBlockLight()) com.mojang.blaze3d.platform.Lighting.setupForFlatItems()
+                mc.itemRenderer.render(itemStack, ItemDisplayContext.GUI, false, pose, buffers, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, model)
+                buffers.endBatch()
+                com.mojang.blaze3d.platform.Lighting.setupFor3DItems()
+            } else {
+                val view = key.view
+                val size = h * CardStyle.modelScale * view.scale
+                val scale = w / CardStyle.art.w // image pixels per card pixel
+                val pose = PoseStack()
+                // Same framing as the art window: a size x size unit cube, bottom-centred.
+                pose.translate(w / 2f - size / 2f + view.offsetX * scale, h + view.offsetY * scale, 0f)
+                pose.scale(size, -size, size)
+                if (view.rotationY != 0f) {
+                    pose.translate(0.5f, 0f, 0.5f)
+                    pose.mulPose(Axis.YP.rotationDegrees(view.rotationY))
+                    pose.translate(-0.5f, 0f, -0.5f)
+                }
+                val stack = PokemonItem.from(species!!, view.aspects)
+                renderer.render(stack, ItemDisplayContext.GUI, pose, buffers, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY)
+                buffers.endBatch()
             }
-            val stack = PokemonItem.from(species, view.aspects)
-            renderer.render(stack, ItemDisplayContext.GUI, pose, buffers, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY)
-            buffers.endBatch()
         } finally {
             modelView.popMatrix()
             RenderSystem.applyModelViewMatrix()

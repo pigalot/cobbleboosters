@@ -1,6 +1,6 @@
 package dev.pigalot.cobbleboosters.booster
 
-import dev.pigalot.cobbleboosters.card.CardData
+import dev.pigalot.cobbleboosters.card.TrainerCardItem
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.data.parseId
@@ -55,13 +55,14 @@ class BoosterPackItem(properties: Properties) : Item(properties) {
             return InteractionResultHolder.fail(stack)
         }
         stack.consume(1, player)
-        for (card in cards) {
-            val item = ItemStack(ModItems.POKEMON_CARD).also { it.set(ModComponents.CARD, card) }
-            if (!player.inventory.add(item)) player.drop(item, false)
+        val items = cards.map(::toStack)
+        for (item in items) {
+            val copy = item.copy()
+            if (!player.inventory.add(copy)) player.drop(copy, false)
         }
         level.playSound(null, player.x, player.y, player.z, SoundEvents.BOOK_PAGE_TURN, SoundSource.PLAYERS, 1f, 1.2f)
         if (ServerPlayNetworking.canSend(player, BoosterRevealPayload.TYPE)) {
-            ServerPlayNetworking.send(player, BoosterRevealPayload(booster.id, cards))
+            ServerPlayNetworking.send(player, BoosterRevealPayload(booster.id, items))
         }
         return InteractionResultHolder.consume(stack)
     }
@@ -77,6 +78,11 @@ class BoosterPackItem(properties: Properties) : Item(properties) {
     }
 
     companion object {
+        fun toStack(card: PulledCard): ItemStack = when (card) {
+            is PulledCard.Pokemon -> ItemStack(ModItems.POKEMON_CARD).also { it.set(ModComponents.CARD, card.card) }
+            is PulledCard.Trainer -> TrainerCardItem.stack(card.card)
+        }
+
         fun stack(id: ResourceLocation, count: Int = 1): ItemStack =
             ItemStack(ModItems.BOOSTER_PACK, count).also { it.set(ModComponents.BOOSTER, id) }
 
@@ -87,15 +93,15 @@ class BoosterPackItem(properties: Properties) : Item(properties) {
     }
 }
 
-/** Server -> client: the cards just pulled from a booster, for the reveal screen. */
-data class BoosterRevealPayload(val booster: ResourceLocation, val cards: List<CardData>) : CustomPacketPayload {
+/** Server -> client: the cards (Pokémon and trainer card items) just pulled from a booster, for the reveal screen. */
+data class BoosterRevealPayload(val booster: ResourceLocation, val cards: List<ItemStack>) : CustomPacketPayload {
     override fun type() = TYPE
 
     companion object {
         val TYPE = CustomPacketPayload.Type<BoosterRevealPayload>(parseId("booster_reveal"))
         val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, BoosterRevealPayload> = StreamCodec.composite(
             ResourceLocation.STREAM_CODEC, BoosterRevealPayload::booster,
-            CardData.STREAM_CODEC.apply(ByteBufCodecs.list()), BoosterRevealPayload::cards,
+            ItemStack.STREAM_CODEC.apply(ByteBufCodecs.list()), BoosterRevealPayload::cards,
             ::BoosterRevealPayload,
         )
     }

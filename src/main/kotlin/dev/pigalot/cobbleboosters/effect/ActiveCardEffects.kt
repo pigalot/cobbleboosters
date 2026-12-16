@@ -1,7 +1,9 @@
 package dev.pigalot.cobbleboosters.effect
 
 import dev.pigalot.cobbleboosters.binder.BinderItem
+import dev.pigalot.cobbleboosters.binder.BinderMenu
 import dev.pigalot.cobbleboosters.card.CardData
+import dev.pigalot.cobbleboosters.card.TrainerCardData
 import dev.pigalot.cobbleboosters.config.ModConfig
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDataSet
@@ -82,7 +84,7 @@ object ActiveCardEffects {
 
     fun update(player: ServerPlayer) {
         val data = CardDataManager.data
-        val totals = wornBinder(player)?.let { computeTotals(cards(it), data, ModConfig.current.stacking) } ?: emptyMap()
+        val totals = wornBinder(player)?.let { computeTotals(cards(it), data, ModConfig.current.stacking, trainerCards(it)) } ?: emptyMap()
         val old = states[player]
         if (old != null && old.totals == totals) {
             refreshMobEffects(player, old.mobEffects)
@@ -144,12 +146,29 @@ object ActiveCardEffects {
     fun cards(binder: ItemStack): List<CardData> =
         binder.get(ModComponents.BINDER_CONTENTS)?.nonEmptyItems()?.mapNotNull { it.get(ModComponents.CARD) } ?: emptyList()
 
-    fun computeTotals(cards: List<CardData>, data: CardDataSet, defaults: ModConfig.Stacking): Map<ResourceLocation, Double> {
+    /** Trainer cards in the binder's active trainer slots (config `binder.trainer_slots`). */
+    fun trainerCards(binder: ItemStack): List<TrainerCardData> {
+        val contents = binder.get(ModComponents.BINDER_CONTENTS) ?: return emptyList()
+        val items = net.minecraft.core.NonNullList.withSize(BinderMenu.STORAGE, ItemStack.EMPTY)
+        contents.copyInto(items)
+        return (BinderMenu.SIZE until BinderMenu.SIZE + BinderMenu.trainerSlotCount()).mapNotNull { items[it].get(ModComponents.TRAINER_CARD) }
+    }
+
+    fun computeTotals(
+        cards: List<CardData>,
+        data: CardDataSet,
+        defaults: ModConfig.Stacking,
+        trainers: List<TrainerCardData> = emptyList(),
+    ): Map<ResourceLocation, Double> {
         val best = cards.groupBy { it.species }.values.map { same ->
             same.maxWith(compareBy<CardData>({ data.raritiesById[it.rarity]?.order ?: -1 }, { it.effects.size }))
         }
+        // Same rule for trainer cards: one card per trainer counts.
+        val bestTrainers = trainers.groupBy { it.trainer }.values.map { same ->
+            same.maxWith(compareBy<TrainerCardData>({ data.raritiesById[it.rarity]?.order ?: -1 }, { it.effects.sumOf { e -> abs(e.value) } }))
+        }
         val values = linkedMapOf<ResourceLocation, MutableList<Double>>()
-        for (card in best) for (effect in card.effects) {
+        for (effect in best.flatMap { it.effects } + bestTrainers.flatMap { it.effects }) {
             if (effect.effect !in data.effects) continue
             values.getOrPut(effect.effect) { mutableListOf() } += effect.value
         }

@@ -1,0 +1,12 @@
+{
+  "_comment": "3 trainer cards, picked by each trainer card's weight.",
+  "name": "Trainer Booster",
+  "color": "#8FA3B8",
+  "cover": "eevee",
+  "slots": [
+    {
+      "count": 3,
+      "kind": "trainer"
+    }
+  ]
+}

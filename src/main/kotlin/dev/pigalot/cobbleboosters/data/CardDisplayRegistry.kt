@@ -52,11 +52,46 @@ data class BoosterDisplay(val id: ResourceLocation, val name: String, val color:
     }
 }
 
+/**
+ * How a trainer card looks: fallback name, category, description lines, colour, icon item ("" = none). [rarity] and
+ * [effects] (mid-range values) are used to show an example card, e.g. in the creative tab.
+ */
+data class TrainerDisplay(
+    val id: ResourceLocation,
+    val name: String,
+    val category: String,
+    val description: List<String>,
+    val color: Int,
+    val icon: String,
+    val rarity: ResourceLocation,
+    val effects: List<dev.pigalot.cobbleboosters.card.CardEffect>,
+) {
+    val iconId: ResourceLocation? get() = icon.takeIf { it.isNotEmpty() }?.let(ResourceLocation::parse)
+
+    companion object {
+        private val TEXT: StreamCodec<ByteBuf, Triple<String, String, List<String>>> = StreamCodec.composite(
+            ByteBufCodecs.STRING_UTF8, { it.first },
+            ByteBufCodecs.STRING_UTF8, { it.second },
+            ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()), { it.third },
+            ::Triple,
+        )
+        val STREAM_CODEC: StreamCodec<ByteBuf, TrainerDisplay> = StreamCodec.composite(
+            ResourceLocation.STREAM_CODEC, TrainerDisplay::id,
+            TEXT, { Triple(it.name, it.category, it.description) },
+            ByteBufCodecs.INT, TrainerDisplay::color,
+            ByteBufCodecs.STRING_UTF8, TrainerDisplay::icon,
+            ResourceLocation.STREAM_CODEC, TrainerDisplay::rarity,
+            dev.pigalot.cobbleboosters.card.CardEffect.STREAM_CODEC.apply(ByteBufCodecs.list()), TrainerDisplay::effects,
+        ) { id, text, color, icon, rarity, effects -> TrainerDisplay(id, text.first, text.second, text.third, color, icon, rarity, effects) }
+    }
+}
+
 /** What the client needs to draw cards, tooltips and boosters. Sent on join and after /reload. */
 data class CardDisplaySyncPayload(
     val rarities: List<RarityDisplay>,
     val effects: List<EffectDisplay>,
     val boosters: List<BoosterDisplay> = emptyList(),
+    val trainers: List<TrainerDisplay> = emptyList(),
 ) : CustomPacketPayload {
     override fun type() = TYPE
 
@@ -66,6 +101,7 @@ data class CardDisplaySyncPayload(
             RarityDisplay.STREAM_CODEC.apply(ByteBufCodecs.list()), CardDisplaySyncPayload::rarities,
             EffectDisplay.STREAM_CODEC.apply(ByteBufCodecs.list()), CardDisplaySyncPayload::effects,
             BoosterDisplay.STREAM_CODEC.apply(ByteBufCodecs.list()), CardDisplaySyncPayload::boosters,
+            TrainerDisplay.STREAM_CODEC.apply(ByteBufCodecs.list()), CardDisplaySyncPayload::trainers,
             ::CardDisplaySyncPayload,
         )
     }
@@ -86,6 +122,9 @@ object CardDisplayRegistry {
     private var boosters: Map<ResourceLocation, BoosterDisplay> = emptyMap()
 
     @Volatile
+    private var trainers: Map<ResourceLocation, TrainerDisplay> = emptyMap()
+
+    @Volatile
     var current: CardDisplaySyncPayload = CardDisplaySyncPayload(emptyList(), emptyList())
         private set
 
@@ -99,6 +138,12 @@ object CardDisplayRegistry {
             set.boosters.values.map { b ->
                 BoosterDisplay(b.id, b.name ?: "", b.color, b.cardCount, opener.cover(b, species)?.toString() ?: "")
             },
+            set.trainerCards.values.map { t ->
+                TrainerDisplay(
+                    t.id, t.name ?: "", t.category, t.description, t.color, t.icon?.toString() ?: "", t.rarity,
+                    t.effects.map { e -> dev.pigalot.cobbleboosters.card.CardEffect(e.effect, (e.range.start + e.range.endInclusive) / 2) },
+                )
+            },
         )
     }
 
@@ -107,7 +152,10 @@ object CardDisplayRegistry {
         rarities = payload.rarities.associateBy { it.id }
         effects = payload.effects.associateBy { it.id }
         boosters = payload.boosters.associateBy { it.id }
+        trainers = payload.trainers.associateBy { it.id }
     }
+
+    fun trainer(id: ResourceLocation) = trainers[id]
 
     fun rarity(id: ResourceLocation) = rarities[id]
 

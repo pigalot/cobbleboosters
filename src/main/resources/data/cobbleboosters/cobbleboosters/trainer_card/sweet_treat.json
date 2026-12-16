@@ -1,0 +1,21 @@
+{
+  "name": "Sweet Treat",
+  "category": "Item",
+  "rarity": "double_rare",
+  "color": "#D96C8C",
+  "icon": "cobblemon:rare_candy",
+  "weight": 4,
+  "description": [
+    "A rare treat that keeps the whole team going."
+  ],
+  "effects": [
+    {
+      "effect": "experience",
+      "value": 0.2
+    },
+    {
+      "effect": "max_health",
+      "value": 2.0
+    }
+  ]
+}

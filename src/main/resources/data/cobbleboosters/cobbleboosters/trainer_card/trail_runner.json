@@ -1,0 +1,27 @@
+{
+  "name": "Trail Runner",
+  "category": "Item",
+  "rarity": "common",
+  "color": "#8CBF6A",
+  "icon": "minecraft:leather_boots",
+  "weight": 12,
+  "description": [
+    "Light boots for long routes."
+  ],
+  "effects": [
+    {
+      "effect": "movement_speed",
+      "value": [
+        0.03,
+        0.05
+      ]
+    },
+    {
+      "effect": "jump_strength",
+      "value": [
+        0.03,
+        0.05
+      ]
+    }
+  ]
+}
