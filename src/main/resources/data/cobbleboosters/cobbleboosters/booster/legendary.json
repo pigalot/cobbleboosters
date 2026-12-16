@@ -1,0 +1,22 @@
+{
+  "_comment": "Legendary and mythical Pokémon only. 3 cards, all Rare or better, one Double Rare or better.",
+  "name": "Legendary Booster",
+  "color": "#D4AF37",
+  "cover": "mewtwo",
+  "species": {
+    "label": [
+      "legendary",
+      "mythical"
+    ]
+  },
+  "slots": [
+    {
+      "count": 2,
+      "min_rarity": "rare"
+    },
+    {
+      "count": 1,
+      "min_rarity": "double_rare"
+    }
+  ]
+}

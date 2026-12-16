@@ -51,11 +51,14 @@ object CardDataManager : SimplePreparableReloadListener<CardDataSet>(), Identifi
             ruleJson = read("species_rule"),
             validateEffect = EffectTypes::validate,
             errors = errors,
+            boosterJson = read("booster"),
+            generatorJson = read("booster_generator"),
+            eggGroups = com.cobblemon.mod.common.api.pokemon.egg.EggGroup.entries.map { it.name.lowercase() },
         )
         errors.forEach { CobbleBoosters.LOGGER.error("Card data: {}", it) }
         CobbleBoosters.LOGGER.info(
-            "Card data loaded: {} rarities, {} effects, {} pools, {} species rules ({} errors)",
-            set.rarities.size, set.effects.size, set.pools.size, set.rules.size, errors.size,
+            "Card data loaded: {} rarities, {} effects, {} pools, {} species rules, {} boosters ({} errors)",
+            set.rarities.size, set.effects.size, set.pools.size, set.rules.size, set.boosters.size, errors.size,
         )
         return set
     }

@@ -1,6 +1,8 @@
 package dev.pigalot.cobbleboosters.client
 
+import dev.pigalot.cobbleboosters.booster.BoosterRevealPayload
 import dev.pigalot.cobbleboosters.card.CardTooltipData
+import dev.pigalot.cobbleboosters.client.card.BoosterRenderer
 import dev.pigalot.cobbleboosters.client.card.CardItemRenderer
 import dev.pigalot.cobbleboosters.client.card.CardPreviewTooltip
 import dev.pigalot.cobbleboosters.client.card.CardStyle
@@ -35,6 +37,10 @@ object CobbleBoostersClient : ClientModInitializer {
         ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(CardStyle)
         ModelArtBaker.register()
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.POKEMON_CARD, CardItemRenderer)
+        BuiltinItemRendererRegistry.INSTANCE.register(ModItems.BOOSTER_PACK, BoosterRenderer)
+        ClientPlayNetworking.registerGlobalReceiver(BoosterRevealPayload.TYPE) { payload, context ->
+            context.client().setScreen(BoosterRevealScreen(payload.booster, payload.cards))
+        }
 
         TooltipComponentCallback.EVENT.register { data -> if (data is CardTooltipData) CardPreviewTooltip(data.card) else null }
         ItemTooltipCallback.EVENT.register { stack, _, _, lines ->

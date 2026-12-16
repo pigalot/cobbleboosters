@@ -68,8 +68,8 @@ object CardRenderer {
      * The card back (`cobbleboosters:textures/card/back.png`, replaceable by packs), just behind the face. Seen
      * from behind it is the nearest layer, so it covers the face; from the front it is hidden behind it.
      */
-    fun renderBack(pose: PoseStack, buffers: MultiBufferSource, light: Int) {
-        quad(pose, buffers, CardStyle.BACK, 0f, 0f, CardStyle.width, CardStyle.height, Z_BACK, 0xFFFFFF, light, mirrored = true)
+    fun renderBack(pose: PoseStack, buffers: MultiBufferSource, light: Int, facingViewer: Boolean = false) {
+        quad(pose, buffers, CardStyle.BACK, 0f, 0f, CardStyle.width, CardStyle.height, Z_BACK, 0xFFFFFF, light, mirrored = !facingViewer)
     }
 
     /** Text layer for GUI previews: name, rarity symbol, dex number and types. */

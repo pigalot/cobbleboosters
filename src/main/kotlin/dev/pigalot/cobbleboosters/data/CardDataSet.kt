@@ -119,6 +119,7 @@ class CardDataSet(
     val effects: Map<ResourceLocation, EffectDefinition>,
     val pools: List<EffectPool>,
     val rules: List<SpeciesRule>,
+    val boosters: Map<ResourceLocation, BoosterDefinition> = emptyMap(),
 ) {
     val rarities: List<Rarity> = rarities.sortedBy { it.order }
     val raritiesById: Map<ResourceLocation, Rarity> = this.rarities.associateBy { it.id }
@@ -137,6 +138,9 @@ class CardDataSet(
             ruleJson: Map<ResourceLocation, JsonElement>,
             validateEffect: (EffectDefinition) -> String? = { null },
             errors: MutableList<String> = mutableListOf(),
+            boosterJson: Map<ResourceLocation, JsonElement> = emptyMap(),
+            generatorJson: Map<ResourceLocation, JsonElement> = emptyMap(),
+            eggGroups: List<String> = emptyList(),
         ): CardDataSet {
             fun <T> each(kind: String, map: Map<ResourceLocation, JsonElement>, f: (ResourceLocation, JsonObject) -> T?): List<T> =
                 map.mapNotNull { (id, json) ->
@@ -179,7 +183,18 @@ class CardDataSet(
                 EffectPool(id, selector, entries)
             }
 
-            return CardDataSet(rarities, effects, pools, rules)
+            // Generated boosters first, so a hand-written booster with the same id replaces a generated one.
+            val boosterSources = linkedMapOf<ResourceLocation, JsonObject>()
+            each("booster_generator", generatorJson) { id, o ->
+                BoosterGenerator.expand(id, o, eggGroups).forEach { (bid, json) -> boosterSources[bid] = json }
+            }
+            boosterJson.forEach { (id, json) ->
+                if (json.isJsonObject) boosterSources[id] = json.asJsonObject else errors += "booster $id: not an object"
+            }
+            val boosters = each("booster", boosterSources) { id, o -> BoosterDefinition.parse(id, o, rarityIds) }
+                .associateBy { it.id }
+
+            return CardDataSet(rarities, effects, pools, rules, boosters)
         }
 
         /**

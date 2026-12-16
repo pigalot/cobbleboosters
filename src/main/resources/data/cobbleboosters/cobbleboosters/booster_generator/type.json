@@ -1,0 +1,26 @@
+{
+  "_comment": "One booster per type: cobbleboosters:type_fire, type_water, ... Colours default to the type colours.",
+  "for_each": "type",
+  "id_format": "type_%s",
+  "name_format": "%s Booster",
+  "template": {
+    "slots": [
+      {
+        "count": 3,
+        "rarity": {
+          "common": 1
+        }
+      },
+      {
+        "count": 1,
+        "rarity": {
+          "uncommon": 1
+        }
+      },
+      {
+        "count": 1,
+        "min_rarity": "rare"
+      }
+    ]
+  }
+}

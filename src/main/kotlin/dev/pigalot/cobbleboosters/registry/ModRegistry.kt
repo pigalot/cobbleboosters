@@ -1,6 +1,9 @@
 package dev.pigalot.cobbleboosters.registry
 
 import dev.pigalot.cobbleboosters.binder.BinderItem
+import dev.pigalot.cobbleboosters.booster.BoosterPackItem
+import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
+import net.minecraft.resources.ResourceLocation
 import dev.pigalot.cobbleboosters.binder.BinderMenu
 import dev.pigalot.cobbleboosters.card.CardData
 import dev.pigalot.cobbleboosters.card.PokemonCardItem
@@ -33,10 +36,21 @@ object ModComponents {
             .build(),
     )
 
+    /** Which booster definition a booster pack item opens. */
+    val BOOSTER: DataComponentType<ResourceLocation> = Registry.register(
+        BuiltInRegistries.DATA_COMPONENT_TYPE, parseId("booster"),
+        DataComponentType.builder<ResourceLocation>().persistent(ResourceLocation.CODEC).networkSynchronized(ResourceLocation.STREAM_CODEC).build(),
+    )
+
     fun init() = Unit
 }
 
 object ModItems {
+    val BOOSTER_PACK: BoosterPackItem = Registry.register(
+        BuiltInRegistries.ITEM, parseId("booster_pack"),
+        BoosterPackItem(Item.Properties().stacksTo(16)),
+    )
+
     val POKEMON_CARD: PokemonCardItem = Registry.register(
         BuiltInRegistries.ITEM, parseId("pokemon_card"),
         PokemonCardItem(Item.Properties().stacksTo(1)),
@@ -55,7 +69,13 @@ object ModItems {
         FabricItemGroup.builder()
             .title(Component.translatable("itemGroup.cobbleboosters"))
             .icon { ItemStack(BINDER) }
-            .displayItems { _, out -> out.accept(BINDER) }
+            .displayItems { _, out ->
+                out.accept(BINDER)
+                // One pack per loaded booster (from the synced display data, so it works on clients too).
+                CardDisplayRegistry.current.boosters.sortedBy { it.id.toString() }.forEach { b ->
+                    out.accept(BoosterPackItem.stack(b.id))
+                }
+            }
             .build(),
     )
 

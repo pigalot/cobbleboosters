@@ -28,5 +28,15 @@
   ],
   "text_color": "#202020",
   "model_scale": 1.0,
-  "type_colors": {}
+  "type_colors": {},
+  "booster_size": [
+    48,
+    80
+  ],
+  "booster_art": [
+    4,
+    26,
+    40,
+    31
+  ]
 }

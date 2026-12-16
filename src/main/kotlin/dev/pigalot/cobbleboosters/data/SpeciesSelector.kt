@@ -18,6 +18,7 @@ data class SpeciesInfo(
  * - `{"always": true}`
  * - `{"type": "fire"}` or `{"type": ["fire", "dragon"]}` (any of)
  * - `{"label": "legendary"}` (Cobblemon species labels)
+ * - `{"generation": 1}` or `{"generation": [1, 2]}` (same as label `gen1`, `gen2`)
  * - `{"egg_group": "dragon"}` (Cobblemon egg groups, lower case: `water_1`, `human_like`, ...)
  * - `{"species": "charizard"}` or a list (namespace defaults to `cobblemon`)
  * - `{"any_of": [...]}`, `{"all_of": [...]}`, `{"not": {...}}`
@@ -73,6 +74,8 @@ sealed interface SpeciesSelector {
             }
             "type" -> Type(strings(value))
             "label" -> Label(strings(value))
+            // Cobblemon labels every species with its generation: gen1 .. gen9.
+            "generation" -> Label(strings(value).map { "gen$it" }.toSet())
             "egg_group" -> EggGroup(strings(value))
             "species" -> Species(strings(value).map { if (':' in it) it else "cobblemon:$it" }.toSet())
             "any_of" -> AnyOf(value.asJsonArray.map(::parse))

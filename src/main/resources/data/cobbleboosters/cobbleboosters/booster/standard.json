@@ -1,0 +1,37 @@
+{
+  "_comment": "Any Pokémon. 10 cards: 5 common, 3 uncommon, 1 of any rarity, 1 rare or better. Legendaries are rarer.",
+  "name": "Standard Booster",
+  "color": "#3B6FD8",
+  "slots": [
+    {
+      "count": 5,
+      "rarity": {
+        "common": 1
+      }
+    },
+    {
+      "count": 3,
+      "rarity": {
+        "uncommon": 1
+      }
+    },
+    {
+      "count": 1
+    },
+    {
+      "count": 1,
+      "min_rarity": "rare"
+    }
+  ],
+  "weights": [
+    {
+      "selector": {
+        "label": [
+          "legendary",
+          "mythical"
+        ]
+      },
+      "multiplier": 0.1
+    }
+  ]
+}

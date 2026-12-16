@@ -1,5 +1,7 @@
 package dev.pigalot.cobbleboosters
 
+import dev.pigalot.cobbleboosters.booster.BoosterRevealPayload
+import dev.pigalot.cobbleboosters.booster.SpeciesCatalog
 import dev.pigalot.cobbleboosters.command.CardCommands
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
@@ -33,14 +35,18 @@ object CobbleBoosters : ModInitializer {
         ResourceManagerHelper.get(PackType.SERVER_DATA).registerReloadListener(CardDataManager)
 
         PayloadTypeRegistry.playS2C().register(CardDisplaySyncPayload.TYPE, CardDisplaySyncPayload.STREAM_CODEC)
+        PayloadTypeRegistry.playS2C().register(BoosterRevealPayload.TYPE, BoosterRevealPayload.STREAM_CODEC)
         ServerPlayConnectionEvents.JOIN.register { handler, _, _ ->
             ServerPlayNetworking.send(handler.player, CardDisplayRegistry.current)
         }
         ServerLifecycleEvents.SERVER_STARTING.register { ModConfig.load() }
+        // Species are loaded by now, so booster covers can be worked out.
+        ServerLifecycleEvents.SERVER_STARTED.register { refreshDisplay() }
         ServerLifecycleEvents.END_DATA_PACK_RELOAD.register { server, _, success ->
             ModConfig.load()
             if (success) {
                 ActiveCardEffects.invalidateAll()
+                refreshDisplay()
                 server.playerList.players.forEach { ServerPlayNetworking.send(it, CardDisplayRegistry.current) }
             }
         }
@@ -49,5 +55,10 @@ object CobbleBoosters : ModInitializer {
         CobblemonHooks.register()
         SpawnLure.register()
         CommandRegistrationCallback.EVENT.register { dispatcher, _, _ -> CardCommands.register(dispatcher) }
+    }
+
+    private fun refreshDisplay() {
+        SpeciesCatalog.invalidate()
+        CardDisplayRegistry.update(CardDisplayRegistry.fromData(CardDataManager.data))
     }
 }

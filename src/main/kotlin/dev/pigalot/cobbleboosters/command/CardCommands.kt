@@ -7,7 +7,11 @@ import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.exceptions.DynamicCommandExceptionType
 import com.mojang.brigadier.suggestion.SuggestionProvider
+import dev.pigalot.cobbleboosters.booster.BoosterOpener
+import dev.pigalot.cobbleboosters.booster.BoosterPackItem
+import dev.pigalot.cobbleboosters.booster.SpeciesCatalog
 import dev.pigalot.cobbleboosters.card.PokemonCardItem
+import dev.pigalot.cobbleboosters.data.BoosterDefinition
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.data.Rarity
@@ -38,6 +42,10 @@ object CardCommands {
 
     private val SPECIES_SUGGESTIONS = SuggestionProvider<CommandSourceStack> { _, builder ->
         SharedSuggestionProvider.suggestResource(PokemonSpecies.implemented.map { it.resourceIdentifier }, builder)
+    }
+    private val UNKNOWN_BOOSTER = DynamicCommandExceptionType { Component.translatable("commands.cobbleboosters.unknown_booster", it) }
+    private val BOOSTER_SUGGESTIONS = SuggestionProvider<CommandSourceStack> { _, builder ->
+        SharedSuggestionProvider.suggestResource(CardDataManager.data.boosters.keys, builder)
     }
     private val RARITY_SUGGESTIONS = SuggestionProvider<CommandSourceStack> { _, builder ->
         SharedSuggestionProvider.suggestResource(CardDataManager.data.rarities.map { it.id }, builder)
@@ -73,6 +81,19 @@ object CardCommands {
                         .executes { effects(it, it.source.playerOrException) }
                         .then(argument("target", EntityArgument.player()).executes { effects(it, EntityArgument.getPlayer(it, "target")) }),
                 )
+                .then(
+                    literal("booster").then(
+                        argument("targets", EntityArgument.players()).then(
+                            argument("booster", ResourceLocationArgument.id()).suggests(BOOSTER_SUGGESTIONS)
+                                .executes { giveBooster(it, 1) }
+                                .then(
+                                    argument("count", IntegerArgumentType.integer(1, 64))
+                                        .executes { giveBooster(it, IntegerArgumentType.getInteger(it, "count")) },
+                                ),
+                        ),
+                    ),
+                )
+                .then(literal("boosters").executes(::listBoosters))
                 .then(
                     literal("pools").then(
                         argument("species", ResourceLocationArgument.id()).suggests(SPECIES_SUGGESTIONS).executes(::pools),
@@ -150,6 +171,30 @@ object CardCommands {
             }, false)
         }
         return 1
+    }
+
+    private fun booster(ctx: CommandContext<CommandSourceStack>): BoosterDefinition {
+        val raw = ResourceLocationArgument.getId(ctx, "booster")
+        val id = if (raw.namespace == ResourceLocation.DEFAULT_NAMESPACE) ResourceLocation.fromNamespaceAndPath("cobbleboosters", raw.path) else raw
+        return CardDataManager.data.boosters[id] ?: throw UNKNOWN_BOOSTER.create(id.toString())
+    }
+
+    private fun giveBooster(ctx: CommandContext<CommandSourceStack>, count: Int): Int {
+        val booster = booster(ctx)
+        val targets = EntityArgument.getPlayers(ctx, "targets")
+        for (player in targets) giveTo(player, BoosterPackItem.stack(booster.id, count))
+        ctx.source.sendSuccess({ Component.translatable("commands.cobbleboosters.booster", count, BoosterPackItem.name(booster.id), targets.size) }, true)
+        return targets.size
+    }
+
+    private fun listBoosters(ctx: CommandContext<CommandSourceStack>): Int {
+        val opener = BoosterOpener(CardDataManager.data)
+        val boosters = CardDataManager.data.boosters.values.sortedBy { it.id.toString() }
+        for (b in boosters) {
+            val species = opener.pool(b, SpeciesCatalog.all).size
+            ctx.source.sendSuccess({ Component.literal("${b.id}: ${b.cardCount} cards from $species species") }, false)
+        }
+        return boosters.size
     }
 
     private fun fmt(v: Double) = "%.3f".format(java.util.Locale.ROOT, v).trimEnd('0').trimEnd('.')

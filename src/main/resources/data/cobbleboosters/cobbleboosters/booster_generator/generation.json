@@ -1,0 +1,37 @@
+{
+  "_comment": "One booster per generation: cobbleboosters:generation_1 .. generation_9.",
+  "for_each": "generation",
+  "id_format": "generation_%s",
+  "name_format": "%s Booster",
+  "colors": {
+    "1": "#E3350D",
+    "2": "#D4AF37",
+    "3": "#2E8B57",
+    "4": "#4169E1",
+    "5": "#2F2F2F",
+    "6": "#1E90FF",
+    "7": "#FF8C00",
+    "8": "#8A2BE2",
+    "9": "#C71585"
+  },
+  "template": {
+    "slots": [
+      {
+        "count": 3,
+        "rarity": {
+          "common": 1
+        }
+      },
+      {
+        "count": 1,
+        "rarity": {
+          "uncommon": 1
+        }
+      },
+      {
+        "count": 1,
+        "min_rarity": "rare"
+      }
+    ]
+  }
+}

@@ -246,6 +246,42 @@ object ClientTestHarness : ClientModInitializer {
         step("shot eevee full override", 5) { mc -> shot(mc, "09_override_full_eevee"); true }
         step("close", 5) { mc -> mc.setScreen(null); true }
 
+        // Boosters: packs in the inventory (type_water has a test-only replacement image), then open one.
+        step("give boosters", 5) { mc ->
+            onServer(mc) { player ->
+                player.inventory.clearContent()
+                listOf("type_fire", "type_water", "legendary", "generation_1", "standard").forEachIndexed { i, b ->
+                    player.inventory.setItem(i, dev.pigalot.cobbleboosters.booster.BoosterPackItem.stack(dev.pigalot.cobbleboosters.data.parseId(b), 3))
+                }
+                player.inventory.selected = 0
+            }
+            mc.player!!.inventory.selected = 0
+            mc.setScreen(InventoryScreen(mc.player!!))
+            true
+        }
+        step("hover fire booster", 20) { mc -> hover(mc, mc.screen as AbstractContainerScreen<*>, 36); true }
+        step("shot boosters", 5) { mc -> shot(mc, "10_boosters_inventory"); true }
+        step("close inventory 2", 5) { mc -> mc.setScreen(null); true }
+        step("boosters in hand", 20) { mc -> mc.toasts.clear(); shot(mc, "11_booster_in_hand"); true }
+        step("open fire booster", 5) { mc ->
+            onServer(mc) { player -> dev.pigalot.cobbleboosters.registry.ModItems.BOOSTER_PACK.use(player.serverLevel(), player, InteractionHand.MAIN_HAND) }
+            true
+        }
+        step("wait for reveal screen", 0) { mc -> mc.screen is dev.pigalot.cobbleboosters.client.BoosterRevealScreen }
+        step("reveal half way", 18) { mc -> shot(mc, "12_reveal_flipping"); true }
+        step("reveal done", 40) { mc -> shot(mc, "13_reveal_done"); true }
+        step("open standard booster", 5) { mc ->
+            mc.setScreen(null)
+            onServer(mc) { player ->
+                player.inventory.selected = 4
+                dev.pigalot.cobbleboosters.registry.ModItems.BOOSTER_PACK.use(player.serverLevel(), player, InteractionHand.MAIN_HAND)
+            }
+            true
+        }
+        step("wait for reveal screen 2", 0) { mc -> mc.screen is dev.pigalot.cobbleboosters.client.BoosterRevealScreen }
+        step("standard reveal done", 100) { mc -> shot(mc, "14_reveal_standard"); true }
+        step("close reveal", 5) { mc -> mc.setScreen(null); true }
+
         step("write results and quit", 20) { mc ->
             File(mc.gameDirectory, "cbtest_results.txt").writeText(results.joinToString("\n") + "\n")
             mc.stop()

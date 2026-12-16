@@ -266,6 +266,60 @@ class CobbleBoostersGameTests : FabricGameTest {
         helper.succeed()
     }
 
+    // ---- boosters --------------------------------------------------------------------------------
+
+    private fun GameTestHelper.openBooster(player: ServerPlayer, booster: String): List<CardData> {
+        val id = parseId(booster)
+        check(CardDataManager.data.boosters.containsKey(id)) { "booster $id not loaded" }
+        player.inventory.clearContent()
+        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL) // mock players start in creative, which keeps the pack
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, dev.pigalot.cobbleboosters.booster.BoosterPackItem.stack(id, 2))
+        ModItems.BOOSTER_PACK.use(level, player, net.minecraft.world.InteractionHand.MAIN_HAND)
+        check(player.mainHandItem.count == 1) { "opening should use up exactly one pack, hand has ${player.mainHandItem}" }
+        return (0 until player.inventory.containerSize).map { player.inventory.getItem(it) }.mapNotNull { it.get(ModComponents.CARD) }
+    }
+
+    private fun species(card: CardData) = com.cobblemon.mod.common.api.pokemon.PokemonSpecies.getByIdentifier(card.species)!!
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun defaultBoostersLoad(helper: GameTestHelper) {
+        val ids = CardDataManager.data.boosters.keys.map { it.path }.toSet()
+        val expected = (1..9).map { "generation_$it" } + listOf("type_fire", "type_fairy", "standard", "legendary")
+        helper.check(expected.all { it in ids }) { "missing boosters: ${expected - ids}" }
+        helper.check(ids.count { it.startsWith("type_") } == 18) { "expected 18 type boosters, got ${ids.filter { it.startsWith("type_") }}" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun fireBoosterGivesFiveFireCards(helper: GameTestHelper) {
+        val player = helper.player()
+        repeat(10) {
+            val cards = helper.openBooster(player, "type_fire")
+            helper.check(cards.size == 5) { "expected 5 cards, got ${cards.size}" }
+            helper.check(cards.all { c -> species(c).types.any { it.showdownId == "fire" } }) { "non-fire card in fire pack: $cards" }
+            helper.check(cards.map { it.species }.toSet().size == 5) { "duplicate species: $cards" }
+            val order = cards.map { CardDataManager.data.raritiesById.getValue(it.rarity).order }
+            helper.check(order[4] >= 2) { "last card should be Rare or better: ${cards[4].rarity}" }
+        }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun generationAndLegendaryBoosters(helper: GameTestHelper) {
+        val player = helper.player()
+        repeat(5) {
+            val gen2 = helper.openBooster(player, "generation_2")
+            helper.check(gen2.all { "gen2" in species(it).labels }) { "non gen 2 card: ${gen2.map { it.species }}" }
+            val legendary = helper.openBooster(player, "legendary")
+            helper.check(legendary.size == 3) { "legendary pack should have 3 cards" }
+            helper.check(legendary.all { c -> species(c).labels.any { it == "legendary" || it == "mythical" } }) { "non-legendary: $legendary" }
+            helper.check(legendary.all { CardDataManager.data.raritiesById.getValue(it.rarity).order >= 2 }) { "legendary pack below Rare: $legendary" }
+        }
+        val standard = helper.openBooster(player, "standard")
+        helper.check(standard.size == 10) { "standard pack should have 10 cards, got ${standard.size}" }
+        helper.succeed()
+    }
+
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
     fun rolledCardsAreValid(helper: GameTestHelper) {
         val species = com.cobblemon.mod.common.api.pokemon.PokemonSpecies.getByName("mewtwo")!!

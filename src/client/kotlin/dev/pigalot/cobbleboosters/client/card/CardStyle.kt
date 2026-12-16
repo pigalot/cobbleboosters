@@ -49,6 +49,9 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
     var textColor = 0x202020; private set
     var modelScale = 1f; private set
     var typeColors: Map<String, Int> = DEFAULT_TYPE_COLORS; private set
+    var boosterWidth = 48f; private set
+    var boosterHeight = 80f; private set
+    var boosterArt = Rect(4f, 26f, 40f, 31f); private set
 
     private var manager: ResourceManager? = null
     private val exists = HashMap<ResourceLocation, Boolean>()
@@ -80,6 +83,8 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
         textColor = 0x202020
         modelScale = 1f
         typeColors = DEFAULT_TYPE_COLORS
+        boosterWidth = 48f; boosterHeight = 80f
+        boosterArt = Rect(4f, 26f, 40f, 31f)
     }
 
     private fun apply(o: JsonObject) {
@@ -92,6 +97,8 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
         rect("rarity_symbol")?.let { raritySymbol = it }
         o.get("text_color")?.let { textColor = color(it.asString) }
         o.get("model_scale")?.let { modelScale = it.asFloat }
+        o.getAsJsonArray("booster_size")?.let { boosterWidth = it[0].asFloat; boosterHeight = it[1].asFloat }
+        rect("booster_art")?.let { boosterArt = it }
         o.getAsJsonObject("type_colors")?.let { tc ->
             typeColors = DEFAULT_TYPE_COLORS + tc.entrySet().associate { (k, v) -> k.lowercase() to color(v.asString) }
         }
@@ -152,6 +159,12 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
         }?.orElse(null) ?: ModelView()
     }
 
+    /** A pack's own image (whole face), if a resource pack has one: `<ns>:textures/cobbleboosters/booster/<name>.png`. */
+    fun boosterImage(booster: ResourceLocation): ResourceLocation? =
+        ResourceLocation.fromNamespaceAndPath(booster.namespace, "textures/cobbleboosters/booster/${booster.path}.png").takeIf(::has)
+
+    val BOOSTER_WRAPPER: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/booster/wrapper.png")
+    val BOOSTER_OVERLAY: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/booster/overlay.png")
     val BACK: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/back.png")
     val FRAME_DEFAULT: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/frame/default.png")
     val BACKGROUND_DEFAULT: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/background/default.png")

@@ -36,8 +36,28 @@ data class EffectDisplay(val id: ResourceLocation, val percent: Boolean, val act
     }
 }
 
-/** What the client needs to draw card tooltips. Sent on join and after /reload. */
-data class CardDisplaySyncPayload(val rarities: List<RarityDisplay>, val effects: List<EffectDisplay>) : CustomPacketPayload {
+/** How a booster looks: fallback name, wrapper colour, card count and cover species ("" = none). */
+data class BoosterDisplay(val id: ResourceLocation, val name: String, val color: Int, val cardCount: Int, val cover: String) {
+    val coverId: ResourceLocation? get() = cover.takeIf { it.isNotEmpty() }?.let(ResourceLocation::parse)
+
+    companion object {
+        val STREAM_CODEC: StreamCodec<ByteBuf, BoosterDisplay> = StreamCodec.composite(
+            ResourceLocation.STREAM_CODEC, BoosterDisplay::id,
+            ByteBufCodecs.STRING_UTF8, BoosterDisplay::name,
+            ByteBufCodecs.INT, BoosterDisplay::color,
+            ByteBufCodecs.VAR_INT, BoosterDisplay::cardCount,
+            ByteBufCodecs.STRING_UTF8, BoosterDisplay::cover,
+            ::BoosterDisplay,
+        )
+    }
+}
+
+/** What the client needs to draw cards, tooltips and boosters. Sent on join and after /reload. */
+data class CardDisplaySyncPayload(
+    val rarities: List<RarityDisplay>,
+    val effects: List<EffectDisplay>,
+    val boosters: List<BoosterDisplay> = emptyList(),
+) : CustomPacketPayload {
     override fun type() = TYPE
 
     companion object {
@@ -45,6 +65,7 @@ data class CardDisplaySyncPayload(val rarities: List<RarityDisplay>, val effects
         val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, CardDisplaySyncPayload> = StreamCodec.composite(
             RarityDisplay.STREAM_CODEC.apply(ByteBufCodecs.list()), CardDisplaySyncPayload::rarities,
             EffectDisplay.STREAM_CODEC.apply(ByteBufCodecs.list()), CardDisplaySyncPayload::effects,
+            BoosterDisplay.STREAM_CODEC.apply(ByteBufCodecs.list()), CardDisplaySyncPayload::boosters,
             ::CardDisplaySyncPayload,
         )
     }
@@ -62,21 +83,35 @@ object CardDisplayRegistry {
     private var effects: Map<ResourceLocation, EffectDisplay> = emptyMap()
 
     @Volatile
+    private var boosters: Map<ResourceLocation, BoosterDisplay> = emptyMap()
+
+    @Volatile
     var current: CardDisplaySyncPayload = CardDisplaySyncPayload(emptyList(), emptyList())
         private set
 
-    fun fromData(set: CardDataSet) = CardDisplaySyncPayload(
-        set.rarities.map { RarityDisplay(it.id, it.order, it.color, it.symbol) },
-        set.effects.values.map { EffectDisplay(it.id, it.format == ValueFormat.PERCENT, EffectTypes.isActive(it.type)) },
-    )
+    /** Builds display data from loaded card data. Booster covers need Cobblemon's species, so call this after they load. */
+    fun fromData(set: CardDataSet): CardDisplaySyncPayload {
+        val opener = dev.pigalot.cobbleboosters.booster.BoosterOpener(set)
+        val species = runCatching { dev.pigalot.cobbleboosters.booster.SpeciesCatalog.all }.getOrDefault(emptyList())
+        return CardDisplaySyncPayload(
+            set.rarities.map { RarityDisplay(it.id, it.order, it.color, it.symbol) },
+            set.effects.values.map { EffectDisplay(it.id, it.format == ValueFormat.PERCENT, EffectTypes.isActive(it.type)) },
+            set.boosters.values.map { b ->
+                BoosterDisplay(b.id, b.name ?: "", b.color, b.cardCount, opener.cover(b, species)?.toString() ?: "")
+            },
+        )
+    }
 
     fun update(payload: CardDisplaySyncPayload) {
         current = payload
         rarities = payload.rarities.associateBy { it.id }
         effects = payload.effects.associateBy { it.id }
+        boosters = payload.boosters.associateBy { it.id }
     }
 
     fun rarity(id: ResourceLocation) = rarities[id]
+
+    fun booster(id: ResourceLocation) = boosters[id]
 
     fun rarityName(id: ResourceLocation): MutableComponent =
         Component.translatableWithFallback("${CobbleBoosters.MOD_ID}.rarity.${id.namespace}.${id.path}", id.path)

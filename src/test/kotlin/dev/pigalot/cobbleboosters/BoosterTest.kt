@@ -1,0 +1,125 @@
+package dev.pigalot.cobbleboosters
+
+import com.google.gson.JsonParser
+import dev.pigalot.cobbleboosters.booster.BoosterOpener
+import dev.pigalot.cobbleboosters.booster.SpeciesEntry
+import dev.pigalot.cobbleboosters.data.CardDataSet
+import dev.pigalot.cobbleboosters.data.SpeciesInfo
+import dev.pigalot.cobbleboosters.data.parseId
+import net.minecraft.resources.ResourceLocation
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import kotlin.random.Random
+
+class BoosterTest {
+    private fun json(s: String) = JsonParser.parseString(s)
+
+    private val rarities = mapOf(
+        parseId("common") to json("""{"order":0,"weight":100}"""),
+        parseId("uncommon") to json("""{"order":1,"weight":50}"""),
+        parseId("rare") to json("""{"order":2,"weight":10}"""),
+        parseId("hyper") to json("""{"order":3,"weight":1}"""),
+    )
+
+    private fun species(name: String, dex: Int, types: Set<String>, labels: Set<String> = setOf("gen1")) =
+        SpeciesEntry(ResourceLocation.parse("cobblemon:$name"), dex, SpeciesInfo("cobblemon:$name", types, labels, emptySet()))
+
+    private val all = listOf(
+        species("charmander", 4, setOf("fire")),
+        species("vulpix", 37, setOf("fire")),
+        species("growlithe", 58, setOf("fire")),
+        species("squirtle", 7, setOf("water")),
+        species("chikorita", 152, setOf("grass"), setOf("gen2")),
+        species("mewtwo", 150, setOf("psychic"), setOf("gen1", "legendary")),
+    )
+
+    private fun data(boosters: Map<ResourceLocation, String> = emptyMap(), generators: Map<ResourceLocation, String> = emptyMap(), errors: MutableList<String> = mutableListOf()) =
+        CardDataSet.build(
+            rarityJson = rarities, effectJson = emptyMap(), poolJson = emptyMap(),
+            ruleJson = mapOf(parseId("legendary") to json("""{"selector":{"label":"legendary"},"min_rarity":"rare"}""")),
+            errors = errors,
+            boosterJson = boosters.mapValues { json(it.value) },
+            generatorJson = generators.mapValues { json(it.value) },
+            eggGroups = listOf("monster", "dragon"),
+        )
+
+    @Test
+    fun `type generator makes one booster per type`() {
+        val set = data(generators = mapOf(parseId("type") to """{"for_each":"type","id_format":"type_%s"}"""))
+        assertEquals(18, set.boosters.size)
+        val fire = set.boosters.getValue(parseId("type_fire"))
+        assertEquals("Fire Booster", fire.name)
+        assertEquals(0xEE8130, fire.color)
+        val pool = BoosterOpener(set).pool(fire, all).map { it.id.path }.toSet()
+        assertEquals(setOf("charmander", "vulpix", "growlithe"), pool)
+    }
+
+    @Test
+    fun `generation generator selects by gen label and combines with template species`() {
+        val set = data(
+            generators = mapOf(
+                parseId("gen") to """{"for_each":"generation","values":["1","2"],"template":{"species":{"not":{"label":"legendary"}}}}""",
+            ),
+        )
+        assertEquals(setOf("gen_1", "gen_2"), set.boosters.keys.map { it.path }.toSet())
+        val gen1 = BoosterOpener(set).pool(set.boosters.getValue(parseId("gen_1")), all).map { it.id.path }.toSet()
+        assertEquals(setOf("charmander", "vulpix", "growlithe", "squirtle"), gen1)
+        assertEquals("Generation 1 Booster", set.boosters.getValue(parseId("gen_1")).name)
+    }
+
+    @Test
+    fun `hand written booster replaces generated one with same id`() {
+        val set = data(
+            boosters = mapOf(parseId("type_fire") to """{"name":"Custom Fire","species":{"type":"fire"}}"""),
+            generators = mapOf(parseId("type") to """{"for_each":"type","id_format":"type_%s"}"""),
+        )
+        assertEquals("Custom Fire", set.boosters.getValue(parseId("type_fire")).name)
+    }
+
+    @Test
+    fun `slots force rarities and packs have no duplicate species`() {
+        val set = data(
+            boosters = mapOf(
+                parseId("fire") to """{"species":{"type":"fire"},"slots":[{"count":2,"rarity":{"common":1}},{"count":1,"min_rarity":"rare"}]}""",
+            ),
+        )
+        val booster = set.boosters.getValue(parseId("fire"))
+        repeat(200) { seed ->
+            val cards = BoosterOpener(set).open(booster, all, Random(seed))
+            assertEquals(3, cards.size)
+            assertEquals(3, cards.map { it.species }.toSet().size, "duplicates in $cards")
+            assertEquals(listOf("common", "common"), cards.take(2).map { it.rarity.path })
+            assertTrue(cards[2].rarity.path in setOf("rare", "hyper"), "slot 3 should be rare+: ${cards[2]}")
+        }
+    }
+
+    @Test
+    fun `species rules beat slot rarity - legendaries never pulled as common`() {
+        val set = data(boosters = mapOf(parseId("gen1") to """{"species":{"generation":1},"slots":[{"count":5,"rarity":{"common":1}}]}"""))
+        val booster = set.boosters.getValue(parseId("gen1"))
+        repeat(200) { seed ->
+            val cards = BoosterOpener(set).open(booster, all, Random(seed))
+            assertTrue(cards.none { it.species.path == "mewtwo" && it.rarity.path == "common" })
+        }
+    }
+
+    @Test
+    fun `weights can exclude species`() {
+        val set = data(
+            boosters = mapOf(parseId("no_mewtwo") to """{"weights":[{"selector":{"species":"mewtwo"},"multiplier":0}],"slots":[{"count":5}]}"""),
+        )
+        val booster = set.boosters.getValue(parseId("no_mewtwo"))
+        repeat(100) { seed ->
+            assertTrue(BoosterOpener(set).open(booster, all, Random(seed)).none { it.species.path == "mewtwo" })
+        }
+    }
+
+    @Test
+    fun `bad booster is reported and skipped`() {
+        val errors = mutableListOf<String>()
+        val set = data(boosters = mapOf(parseId("bad") to """{"slots":[{"count":1,"rarity":{"mythic":1}}]}"""), errors = errors)
+        assertTrue(set.boosters.isEmpty())
+        assertTrue(errors.single().contains("unknown rarity"))
+    }
+}
