@@ -50,6 +50,33 @@ object ModComponents {
         DataComponentType.builder<TrainerCardData>().persistent(TrainerCardData.CODEC).networkSynchronized(TrainerCardData.STREAM_CODEC).build(),
     )
 
+    val META_CARD: DataComponentType<TrainerCardData> = Registry.register(
+        BuiltInRegistries.DATA_COMPONENT_TYPE, parseId("meta_card"),
+        DataComponentType.builder<TrainerCardData>().persistent(TrainerCardData.CODEC).networkSynchronized(TrainerCardData.STREAM_CODEC).build(),
+    )
+
+    /** Grade, finish, shiny, locked and foil effects of a card (see CardStatus). */
+    val CARD_STATUS: DataComponentType<dev.pigalot.cobbleboosters.card.CardStatus> = Registry.register(
+        BuiltInRegistries.DATA_COMPONENT_TYPE, parseId("card_status"),
+        DataComponentType.builder<dev.pigalot.cobbleboosters.card.CardStatus>()
+            .persistent(dev.pigalot.cobbleboosters.card.CardStatus.CODEC)
+            .networkSynchronized(dev.pigalot.cobbleboosters.card.CardStatus.STREAM_CODEC).build(),
+    )
+
+    /** Binder add-ons applied to a binder (ids from `binder_addon/`). */
+    val BINDER_ADDONS: DataComponentType<List<ResourceLocation>> = Registry.register(
+        BuiltInRegistries.DATA_COMPONENT_TYPE, parseId("binder_addons"),
+        DataComponentType.builder<List<ResourceLocation>>()
+            .persistent(ResourceLocation.CODEC.listOf())
+            .networkSynchronized(ResourceLocation.STREAM_CODEC.apply(ByteBufCodecs.list())).build(),
+    )
+
+    /** Which binder add-on an add-on item is. */
+    val BINDER_ADDON: DataComponentType<ResourceLocation> = Registry.register(
+        BuiltInRegistries.DATA_COMPONENT_TYPE, parseId("binder_addon"),
+        DataComponentType.builder<ResourceLocation>().persistent(ResourceLocation.CODEC).networkSynchronized(ResourceLocation.STREAM_CODEC).build(),
+    )
+
     /** A binder's tier id (config `binder_tiers`). */
     val BINDER_TIER: DataComponentType<String> = Registry.register(
         BuiltInRegistries.DATA_COMPONENT_TYPE, parseId("binder_tier"),
@@ -65,6 +92,27 @@ object ModComponents {
     fun init() = Unit
 }
 
+object ModBlocks {
+    private fun props() = net.minecraft.world.level.block.state.BlockBehaviour.Properties.of()
+        .strength(2.5f).sound(net.minecraft.world.level.block.SoundType.WOOD).noOcclusion()
+
+    val WORKBENCH: dev.pigalot.cobbleboosters.economy.CardWorkbenchBlock = Registry.register(
+        BuiltInRegistries.BLOCK, parseId("card_workbench"), dev.pigalot.cobbleboosters.economy.CardWorkbenchBlock(props()),
+    )
+    val CABINET: dev.pigalot.cobbleboosters.economy.CardCabinetBlock = Registry.register(
+        BuiltInRegistries.BLOCK, parseId("card_cabinet"), dev.pigalot.cobbleboosters.economy.CardCabinetBlock(props()),
+    )
+
+    val WORKBENCH_ITEM: net.minecraft.world.item.BlockItem = Registry.register(
+        BuiltInRegistries.ITEM, parseId("card_workbench"), net.minecraft.world.item.BlockItem(WORKBENCH, Item.Properties()),
+    )
+    val CABINET_ITEM: net.minecraft.world.item.BlockItem = Registry.register(
+        BuiltInRegistries.ITEM, parseId("card_cabinet"), net.minecraft.world.item.BlockItem(CABINET, Item.Properties()),
+    )
+
+    fun init() = Unit
+}
+
 object ModItems {
     val TRAINER_CARD: TrainerCardItem = Registry.register(
         BuiltInRegistries.ITEM, parseId("trainer_card"),
@@ -74,6 +122,19 @@ object ModItems {
     val ITEM_CARD: TrainerCardItem = Registry.register(
         BuiltInRegistries.ITEM, parseId("item_card"),
         TrainerCardItem(Item.Properties().stacksTo(1), CustomCardKind.ITEM),
+    )
+
+    val META_CARD: TrainerCardItem = Registry.register(
+        BuiltInRegistries.ITEM, parseId("meta_card"),
+        TrainerCardItem(Item.Properties().stacksTo(16), CustomCardKind.META),
+    )
+
+    /** Card Dust: the economy's currency as an item (deposit at the Workbench for your dust balance). */
+    val CARD_DUST: Item = Registry.register(BuiltInRegistries.ITEM, parseId("card_dust"), Item(Item.Properties()))
+
+    val BINDER_ADDON: dev.pigalot.cobbleboosters.economy.BinderAddonItem = Registry.register(
+        BuiltInRegistries.ITEM, parseId("binder_addon"),
+        dev.pigalot.cobbleboosters.economy.BinderAddonItem(Item.Properties().stacksTo(1)),
     )
 
     val BOOSTER_PACK: BoosterPackItem = Registry.register(
@@ -115,6 +176,15 @@ object ModItems {
                 CardDisplayRegistry.current.itemCards.sortedBy { it.id.toString() }.forEach { t ->
                     out.accept(TrainerCardItem.stack(TrainerCardData(t.id, t.rarity, t.effects), CustomCardKind.ITEM))
                 }
+                // Economy: blocks, dust, meta cards and binder add-ons (economy data is synced to clients).
+                out.accept(ModBlocks.WORKBENCH_ITEM)
+                out.accept(ModBlocks.CABINET_ITEM)
+                out.accept(CARD_DUST)
+                val economy = dev.pigalot.cobbleboosters.data.CardDataManager.economy
+                economy.metaCards.values.sortedBy { it.id.toString() }.forEach { m ->
+                    out.accept(TrainerCardItem.stack(TrainerCardData(m.id, m.card.rarity, emptyList()), CustomCardKind.META))
+                }
+                economy.addons.keys.sortedBy { it.toString() }.forEach { out.accept(dev.pigalot.cobbleboosters.economy.BinderAddonItem.stack(it)) }
             }
             .build(),
     )
@@ -130,6 +200,15 @@ object ModRecipes {
 }
 
 object ModMenus {
+    val WORKBENCH: ExtendedScreenHandlerType<dev.pigalot.cobbleboosters.economy.WorkbenchMenu, dev.pigalot.cobbleboosters.economy.WorkbenchOpenData> =
+        Registry.register(
+            BuiltInRegistries.MENU, parseId("workbench"),
+            ExtendedScreenHandlerType(
+                { syncId, inventory, data -> dev.pigalot.cobbleboosters.economy.WorkbenchMenu.client(syncId, inventory, data) },
+                dev.pigalot.cobbleboosters.economy.WorkbenchOpenData.STREAM_CODEC,
+            ),
+        )
+
     val BINDER: ExtendedScreenHandlerType<BinderMenu, BinderOpenData> = Registry.register(
         BuiltInRegistries.MENU, parseId("binder"),
         ExtendedScreenHandlerType({ syncId, inventory, data -> BinderMenu.client(syncId, inventory, data) }, BinderOpenData.STREAM_CODEC),

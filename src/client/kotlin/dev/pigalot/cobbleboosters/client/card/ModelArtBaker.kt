@@ -57,10 +57,11 @@ object ModelArtBaker {
         ClientTickEvents.END_CLIENT_TICK.register { bakeQueued() }
     }
 
-    /** The baked art for [species], or null while it is still queued. */
-    fun art(species: ResourceLocation): ResourceLocation? {
+    /** The baked art for [species] ([shiny]: the shiny model), or null while it is still queued. */
+    fun art(species: ResourceLocation, shiny: Boolean = false): ResourceLocation? {
         val art = CardStyle.art
-        val key = Key(species, CardStyle.modelView(species), (art.w * PIXELS_PER_CARD_PIXEL).toInt(), (art.h * PIXELS_PER_CARD_PIXEL).toInt())
+        val view = CardStyle.modelView(species).let { if (shiny) it.copy(aspects = it.aspects + "shiny") else it }
+        val key = Key(species, view, (art.w * PIXELS_PER_CARD_PIXEL).toInt(), (art.h * PIXELS_PER_CARD_PIXEL).toInt())
         cache[key]?.let { return it.id }
         queue += key
         return null

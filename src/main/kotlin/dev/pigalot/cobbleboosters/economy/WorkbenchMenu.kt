@@ -1,0 +1,255 @@
+package dev.pigalot.cobbleboosters.economy
+
+import dev.pigalot.cobbleboosters.binder.BinderMenu
+import dev.pigalot.cobbleboosters.registry.ModItems
+import dev.pigalot.cobbleboosters.registry.ModMenus
+import io.netty.buffer.ByteBuf
+import net.minecraft.network.chat.Component
+import net.minecraft.network.codec.ByteBufCodecs
+import net.minecraft.network.codec.StreamCodec
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.SimpleContainer
+import net.minecraft.world.entity.player.Inventory
+import net.minecraft.world.entity.player.Player
+import net.minecraft.world.inventory.AbstractContainerMenu
+import net.minecraft.world.inventory.ClickType
+import net.minecraft.world.inventory.Slot
+import net.minecraft.world.item.ItemStack
+
+/**
+ * Sent when a Workbench (block) or binder Workshop opens.
+ * @property actions tabs this menu allows: dust, craft, merge, trade_up, grade, apply.
+ * @property lockedSlot inventory slot of the binder for a Workshop (can't be moved), -1 for the block.
+ * @property workbench true for the block (binder add-ons can only be applied there).
+ */
+data class WorkbenchOpenData(val actions: List<String>, val lockedSlot: Int, val workbench: Boolean) {
+    companion object {
+        val STREAM_CODEC: StreamCodec<ByteBuf, WorkbenchOpenData> = StreamCodec.composite(
+            ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()), WorkbenchOpenData::actions,
+            ByteBufCodecs.VAR_INT, WorkbenchOpenData::lockedSlot,
+            ByteBufCodecs.BOOL, WorkbenchOpenData::workbench,
+            ::WorkbenchOpenData,
+        )
+
+        val ALL = listOf("dust", "craft", "merge", "trade_up", "grade", "apply")
+    }
+}
+
+/**
+ * The Card Workbench / binder Workshop menu.
+ *
+ * Slots: 0-11 the card grid (Dust, Merge, Trade-up tabs), 12 target and 13 tool (Grade, Apply tabs), 14 output,
+ * 15-50 player inventory. Items left in the grid, target and tool go back to the player when the menu closes.
+ * Actions are menu buttons (see the BUTTON_ constants); specific crafts come as [WorkbenchCraftPayload].
+ */
+class WorkbenchMenu(syncId: Int, private val playerInventory: Inventory, val data: WorkbenchOpenData, private val validator: (Player) -> Boolean = { true }) :
+    AbstractContainerMenu(ModMenus.WORKBENCH, syncId) {
+
+    enum class Tab(val action: String) { DUST("dust"), CRAFT("craft"), MERGE("merge"), TRADE("trade_up"), GRADE("grade"), APPLY("apply") }
+
+    companion object {
+        const val GRID = 12
+        const val TARGET = 12
+        const val TOOL = 13
+        const val OUTPUT = 14
+        const val PLAYER_START = 15
+
+        const val BUTTON_TAB = 0 // 0-5: Tab ordinal
+        const val BUTTON_DUST = 10
+        const val BUTTON_CRAFT_RANDOM = 11
+        const val BUTTON_MERGE = 12
+        const val BUTTON_TRADE = 13
+        const val BUTTON_GRADE = 14
+        const val BUTTON_GRADE_UP = 15
+        const val BUTTON_APPLY = 16
+        const val BUTTON_DEPOSIT = 17
+        const val BUTTON_WITHDRAW = 18
+        const val BUTTON_AUTO_DUST = 19
+        const val BUTTON_LOCK = 20
+
+        // Layout (shared with WorkbenchScreen).
+        const val IMAGE_W = 256
+        const val IMAGE_H = 236
+        const val GRID_X = 14
+        const val GRID_Y = 48
+        const val TARGET_X = 48
+        const val TARGET_Y = 66
+        const val TOOL_X = 104
+        const val TOOL_Y = 66
+        const val OUTPUT_X = 214
+        const val OUTPUT_Y = 66
+        const val INV_X = 48
+        const val INV_Y = 154
+
+        fun client(syncId: Int, inventory: Inventory, data: WorkbenchOpenData) = WorkbenchMenu(syncId, inventory, data)
+    }
+
+    private val container = SimpleContainer(OUTPUT + 1)
+
+    var tab: Tab = Tab.entries.firstOrNull { it.action in data.actions } ?: Tab.DUST
+        private set
+
+    init {
+        for (i in 0 until GRID) {
+            addSlot(TabSlot(i, GRID_X + (i % 6) * 18, GRID_Y + (i / 6) * 18, setOf(Tab.DUST, Tab.MERGE, Tab.TRADE)))
+        }
+        addSlot(TabSlot(TARGET, TARGET_X, TARGET_Y, setOf(Tab.GRADE, Tab.APPLY)))
+        addSlot(TabSlot(TOOL, TOOL_X, TOOL_Y, setOf(Tab.APPLY)))
+        addSlot(object : Slot(container, OUTPUT, OUTPUT_X, OUTPUT_Y) {
+            override fun mayPlace(stack: ItemStack) = false
+            override fun isActive() = tab in setOf(Tab.CRAFT, Tab.MERGE, Tab.TRADE)
+        })
+        for (row in 0 until 3) for (col in 0 until 9) {
+            addSlot(playerSlot(col + row * 9 + 9, INV_X + col * 18, INV_Y + row * 18))
+        }
+        for (col in 0 until 9) addSlot(playerSlot(col, INV_X + col * 18, INV_Y + 58))
+    }
+
+    private fun playerSlot(index: Int, x: Int, y: Int): Slot =
+        if (index == data.lockedSlot) object : Slot(playerInventory, index, x, y) {
+            override fun mayPickup(player: Player) = false
+            override fun mayPlace(stack: ItemStack) = false
+        } else Slot(playerInventory, index, x, y)
+
+    private inner class TabSlot(index: Int, x: Int, y: Int, private val tabs: Set<Tab>) : Slot(container, index, x, y) {
+        override fun isActive() = tab in tabs
+    }
+
+    fun allowed(t: Tab) = t.action in data.actions
+
+    val grid: List<ItemStack> get() = (0 until GRID).map { container.getItem(it) }
+    val target: ItemStack get() = container.getItem(TARGET)
+    val tool: ItemStack get() = container.getItem(TOOL)
+
+    override fun clickMenuButton(player: Player, id: Int): Boolean {
+        if (id in BUTTON_TAB until BUTTON_TAB + Tab.entries.size) {
+            val t = Tab.entries[id - BUTTON_TAB]
+            if (!allowed(t)) return false
+            tab = t
+            return true
+        }
+        val server = player as? ServerPlayer ?: return true
+        val economy = dev.pigalot.cobbleboosters.data.CardDataManager.economy
+        val result: Outcome<*> = when (id) {
+            BUTTON_DUST -> if (!allowed(Tab.DUST)) Outcome.Fail("disabled") else {
+                val got = EconomyService.dust(server, grid) + EconomyService.depositDustItems(server, grid)
+                if (got > 0) Outcome.Ok(EconomyService.message("dusted", listOf(got))) else Outcome.Fail("nothing")
+            }
+            BUTTON_DEPOSIT -> if (!allowed(Tab.DUST)) Outcome.Fail("disabled") else {
+                val got = EconomyService.depositDustItems(server, playerInventory.items)
+                if (got > 0) Outcome.Ok(EconomyService.message("deposited", listOf(got))) else Outcome.Fail("nothing")
+            }
+            BUTTON_WITHDRAW -> if (!allowed(Tab.DUST)) Outcome.Fail("disabled") else {
+                val stack = EconomyService.withdrawDustItems(server, 64)
+                if (stack.isEmpty) Outcome.Fail("no_dust", listOf(economy.dustItemValue)) else {
+                    give(server, stack)
+                    Outcome.Ok(Component.empty())
+                }
+            }
+            BUTTON_AUTO_DUST -> if (!economy.autoDustAllowed) Outcome.Fail("disabled") else {
+                val w = EconomyService.wallet(server)
+                w.autoDust = !w.autoDust
+                dev.pigalot.cobbleboosters.collection.CollectionStore.get(server.server).setDirty()
+                Outcome.Ok(EconomyService.message(if (w.autoDust) "auto_dust.on" else "auto_dust.off"))
+            }
+            BUTTON_CRAFT_RANDOM -> if (!allowed(Tab.CRAFT)) Outcome.Fail("disabled") else output(server, EconomyService.craftRandom(server))
+            BUTTON_MERGE -> if (!allowed(Tab.MERGE)) Outcome.Fail("disabled") else output(server, EconomyService.merge(server, grid))
+            BUTTON_TRADE -> if (!allowed(Tab.TRADE)) Outcome.Fail("disabled") else output(server, EconomyService.tradeUp(server, grid))
+            BUTTON_GRADE -> if (!allowed(Tab.GRADE)) Outcome.Fail("disabled") else EconomyService.grade(server, target)
+            BUTTON_GRADE_UP -> if (!allowed(Tab.GRADE)) Outcome.Fail("disabled") else when (val r = EconomyService.upgradeGrade(server, target)) {
+                is Outcome.Ok -> Outcome.Ok(EconomyService.message(if (r.value) "grade.up" else "grade.up_failed"))
+                is Outcome.Fail -> r
+            }
+            BUTTON_APPLY -> when {
+                !allowed(Tab.APPLY) -> Outcome.Fail("disabled")
+                tool.`is`(ModItems.BINDER_ADDON) ->
+                    if (!data.workbench) Outcome.Fail("addon.workbench_only") else EconomyService.applyAddon(target, tool)
+                else -> EconomyService.applyMeta(server, target, tool)
+            }
+            BUTTON_LOCK -> EconomyService.toggleLock(target).let { r ->
+                if (r is Outcome.Ok) Outcome.Ok(EconomyService.message(if (r.value) "locked_on" else "locked_off")) else r
+            }
+            else -> return false
+        }
+        report(server, result)
+        container.setChanged()
+        broadcastChanges()
+        return true
+    }
+
+    /** Handles a [WorkbenchCraftPayload] from the client. */
+    fun craft(player: ServerPlayer, payload: WorkbenchCraftPayload) {
+        if (!allowed(Tab.CRAFT)) return report(player, Outcome.Fail("disabled"))
+        val result = when (payload.kind) {
+            WorkbenchCraftPayload.POKEDEX -> EconomyService.craftPokedex(player, payload.id, payload.rarity)
+            WorkbenchCraftPayload.META -> EconomyService.craftMeta(player, payload.id)
+            else -> return
+        }
+        report(player, output(player, result))
+        broadcastChanges()
+    }
+
+    /** Puts a made card in the output slot, or the inventory when the output is full. */
+    private fun output(player: ServerPlayer, result: Outcome<ItemStack>): Outcome<*> {
+        if (result is Outcome.Ok) {
+            val stack = result.value
+            if (container.getItem(OUTPUT).isEmpty) container.setItem(OUTPUT, stack) else give(player, stack)
+            return Outcome.Ok(EconomyService.message("made", listOf(stack.hoverName)))
+        }
+        return result
+    }
+
+    private fun give(player: ServerPlayer, stack: ItemStack) {
+        if (!player.inventory.add(stack)) player.drop(stack, false)
+    }
+
+    private fun report(player: ServerPlayer, result: Outcome<*>) {
+        when (result) {
+            is Outcome.Fail -> EconomyService.sendWallet(player, EconomyService.message(result.reason, result.args), false)
+            is Outcome.Ok -> EconomyService.sendWallet(player, result.value as? Component ?: Component.empty(), true)
+        }
+    }
+
+    override fun clicked(slotId: Int, button: Int, clickType: ClickType, player: Player) {
+        if (clickType == ClickType.SWAP && button == data.lockedSlot) return
+        super.clicked(slotId, button, clickType, player)
+    }
+
+    override fun quickMoveStack(player: Player, index: Int): ItemStack {
+        val slot = slots.getOrNull(index) ?: return ItemStack.EMPTY
+        if (!slot.hasItem() || !slot.mayPickup(player)) return ItemStack.EMPTY
+        val stack = slot.item
+        val original = stack.copy()
+        if (index < PLAYER_START) {
+            if (!moveItemStackTo(stack, PLAYER_START, slots.size, true)) return ItemStack.EMPTY
+        } else {
+            val moved = when (tab) {
+                Tab.DUST, Tab.MERGE, Tab.TRADE -> moveItemStackTo(stack, 0, GRID, false)
+                Tab.GRADE -> moveItemStackTo(stack, TARGET, TARGET + 1, false)
+                Tab.APPLY -> {
+                    val isTool = EconomyService.isMetaCard(stack) || stack.`is`(ModItems.BINDER_ADDON)
+                    if (isTool) moveItemStackTo(stack, TOOL, TOOL + 1, false) else moveItemStackTo(stack, TARGET, TARGET + 1, false)
+                }
+                Tab.CRAFT -> false
+            }
+            if (!moved) return ItemStack.EMPTY
+        }
+        if (stack.isEmpty) slot.setByPlayer(ItemStack.EMPTY) else slot.setChanged()
+        return original
+    }
+
+    override fun stillValid(player: Player) = validator(player)
+
+    override fun removed(player: Player) {
+        super.removed(player)
+        if (player is ServerPlayer) clearContainer(player, container)
+    }
+
+    /** Applies a button as the server would (for game tests). */
+    fun press(player: ServerPlayer, id: Int) = clickMenuButton(player, id)
+
+    /** Test helper: puts [stack] in menu slot [i]. */
+    fun put(i: Int, stack: ItemStack) = container.setItem(i, stack)
+
+    fun item(i: Int): ItemStack = container.getItem(i)
+}

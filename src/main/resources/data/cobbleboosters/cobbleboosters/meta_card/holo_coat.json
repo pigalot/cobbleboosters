@@ -1,0 +1,21 @@
+{
+  "name": "Holo Coat",
+  "category": "Special",
+  "rarity": "rare",
+  "color": "#3E6E9E",
+  "icon": "minecraft:glass_pane",
+  "weight": 10,
+  "description": [
+    "Gives a card the Holo finish and its foil effects."
+  ],
+  "action": {
+    "type": "foil",
+    "foil": "holo",
+    "targets": [
+      "pokemon",
+      "trainer",
+      "item"
+    ]
+  },
+  "dust_cost": 400
+}

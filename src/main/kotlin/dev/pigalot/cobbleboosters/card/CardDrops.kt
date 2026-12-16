@@ -88,7 +88,9 @@ object CardDrops {
         for (rule in rules) {
             val card = roller.roll(rule, info, species.resourceIdentifier, pokemon.shiny, bonus, luck, random) ?: continue
             dropped += card
-            val stack = ItemStack(ModItems.POKEMON_CARD).also { it.set(ModComponents.CARD, card) }
+            // A shiny Pokémon gives a shiny card (economy `shiny.from_shiny_catch`); otherwise the normal shiny roll.
+            val shiny = if (pokemon.shiny && CardDataManager.economy.shiny.fromShinyCatch) true else null
+            val stack = dev.pigalot.cobbleboosters.economy.CardFinishes.pokemonStack(card, random, shiny)
             deliver(player, stack, if (rule.delivery == DropDelivery.GROUND) at else null)
             val rarityName = CardDisplayRegistry.rarityName(card.rarity).withStyle { it.withColor(CardDisplayRegistry.rarity(card.rarity)?.color ?: 0xFFFFFF) }
             player.displayClientMessage(Component.translatable("message.cobbleboosters.card_drop", species.translatedName, rarityName), true)

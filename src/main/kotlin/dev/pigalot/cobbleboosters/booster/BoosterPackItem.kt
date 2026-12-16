@@ -49,7 +49,7 @@ class BoosterPackItem(properties: Properties) : Item(properties) {
             player.displayClientMessage(Component.translatable("message.cobbleboosters.booster.unknown", id.toString()).withStyle(ChatFormatting.RED), true)
             return InteractionResultHolder.fail(stack)
         }
-        val cards = BoosterOpener(CardDataManager.data, CardDataManager.roller).open(booster, SpeciesCatalog.all, Random.Default)
+        val cards = BoosterOpener(CardDataManager.data, CardDataManager.roller, CardDataManager.economy.metaCards.mapValues { it.value.card }).open(booster, SpeciesCatalog.all, Random.Default)
         if (cards.isEmpty()) {
             player.displayClientMessage(Component.translatable("message.cobbleboosters.booster.empty").withStyle(ChatFormatting.RED), true)
             return InteractionResultHolder.fail(stack)
@@ -79,9 +79,10 @@ class BoosterPackItem(properties: Properties) : Item(properties) {
 
     companion object {
         fun toStack(card: PulledCard): ItemStack = when (card) {
-            is PulledCard.Pokemon -> ItemStack(ModItems.POKEMON_CARD).also { it.set(ModComponents.CARD, card.card) }
+            is PulledCard.Pokemon -> dev.pigalot.cobbleboosters.economy.CardFinishes.pokemonStack(card.card)
             is PulledCard.Trainer -> TrainerCardItem.stack(card.card)
             is PulledCard.Item -> TrainerCardItem.stack(card.card, dev.pigalot.cobbleboosters.card.CustomCardKind.ITEM)
+            is PulledCard.Meta -> TrainerCardItem.stack(card.card, dev.pigalot.cobbleboosters.card.CustomCardKind.META)
         }
 
         fun stack(id: ResourceLocation, count: Int = 1): ItemStack =

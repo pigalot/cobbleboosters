@@ -1,0 +1,122 @@
+{
+  "dust": {
+    "value": {
+      "common": 5,
+      "uncommon": 10,
+      "rare": 25,
+      "double_rare": 60,
+      "illustration_rare": 120,
+      "ultra_rare": 200,
+      "special_illustration_rare": 400,
+      "hyper_rare": 800
+    },
+    "kind_multiplier": {
+      "pokemon": 1.0,
+      "trainer": 1.5,
+      "item": 1.5,
+      "meta": 2.0
+    },
+    "grade_bonus": 0.1,
+    "shiny_multiplier": 3.0,
+    "item_value": 10
+  },
+  "craft_random": {
+    "enabled": true,
+    "cost": 150,
+    "pity": {
+      "after": 25,
+      "min_rarity": "double_rare"
+    }
+  },
+  "craft_pokedex": {
+    "enabled": true,
+    "requires": "caught",
+    "cost": {
+      "common": 60,
+      "uncommon": 120,
+      "rare": 300,
+      "double_rare": 700
+    }
+  },
+  "merge": {
+    "enabled": true,
+    "keep": "best_effects",
+    "steps": {
+      "common": {
+        "count": 2,
+        "dust": 10
+      },
+      "uncommon": {
+        "count": 2,
+        "dust": 25
+      },
+      "rare": {
+        "count": 3,
+        "dust": 60
+      },
+      "double_rare": {
+        "count": 3,
+        "dust": 150
+      }
+    }
+  },
+  "trade_up": {
+    "enabled": true,
+    "dust": 0,
+    "steps": {
+      "common": 10,
+      "uncommon": 8,
+      "rare": 6,
+      "double_rare": 5
+    }
+  },
+  "grading": {
+    "enabled": true,
+    "cost": 100,
+    "odds": {
+      "6": 20,
+      "7": 30,
+      "8": 25,
+      "9": 18,
+      "10": 7
+    },
+    "multiplier": {
+      "1": 0.9,
+      "5": 1.0,
+      "8": 1.1,
+      "9": 1.15,
+      "10": 1.25
+    },
+    "upgrade": {
+      "5": {
+        "cost": 100,
+        "success": 0.9
+      },
+      "6": {
+        "cost": 100,
+        "success": 0.9
+      },
+      "7": {
+        "cost": 150,
+        "success": 0.75
+      },
+      "8": {
+        "cost": 250,
+        "success": 0.6
+      },
+      "9": {
+        "cost": 800,
+        "success": 0.2
+      }
+    }
+  },
+  "shiny": {
+    "chance": 0.004,
+    "from_shiny_catch": true,
+    "multiplier": 1.1
+  },
+  "auto_dust_duplicates": {
+    "allowed": true,
+    "keep": 1
+  }
+}

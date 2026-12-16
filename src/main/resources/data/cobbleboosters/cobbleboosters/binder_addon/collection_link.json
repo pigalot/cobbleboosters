@@ -1,0 +1,8 @@
+{
+  "name": "Collection Link",
+  "description": "Adds the Collection tab to the binder.",
+  "color": "#3FB7A5",
+  "unlocks": [
+    "collection"
+  ]
+}

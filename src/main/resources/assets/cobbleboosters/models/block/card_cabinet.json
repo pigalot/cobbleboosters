@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "top": "cobbleboosters:block/card_cabinet_top",
+    "front": "cobbleboosters:block/card_cabinet_front",
+    "side": "cobbleboosters:block/card_cabinet_side"
+  }
+}

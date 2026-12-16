@@ -7,7 +7,14 @@
   "environment": "*",
   "entrypoints": {
     "fabric-gametest": [
-      { "adapter": "kotlin", "value": "dev.pigalot.cobbleboosters.gametest.CobbleBoostersGameTests" }
+      {
+        "adapter": "kotlin",
+        "value": "dev.pigalot.cobbleboosters.gametest.CobbleBoostersGameTests"
+      },
+      {
+        "adapter": "kotlin",
+        "value": "dev.pigalot.cobbleboosters.gametest.EconomyGameTests"
+      }
     ]
   },
   "depends": {

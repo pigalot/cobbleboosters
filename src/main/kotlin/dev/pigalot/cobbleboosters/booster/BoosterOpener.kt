@@ -21,13 +21,19 @@ sealed interface PulledCard {
     data class Pokemon(val card: CardData) : PulledCard
     data class Trainer(val card: TrainerCardData) : PulledCard
     data class Item(val card: TrainerCardData) : PulledCard
+    data class Meta(val card: TrainerCardData) : PulledCard
 }
 
 fun List<PulledCard>.pokemonCards() = filterIsInstance<PulledCard.Pokemon>().map { it.card }
 fun List<PulledCard>.trainerCards() = filterIsInstance<PulledCard.Trainer>().map { it.card }
 
 /** Rolls the cards in a booster. Pure logic: species come in as [SpeciesEntry]s so it can be unit tested. */
-class BoosterOpener(private val data: CardDataSet, private val roller: CardRoller = CardRoller(data)) {
+class BoosterOpener(
+    private val data: CardDataSet,
+    private val roller: CardRoller = CardRoller(data),
+    /** Meta card definitions for `"kind": "meta"` slots (from the economy data). */
+    private val metaCards: Map<ResourceLocation, TrainerCardDefinition> = emptyMap(),
+) {
 
     fun pool(booster: BoosterDefinition, species: List<SpeciesEntry>) = species.filter { booster.selector.test(it.info) }
 
@@ -50,11 +56,19 @@ class BoosterOpener(private val data: CardDataSet, private val roller: CardRolle
 
         for (slot in booster.slots) repeat(slot.count) {
             if (slot.chance < 1.0 && random.nextDouble() >= slot.chance) return@repeat
-            if (slot.trainer || slot.itemCard) {
-                val defs = if (slot.itemCard) data.itemCards else data.trainerCards
+            if (slot.trainer || slot.itemCard || slot.metaCard) {
+                val defs = when {
+                    slot.itemCard -> data.itemCards
+                    slot.metaCard -> metaCards
+                    else -> data.trainerCards
+                }
                 pickTrainer(slot, defs, booster.duplicates, usedTrainers, random)?.let { def ->
                     val rolled = TrainerCardData.roll(def, random)
-                    cards += if (slot.itemCard) PulledCard.Item(rolled) else PulledCard.Trainer(rolled)
+                    cards += when {
+                        slot.itemCard -> PulledCard.Item(rolled)
+                        slot.metaCard -> PulledCard.Meta(rolled)
+                        else -> PulledCard.Trainer(rolled)
+                    }
                     usedTrainers += def.id
                 }
                 return@repeat

@@ -1,0 +1,12 @@
+{
+  "name": "Etched",
+  "multiplier": 1.2,
+  "dust_multiplier": 4.0,
+  "foil_effects": 2,
+  "shine": "#FFE0F0",
+  "pattern": "etched",
+  "chance": {
+    "ultra_rare": 0.05,
+    "special_illustration_rare": 0.05
+  }
+}

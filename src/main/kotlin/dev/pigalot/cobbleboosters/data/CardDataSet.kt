@@ -104,6 +104,8 @@ data class PoolEntry(
     val effect: ResourceLocation,
     val weight: Int,
     val ranges: Map<ResourceLocation, ClosedFloatingPointRange<Double>>,
+    /** Only rolled as a foil effect (when a card gets a foil finish); never as a normal effect. */
+    val foilOnly: Boolean = false,
 )
 
 /** A pool of effects for the species its selector matches. File: `data/<ns>/cobbleboosters/effect_pool/<name>.json`. */
@@ -246,7 +248,7 @@ class CardDataSet(
                     ranges[r.id] = minOf(a, b)..maxOf(a, b)
                 }
             }
-            return PoolEntry(effect, weight, ranges)
+            return PoolEntry(effect, weight, ranges, o.get("foil_only")?.asBoolean ?: false)
         }
 
         /** `0.05` (fixed) or `[0.02, 0.05]`. */

@@ -1,0 +1,13 @@
+{
+  "name": "Reverse Holo",
+  "multiplier": 1.05,
+  "dust_multiplier": 1.5,
+  "foil_effects": 1,
+  "shine": "#E0F0FF",
+  "pattern": "reverse",
+  "chance": {
+    "common": 0.05,
+    "uncommon": 0.06,
+    "rare": 0.08
+  }
+}

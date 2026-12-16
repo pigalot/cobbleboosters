@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:block/orientable_with_bottom",
+  "textures": {
+    "top": "cobbleboosters:block/card_workbench_top",
+    "front": "cobbleboosters:block/card_workbench_front",
+    "side": "cobbleboosters:block/card_workbench_side",
+    "bottom": "cobbleboosters:block/card_workbench_bottom"
+  }
+}

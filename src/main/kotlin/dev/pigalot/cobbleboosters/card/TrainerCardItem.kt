@@ -23,8 +23,13 @@ class TrainerCardItem(properties: Properties, val kind: CustomCardKind = CustomC
         return name(data.trainer, kind).copy().withStyle { it.withColor(color) }
     }
 
+    /** Sneak + use: lock or unlock the card (locked cards can't be dusted, merged or traded up). */
+    override fun use(level: net.minecraft.world.level.Level, player: net.minecraft.world.entity.player.Player, hand: net.minecraft.world.InteractionHand):
+        net.minecraft.world.InteractionResultHolder<ItemStack> =
+        dev.pigalot.cobbleboosters.economy.EconomyService.useLock(level, player, hand) ?: super.use(level, player, hand)
+
     override fun getTooltipImage(stack: ItemStack): Optional<TooltipComponent> =
-        Optional.ofNullable(stack.get(kind.component)?.let { TrainerCardTooltipData(it, kind) })
+        Optional.ofNullable(stack.get(kind.component)?.let { TrainerCardTooltipData(it, kind, CardStatus.of(stack)) })
 
     override fun appendHoverText(stack: ItemStack, context: TooltipContext, tooltip: MutableList<Component>, flag: TooltipFlag) {
         val data = stack.get(kind.component) ?: return
@@ -34,9 +39,15 @@ class TrainerCardItem(properties: Properties, val kind: CustomCardKind = CustomC
         if (!rarity?.symbol.isNullOrEmpty()) header.append(rarity!!.symbol + " ")
         header.append(CardDisplayRegistry.rarityName(data.rarity)).append(" · ").append(categoryText(display?.category ?: kind.defaultCategory))
         tooltip += header.withStyle { it.withColor(rarity?.color ?: 0xAAAAAA) }
+        CardStatusText.statusLine(CardStatus.of(stack))?.let { tooltip += it }
         display?.description?.forEach { tooltip += textOrKey(it).copy().withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC) }
-        for (effect in data.effects) {
-            tooltip += CardDisplayRegistry.effectLine(effect.effect, effect.value).withStyle(ChatFormatting.BLUE)
+        tooltip += CardStatusText.effectLines(data.effects, stack) { _, line -> line.withStyle(ChatFormatting.BLUE) }
+        if (kind == CustomCardKind.META) {
+            dev.pigalot.cobbleboosters.data.CardDataManager.economy.metaCards[data.trainer]?.let { meta ->
+                tooltip += Component.translatable("cobbleboosters.meta_action.${meta.action}", meta.steps, meta.foil?.let { CardStatusText.foilName(it.toString()) } ?: "")
+                    .withStyle(ChatFormatting.LIGHT_PURPLE)
+            }
+            tooltip += Component.translatable("tooltip.cobbleboosters.meta_card.hint").withStyle(ChatFormatting.DARK_GRAY)
         }
         if (kind == CustomCardKind.ITEM) {
             tooltip += Component.translatable("tooltip.cobbleboosters.item_card.hint").withStyle(ChatFormatting.DARK_GRAY)
@@ -67,4 +78,8 @@ class TrainerCardItem(properties: Properties, val kind: CustomCardKind = CustomC
 }
 
 /** Tooltip image data for a trainer or item card (large preview on the client). */
-data class TrainerCardTooltipData(val card: TrainerCardData, val kind: CustomCardKind = CustomCardKind.TRAINER) : TooltipComponent
+data class TrainerCardTooltipData(
+    val card: TrainerCardData,
+    val kind: CustomCardKind = CustomCardKind.TRAINER,
+    val status: CardStatus = CardStatus.NONE,
+) : TooltipComponent

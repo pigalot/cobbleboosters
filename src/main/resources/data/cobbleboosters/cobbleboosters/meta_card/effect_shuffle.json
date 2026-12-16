@@ -1,0 +1,20 @@
+{
+  "name": "Effect Shuffle",
+  "category": "Special",
+  "rarity": "rare",
+  "color": "#2E7E5E",
+  "icon": "minecraft:ender_eye",
+  "weight": 10,
+  "description": [
+    "Rerolls a card's effects."
+  ],
+  "action": {
+    "type": "reroll_effects",
+    "targets": [
+      "pokemon",
+      "trainer",
+      "item"
+    ]
+  },
+  "dust_cost": 250
+}

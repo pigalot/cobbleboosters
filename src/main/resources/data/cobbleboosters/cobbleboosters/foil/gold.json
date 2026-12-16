@@ -1,0 +1,11 @@
+{
+  "name": "Gold",
+  "multiplier": 1.25,
+  "dust_multiplier": 5.0,
+  "foil_effects": 2,
+  "shine": "#FFD700",
+  "pattern": "gold",
+  "chance": {
+    "hyper_rare": 0.5
+  }
+}

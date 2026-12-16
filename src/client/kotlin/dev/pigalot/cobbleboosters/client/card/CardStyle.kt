@@ -176,7 +176,7 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
      */
     fun trainerBackground(trainer: ResourceLocation, kind: String = "trainer"): Pair<ResourceLocation, Boolean> {
         val specific = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/$kind/${trainer.path}.png")
-        return if (has(specific)) specific to false else ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/$kind/default.png") to true
+        return if (has(specific)) specific to false else ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/$kind/default.png") to (kind != "meta") // meta: special art colours
     }
 
     /** A pack's own image (whole face), if a resource pack has one: `<ns>:textures/cobbleboosters/booster/<name>.png`. */

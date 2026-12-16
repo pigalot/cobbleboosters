@@ -19,7 +19,7 @@ import net.minecraft.world.inventory.Slot
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.component.ItemContainerContents
 
-/** Sent to the client when a binder opens. */
+/** Sent to the client when a binder (or the Card Cabinet) opens. */
 data class BinderOpenData(
     val lockedSlot: Int,
     val tier: String,
@@ -30,16 +30,27 @@ data class BinderOpenData(
     val personal: Boolean,
     val team: Boolean,
     val teamName: String,
+    /** The binder has the Collection tab (Collection Link add-on or config). */
+    val collectionTab: Boolean = true,
+    /** The binder has a Workshop (some add-on unlocks a Workbench action). */
+    val workshop: Boolean = false,
+    /** Opened from a Card Cabinet: collection only, no binder. */
+    val cabinet: Boolean = false,
 ) {
     companion object {
         private val SIZES: StreamCodec<ByteBuf, List<Int>> = ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.list())
         val STREAM_CODEC: StreamCodec<ByteBuf, BinderOpenData> = StreamCodec.composite(
-            SIZES, { listOf(it.lockedSlot, it.pages, it.trainerSlots, it.itemSlots) },
+            SIZES, {
+                val flags = (if (it.personal) 1 else 0) or (if (it.team) 2 else 0) or (if (it.collectionTab) 4 else 0) or
+                    (if (it.workshop) 8 else 0) or (if (it.cabinet) 16 else 0)
+                listOf(it.lockedSlot, it.pages, it.trainerSlots, it.itemSlots, flags)
+            },
             ByteBufCodecs.STRING_UTF8, BinderOpenData::tier,
-            ByteBufCodecs.BOOL, BinderOpenData::personal,
-            ByteBufCodecs.BOOL, BinderOpenData::team,
             ByteBufCodecs.STRING_UTF8, BinderOpenData::teamName,
-        ) { s, tier, personal, team, teamName -> BinderOpenData(s[0], tier, s[1], s[2], s[3], personal, team, teamName) }
+        ) { s, tier, teamName ->
+            val f = s[4]
+            BinderOpenData(s[0], tier, s[1], s[2], s[3], f and 1 != 0, f and 2 != 0, teamName, f and 4 != 0, f and 8 != 0, f and 16 != 0)
+        }
     }
 }
 
@@ -64,6 +75,8 @@ class BinderMenu private constructor(
     private val container: Container,
     val data: BinderOpenData,
     private val binder: ItemStack?,
+    /** Server side cabinet menus: still in reach of the block. */
+    private val validator: ((Player) -> Boolean)? = null,
 ) : AbstractContainerMenu(ModMenus.BINDER, syncId) {
 
     enum class Tab { BINDER, COLLECTION }
@@ -90,6 +103,7 @@ class BinderMenu private constructor(
         const val BUTTON_TAB_COLLECTION = 3
         const val BUTTON_SECTION_PERSONAL = 4
         const val BUTTON_SECTION_TEAM = 5
+        const val BUTTON_WORKSHOP = 6
 
         // Layout, in GUI pixels from the screen's top-left (shared with BinderScreen).
         const val IMAGE_W = 336
@@ -114,6 +128,10 @@ class BinderMenu private constructor(
             returnOverflow(inventory.player, binder, BinderTiers.of(binder))
             return BinderMenu(syncId, inventory, BinderContainer(binder), data.copy(lockedSlot = lockedSlot), binder)
         }
+
+        /** The Card Cabinet: the collection with no binder (pages and side slots are all off). */
+        fun cabinet(syncId: Int, inventory: Inventory, data: BinderOpenData, validator: (Player) -> Boolean): BinderMenu =
+            BinderMenu(syncId, inventory, SimpleContainer(STORAGE), data, null, validator)
 
         fun client(syncId: Int, inventory: Inventory, data: BinderOpenData) =
             BinderMenu(syncId, inventory, SimpleContainer(STORAGE), data, null)
@@ -150,7 +168,7 @@ class BinderMenu private constructor(
         }
     }
 
-    var tab = Tab.BINDER
+    var tab = if (data.cabinet) Tab.COLLECTION else Tab.BINDER
         private set
 
     /** Index of the open spread (two pages). */
@@ -165,6 +183,9 @@ class BinderMenu private constructor(
 
     /** Server side: stores a card in the open collection section; returns what's left (empty if all stored). */
     var collectionStore: ((ItemStack, Boolean) -> ItemStack)? = null
+
+    /** Server side: opens the binder's Workshop (replaces this menu). */
+    var openWorkshop: (() -> Unit)? = null
 
     /** Server side: called after the binder's contents change (effect summary refresh). */
     var onContentsChanged: (() -> Unit)? = null
@@ -202,8 +223,12 @@ class BinderMenu private constructor(
         when (id) {
             BUTTON_PREV -> if (spread > 0) spread-- else return false
             BUTTON_NEXT -> if (spread < spreads - 1) spread++ else return false
-            BUTTON_TAB_BINDER -> tab = Tab.BINDER
-            BUTTON_TAB_COLLECTION -> if (data.personal || data.team) tab = Tab.COLLECTION else return false
+            BUTTON_TAB_BINDER -> if (!data.cabinet) tab = Tab.BINDER else return false
+            BUTTON_TAB_COLLECTION -> if ((data.personal || data.team) && (data.collectionTab || data.cabinet)) tab = Tab.COLLECTION else return false
+            BUTTON_WORKSHOP -> {
+                if (!data.workshop || data.cabinet) return false
+                openWorkshop?.invoke()
+            }
             BUTTON_SECTION_PERSONAL -> if (data.personal) teamSection = false else return false
             BUTTON_SECTION_TEAM -> if (data.team) teamSection = true else return false
             else -> return false
@@ -262,6 +287,7 @@ class BinderMenu private constructor(
     }
 
     override fun stillValid(player: Player): Boolean {
+        validator?.let { return it(player) }
         if (binder == null) return true
         return player.inventory.getItem(data.lockedSlot) === binder && !player.isRemoved
     }

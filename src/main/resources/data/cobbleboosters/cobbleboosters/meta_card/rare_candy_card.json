@@ -1,0 +1,20 @@
+{
+  "name": "Rare Candy Card",
+  "category": "Special",
+  "rarity": "illustration_rare",
+  "color": "#5A3E8E",
+  "icon": "cobblemon:rare_candy",
+  "weight": 6,
+  "description": [
+    "Raises a Pokémon card's rarity by one step (up to Ultra Rare)."
+  ],
+  "action": {
+    "type": "rarity_up",
+    "steps": 1,
+    "targets": [
+      "pokemon"
+    ],
+    "max_rarity": "ultra_rare"
+  },
+  "dust_cost": 900
+}

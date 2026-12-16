@@ -1,0 +1,10 @@
+{
+  "name": "Loupe",
+  "description": "Grade cards and use meta cards from the binder's Workshop.",
+  "color": "#F5D76E",
+  "unlocks": [
+    "grade",
+    "apply"
+  ],
+  "min_tier": "gold"
+}

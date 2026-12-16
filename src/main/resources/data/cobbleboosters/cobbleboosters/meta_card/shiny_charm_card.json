@@ -1,0 +1,17 @@
+{
+  "name": "Shiny Charm Card",
+  "category": "Special",
+  "rarity": "special_illustration_rare",
+  "color": "#9E8E2E",
+  "icon": "minecraft:nether_star",
+  "weight": 1,
+  "description": [
+    "Makes a Pokémon card shiny."
+  ],
+  "action": {
+    "type": "make_shiny",
+    "targets": [
+      "pokemon"
+    ]
+  }
+}

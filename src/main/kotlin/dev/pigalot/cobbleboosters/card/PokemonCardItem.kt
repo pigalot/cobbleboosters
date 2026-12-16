@@ -27,8 +27,13 @@ class PokemonCardItem(properties: Properties) : Item(properties) {
             .withStyle { it.withColor(color) }
     }
 
+    /** Sneak + use: lock or unlock the card (locked cards can't be dusted, merged or traded up). */
+    override fun use(level: net.minecraft.world.level.Level, player: net.minecraft.world.entity.player.Player, hand: net.minecraft.world.InteractionHand):
+        net.minecraft.world.InteractionResultHolder<ItemStack> =
+        dev.pigalot.cobbleboosters.economy.EconomyService.useLock(level, player, hand) ?: super.use(level, player, hand)
+
     override fun getTooltipImage(stack: ItemStack): java.util.Optional<net.minecraft.world.inventory.tooltip.TooltipComponent> =
-        java.util.Optional.ofNullable(stack.get(ModComponents.CARD)?.let(::CardTooltipData))
+        java.util.Optional.ofNullable(stack.get(ModComponents.CARD)?.let { CardTooltipData(it, CardStatus.of(stack)) })
 
     override fun appendHoverText(stack: ItemStack, context: TooltipContext, tooltip: MutableList<Component>, flag: TooltipFlag) {
         val data = stack.get(ModComponents.CARD) ?: return
@@ -37,10 +42,10 @@ class PokemonCardItem(properties: Properties) : Item(properties) {
         if (!rarity?.symbol.isNullOrEmpty()) rarityLine.append(rarity!!.symbol + " ")
         rarityLine.append(CardDisplayRegistry.rarityName(data.rarity))
         tooltip += rarityLine.withStyle { it.withColor(rarity?.color ?: 0xAAAAAA) }
+        CardStatusText.statusLine(CardStatus.of(stack))?.let { tooltip += it }
 
-        for (effect in data.effects) {
-            val line = CardDisplayRegistry.effectLine(effect.effect, effect.value)
-            tooltip += if (CardDisplayRegistry.isActive(effect.effect)) {
+        tooltip += CardStatusText.effectLines(data.effects, stack) { effect, line ->
+            if (CardDisplayRegistry.isActive(effect.effect)) {
                 line.withStyle(ChatFormatting.BLUE)
             } else {
                 line.append(Component.translatable("tooltip.cobbleboosters.effect_inactive")).withStyle(ChatFormatting.DARK_GRAY)
@@ -63,7 +68,7 @@ class PokemonCardItem(properties: Properties) : Item(properties) {
         fun create(species: Species, random: Random = Random.Default, rarity: Rarity? = null): ItemStack? {
             val data = CardDataManager.roller.roll(speciesInfo(species), species.resourceIdentifier, random, rarity)
                 ?: return null
-            return ItemStack(ModItems.POKEMON_CARD).also { it.set(ModComponents.CARD, data) }
+            return dev.pigalot.cobbleboosters.economy.CardFinishes.pokemonStack(data, random)
         }
     }
 }

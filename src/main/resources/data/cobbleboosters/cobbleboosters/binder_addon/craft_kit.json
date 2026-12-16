@@ -1,0 +1,9 @@
+{
+  "name": "Craft Kit",
+  "description": "Craft cards with dust from the binder's Workshop.",
+  "color": "#7FE0A0",
+  "unlocks": [
+    "craft"
+  ],
+  "min_tier": "diamond"
+}

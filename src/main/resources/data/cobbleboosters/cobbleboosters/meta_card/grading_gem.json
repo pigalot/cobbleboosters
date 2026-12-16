@@ -1,0 +1,21 @@
+{
+  "name": "Grading Gem",
+  "category": "Special",
+  "rarity": "double_rare",
+  "color": "#8E6E2E",
+  "icon": "minecraft:emerald",
+  "weight": 6,
+  "description": [
+    "Raises a graded card's grade by one."
+  ],
+  "action": {
+    "type": "grade_up",
+    "steps": 1,
+    "targets": [
+      "pokemon",
+      "trainer",
+      "item"
+    ]
+  },
+  "dust_cost": 500
+}

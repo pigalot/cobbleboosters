@@ -1,0 +1,12 @@
+{
+  "name": "Cosmos Holo",
+  "multiplier": 1.15,
+  "dust_multiplier": 3.0,
+  "foil_effects": 1,
+  "shine": "#D8B8FF",
+  "pattern": "cosmos",
+  "chance": {
+    "rare": 0.01,
+    "double_rare": 0.02
+  }
+}

@@ -7,6 +7,7 @@ import dev.pigalot.cobbleboosters.command.CardCommands
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.data.CardDisplaySyncPayload
+import dev.pigalot.cobbleboosters.economy.EconomySyncPayload
 import dev.pigalot.cobbleboosters.config.ModConfig
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
 import dev.pigalot.cobbleboosters.effect.CobblemonHooks
@@ -32,17 +33,22 @@ object CobbleBoosters : ModInitializer {
 
     override fun onInitialize() {
         ModComponents.init()
+        dev.pigalot.cobbleboosters.registry.ModBlocks.init()
         ModItems.init()
         ModMenus.init()
         dev.pigalot.cobbleboosters.registry.ModRecipes.init()
         dev.pigalot.cobbleboosters.collection.CollectionService.register()
+        dev.pigalot.cobbleboosters.economy.EconomyService.register()
 
         ResourceManagerHelper.get(PackType.SERVER_DATA).registerReloadListener(CardDataManager)
 
         PayloadTypeRegistry.playS2C().register(CardDisplaySyncPayload.TYPE, CardDisplaySyncPayload.STREAM_CODEC)
         PayloadTypeRegistry.playS2C().register(BoosterRevealPayload.TYPE, BoosterRevealPayload.STREAM_CODEC)
+        PayloadTypeRegistry.playS2C().register(EconomySyncPayload.TYPE, EconomySyncPayload.STREAM_CODEC)
         ServerPlayConnectionEvents.JOIN.register { handler, _, _ ->
+            // Display first: the client parses the economy against the synced rarities.
             ServerPlayNetworking.send(handler.player, CardDisplayRegistry.current)
+            ServerPlayNetworking.send(handler.player, CardDataManager.economySync)
         }
         ServerLifecycleEvents.SERVER_STARTING.register { ModConfig.load() }
         // Species are loaded by now, so booster covers can be worked out.
@@ -52,7 +58,10 @@ object CobbleBoosters : ModInitializer {
             if (success) {
                 ActiveCardEffects.invalidateAll()
                 refreshDisplay()
-                server.playerList.players.forEach { ServerPlayNetworking.send(it, CardDisplayRegistry.current) }
+                server.playerList.players.forEach {
+                    ServerPlayNetworking.send(it, CardDisplayRegistry.current)
+                    ServerPlayNetworking.send(it, CardDataManager.economySync)
+                }
             }
         }
 

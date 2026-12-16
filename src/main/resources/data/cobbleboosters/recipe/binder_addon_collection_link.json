@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " E ",
+    "LCL",
+    " L "
+  ],
+  "key": {
+    "E": {
+      "item": "minecraft:ender_pearl"
+    },
+    "L": {
+      "item": "minecraft:leather"
+    },
+    "C": {
+      "item": "minecraft:chest"
+    }
+  },
+  "result": {
+    "id": "cobbleboosters:binder_addon",
+    "count": 1,
+    "components": {
+      "cobbleboosters:binder_addon": "cobbleboosters:collection_link"
+    }
+  }
+}

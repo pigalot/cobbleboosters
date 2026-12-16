@@ -1,0 +1,8 @@
+{
+  "name": "Dust Pocket",
+  "description": "Dust cards from the binder's Workshop.",
+  "color": "#C9A8FF",
+  "unlocks": [
+    "dust"
+  ]
+}

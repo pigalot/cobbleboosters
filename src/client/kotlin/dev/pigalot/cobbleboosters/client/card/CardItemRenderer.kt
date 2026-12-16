@@ -32,17 +32,16 @@ object CardItemRenderer : BuiltinItemRendererRegistry.DynamicItemRenderer {
 
     /** Draws the face of a Pokémon or trainer card stack in card pixel space. Returns false if it is neither. */
     fun drawFace(stack: ItemStack, pose: PoseStack, buffers: MultiBufferSource, light: Int, drawArt: Boolean = true): Boolean {
+        val status = dev.pigalot.cobbleboosters.card.CardStatus.of(stack)
         stack.get(ModComponents.CARD)?.let {
-            CardRenderer.render(it, pose, buffers, light, gui = true, drawModel = drawArt)
+            CardRenderer.render(it, pose, buffers, light, gui = true, drawModel = drawArt, status = status)
             return true
         }
-        stack.get(ModComponents.TRAINER_CARD)?.let {
-            CardRenderer.renderTrainer(it, pose, buffers, light, drawArt)
-            return true
-        }
-        stack.get(ModComponents.ITEM_CARD)?.let {
-            CardRenderer.renderTrainer(it, pose, buffers, light, drawArt, CustomCardKind.ITEM)
-            return true
+        for (kind in CustomCardKind.entries) {
+            stack.get(kind.component)?.let {
+                CardRenderer.renderTrainer(it, pose, buffers, light, drawArt, kind, status)
+                return true
+            }
         }
         return false
     }
@@ -52,5 +51,7 @@ object CardItemRenderer : BuiltinItemRendererRegistry.DynamicItemRenderer {
         stack.get(ModComponents.CARD)?.let { CardRenderer.renderText(it, graphics, font) }
         stack.get(ModComponents.TRAINER_CARD)?.let { CardRenderer.renderTrainerText(it, graphics, font) }
         stack.get(ModComponents.ITEM_CARD)?.let { CardRenderer.renderTrainerText(it, graphics, font, CustomCardKind.ITEM) }
+        stack.get(ModComponents.META_CARD)?.let { CardRenderer.renderTrainerText(it, graphics, font, CustomCardKind.META) }
+        CardRenderer.renderStatusText(dev.pigalot.cobbleboosters.card.CardStatus.of(stack), graphics, font)
     }
 }

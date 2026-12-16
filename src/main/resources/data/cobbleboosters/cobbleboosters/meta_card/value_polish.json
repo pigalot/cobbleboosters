@@ -1,0 +1,20 @@
+{
+  "name": "Value Polish",
+  "category": "Special",
+  "rarity": "uncommon",
+  "color": "#4E8E8E",
+  "icon": "minecraft:prismarine_crystals",
+  "weight": 12,
+  "description": [
+    "Rerolls the values of a card's effects, keeping the effects."
+  ],
+  "action": {
+    "type": "reroll_values",
+    "targets": [
+      "pokemon",
+      "trainer",
+      "item"
+    ]
+  },
+  "dust_cost": 150
+}

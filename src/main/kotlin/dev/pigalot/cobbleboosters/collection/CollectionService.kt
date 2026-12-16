@@ -106,6 +106,15 @@ object CollectionService {
     fun store(player: ServerPlayer, stack: ItemStack, team: Boolean): ItemStack {
         if (!BinderMenu.isAnyCard(stack)) return stack
         val list = list(player, team) ?: return stack
+        // Auto-dust: spare plain copies are dusted instead of stored (player setting, if the economy allows it).
+        if (autoDusts(player, stack, list)) {
+            val economy = dev.pigalot.cobbleboosters.economy.EconomyService
+            val gained = economy.dust(player, listOf(stack))
+            if (gained > 0) {
+                economy.sendWallet(player, economy.message("auto_dusted", listOf(gained)))
+                return ItemStack.EMPTY
+            }
+        }
         val room = (limit(team) - list.size).coerceAtLeast(0)
         val n = minOf(room, stack.count)
         if (n <= 0) return stack
@@ -114,9 +123,18 @@ object CollectionService {
         return stack.copyWithCount(stack.count - n)
     }
 
+    private fun autoDusts(player: ServerPlayer, stack: ItemStack, section: List<ItemStack>): Boolean {
+        val economy = dev.pigalot.cobbleboosters.economy.EconomyService
+        if (!CardDataManager.economy.autoDustAllowed || !economy.wallet(player).autoDust) return false
+        val card = stack.get(ModComponents.CARD) ?: return false
+        val incoming = dev.pigalot.cobbleboosters.economy.PokemonCard(card, dev.pigalot.cobbleboosters.card.CardStatus.of(stack))
+        return economy.rules().autoDust(incoming, section.mapNotNull { it.get(ModComponents.CARD) })
+    }
+
     /** Applies a collection action from [player] (who must have a binder open). Public for game tests. */
     fun handle(player: ServerPlayer, payload: CollectionActionPayload) {
         val menu = player.containerMenu as? BinderMenu ?: return
+        if (!menu.data.cabinet && !menu.data.collectionTab) return
         when (payload.action) {
             CollectionActionPayload.TAKE -> {
                 val list = list(player, payload.team) ?: return
@@ -180,8 +198,8 @@ object CollectionService {
         if (!ServerPlayNetworking.canSend(player, BinderSummaryPayload.TYPE)) return
         val tier = BinderTiers.of(binder)
         val items = BinderMenu.contents(binder)
-        val pokemon = (0 until tier.pockets).mapNotNull { items[BinderMenu.POCKET_START + it].get(ModComponents.CARD) }
-        val trainers = (0 until tier.trainerSlots).mapNotNull { items[BinderMenu.TRAINER_START + it].get(ModComponents.TRAINER_CARD) }
+        val pokemon = ActiveCardEffects.cards(binder)
+        val trainers = ActiveCardEffects.trainerCards(binder)
         val partyCards = (0 until tier.itemSlots).count { !items[BinderMenu.ITEM_START + it].isEmpty }
         val totals = ActiveCardEffects.computeTotals(pokemon, CardDataManager.data, ModConfig.current.stacking, trainers)
         ServerPlayNetworking.send(

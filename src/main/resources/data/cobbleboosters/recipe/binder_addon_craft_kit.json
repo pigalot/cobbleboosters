@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "DDD",
+    "DWD",
+    "DDD"
+  ],
+  "key": {
+    "D": {
+      "item": "cobbleboosters:card_dust"
+    },
+    "W": {
+      "item": "cobbleboosters:card_workbench"
+    }
+  },
+  "result": {
+    "id": "cobbleboosters:binder_addon",
+    "count": 1,
+    "components": {
+      "cobbleboosters:binder_addon": "cobbleboosters:craft_kit"
+    }
+  }
+}

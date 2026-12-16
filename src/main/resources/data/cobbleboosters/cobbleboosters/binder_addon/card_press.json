@@ -1,0 +1,10 @@
+{
+  "name": "Card Press",
+  "description": "Merge and trade up cards from the binder's Workshop.",
+  "color": "#E08A3C",
+  "unlocks": [
+    "merge",
+    "trade_up"
+  ],
+  "min_tier": "iron"
+}

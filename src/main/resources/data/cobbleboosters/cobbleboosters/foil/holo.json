@@ -1,0 +1,16 @@
+{
+  "name": "Holo",
+  "multiplier": 1.1,
+  "dust_multiplier": 2.0,
+  "foil_effects": 1,
+  "shine": "#B8E0FF",
+  "pattern": "sweep",
+  "chance": {
+    "rare": 0.25,
+    "double_rare": 0.5,
+    "illustration_rare": 0.5,
+    "ultra_rare": 0.6,
+    "special_illustration_rare": 0.6,
+    "hyper_rare": 0.6
+  }
+}

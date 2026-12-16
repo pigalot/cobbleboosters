@@ -36,6 +36,23 @@ object CobbleBoostersClient : ClientModInitializer {
         }
 
         MenuScreens.register(ModMenus.BINDER, ::BinderScreen)
+        MenuScreens.register(ModMenus.WORKBENCH, ::WorkbenchScreen)
+        ClientPlayNetworking.registerGlobalReceiver(dev.pigalot.cobbleboosters.economy.EconomySyncPayload.TYPE) { payload, context ->
+            // In single player the integrated server already holds the same data; only replace it on remote servers.
+            if (context.client().singleplayerServer == null) {
+                dev.pigalot.cobbleboosters.data.CardDataManager.economy = payload.toEconomy()
+            }
+        }
+        ClientPlayNetworking.registerGlobalReceiver(dev.pigalot.cobbleboosters.economy.WalletPayload.TYPE) { payload, _ ->
+            ClientWallet.wallet = payload
+            if (payload.message.string.isNotEmpty()) ClientWallet.messageAt = net.minecraft.Util.getMillis()
+        }
+        // Binder add-on items are tinted with their add-on colour.
+        net.fabricmc.fabric.api.client.rendering.v1.ColorProviderRegistry.ITEM.register({ stack, layer ->
+            if (layer != 0) return@register -1
+            val id = stack.get(ModComponents.BINDER_ADDON) ?: return@register -1
+            net.minecraft.util.FastColor.ARGB32.opaque(dev.pigalot.cobbleboosters.data.CardDataManager.economy.addons[id]?.color ?: 0xFFFFFF)
+        }, ModItems.BINDER_ADDON)
         ClientPlayNetworking.registerGlobalReceiver(dev.pigalot.cobbleboosters.collection.CollectionContentsPayload.TYPE) { payload, _ ->
             ClientCollection.contents = payload
         }
@@ -54,6 +71,7 @@ object CobbleBoostersClient : ClientModInitializer {
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.POKEMON_CARD, CardItemRenderer)
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.TRAINER_CARD, CardItemRenderer)
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.ITEM_CARD, CardItemRenderer)
+        BuiltinItemRendererRegistry.INSTANCE.register(ModItems.META_CARD, CardItemRenderer)
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.BOOSTER_PACK, BoosterRenderer)
         ClientPlayNetworking.registerGlobalReceiver(BoosterRevealPayload.TYPE) { payload, context ->
             context.client().setScreen(BoosterRevealScreen(payload.booster, payload.cards))
@@ -61,13 +79,20 @@ object CobbleBoostersClient : ClientModInitializer {
 
         TooltipComponentCallback.EVENT.register { data ->
             when (data) {
-                is CardTooltipData -> CardPreviewTooltip(ItemStack(ModItems.POKEMON_CARD).also { it.set(ModComponents.CARD, data.card) })
-                is TrainerCardTooltipData -> CardPreviewTooltip(TrainerCardItem.stack(data.card, data.kind))
+                is CardTooltipData -> CardPreviewTooltip(
+                    dev.pigalot.cobbleboosters.economy.EconomyService.pokemonStack(data.card, data.status),
+                )
+                is TrainerCardTooltipData -> CardPreviewTooltip(
+                    TrainerCardItem.stack(data.card, data.kind).also {
+                        if (data.status != dev.pigalot.cobbleboosters.card.CardStatus.NONE) it.set(ModComponents.CARD_STATUS, data.status)
+                    },
+                )
                 else -> null
             }
         }
         ItemTooltipCallback.EVENT.register { stack, _, _, lines ->
-            val isCard = stack.has(ModComponents.CARD) || stack.has(ModComponents.TRAINER_CARD) || stack.has(ModComponents.ITEM_CARD)
+            val isCard = stack.has(ModComponents.CARD) || stack.has(ModComponents.TRAINER_CARD) || stack.has(ModComponents.ITEM_CARD) ||
+                stack.has(ModComponents.META_CARD)
             if (isCard && ClientConfig.current.cardPreview == ClientConfig.Preview.SHIFT && !Screen.hasShiftDown()) {
                 lines += Component.translatable("tooltip.cobbleboosters.card.preview_hint").withStyle(ChatFormatting.DARK_GRAY)
             }

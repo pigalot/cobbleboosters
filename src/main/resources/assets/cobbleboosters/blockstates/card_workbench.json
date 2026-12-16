@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "cobbleboosters:block/card_workbench"
+    },
+    "facing=east": {
+      "model": "cobbleboosters:block/card_workbench",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "cobbleboosters:block/card_workbench",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "cobbleboosters:block/card_workbench",
+      "y": 270
+    }
+  }
+}

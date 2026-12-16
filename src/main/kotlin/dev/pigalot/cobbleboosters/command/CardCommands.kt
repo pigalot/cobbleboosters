@@ -36,6 +36,8 @@ import net.minecraft.world.item.ItemStack
  * - `random <players> [count]` — cards for random species
  * - `effects [player]` — the player's active binder totals
  * - `pools <species>` — what a species can roll, per rarity (for editing data)
+ * - `dust get|add|set` — a player's dust balance
+ * - `meta <players> <meta_card>`, `addon <players> <addon>` — economy items
  */
 object CardCommands {
     private val UNKNOWN_SPECIES = DynamicCommandExceptionType { Component.translatable("commands.cobbleboosters.unknown_species", it) }
@@ -57,6 +59,58 @@ object CardCommands {
     }
     private val RARITY_SUGGESTIONS = SuggestionProvider<CommandSourceStack> { _, builder ->
         SharedSuggestionProvider.suggestResource(CardDataManager.data.rarities.map { it.id }, builder)
+    }
+
+    private val META_SUGGESTIONS = SuggestionProvider<CommandSourceStack> { _, builder ->
+        SharedSuggestionProvider.suggestResource(CardDataManager.economy.metaCards.keys, builder)
+    }
+    private val ADDON_SUGGESTIONS = SuggestionProvider<CommandSourceStack> { _, builder ->
+        SharedSuggestionProvider.suggestResource(CardDataManager.economy.addons.keys, builder)
+    }
+    private val UNKNOWN_ECONOMY = DynamicCommandExceptionType { Component.translatable("commands.cobbleboosters.unknown_economy", it) }
+
+    private fun dustGet(ctx: CommandContext<CommandSourceStack>): Int {
+        val p = EntityArgument.getPlayer(ctx, "target")
+        val dust = dev.pigalot.cobbleboosters.economy.EconomyService.wallet(p).dust
+        ctx.source.sendSuccess({ Component.translatable("commands.cobbleboosters.dust.get", p.displayName, dust) }, false)
+        return dust.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    }
+
+    private fun dustChange(ctx: CommandContext<CommandSourceStack>, set: Boolean): Int {
+        val amount = IntegerArgumentType.getInteger(ctx, "amount")
+        val players = EntityArgument.getPlayers(ctx, "targets")
+        val economy = dev.pigalot.cobbleboosters.economy.EconomyService
+        for (p in players) {
+            if (set) economy.wallet(p).dust = 0
+            economy.addDust(p, amount.toLong())
+            economy.sendWallet(p)
+        }
+        ctx.source.sendSuccess({ Component.translatable("commands.cobbleboosters.dust.changed", players.size) }, true)
+        return players.size
+    }
+
+    private fun giveMeta(ctx: CommandContext<CommandSourceStack>): Int {
+        val raw = ResourceLocationArgument.getId(ctx, "meta_card")
+        val id = if (raw.namespace == ResourceLocation.DEFAULT_NAMESPACE) ResourceLocation.fromNamespaceAndPath("cobbleboosters", raw.path) else raw
+        if (id !in CardDataManager.economy.metaCards) throw UNKNOWN_ECONOMY.create(id.toString())
+        val players = EntityArgument.getPlayers(ctx, "targets")
+        for (p in players) {
+            val stack = TrainerCardItem.create(id, dev.pigalot.cobbleboosters.card.CustomCardKind.META) ?: continue
+            if (!p.inventory.add(stack)) p.drop(stack, false)
+        }
+        return players.size
+    }
+
+    private fun giveAddon(ctx: CommandContext<CommandSourceStack>): Int {
+        val raw = ResourceLocationArgument.getId(ctx, "addon")
+        val id = if (raw.namespace == ResourceLocation.DEFAULT_NAMESPACE) ResourceLocation.fromNamespaceAndPath("cobbleboosters", raw.path) else raw
+        if (id !in CardDataManager.economy.addons) throw UNKNOWN_ECONOMY.create(id.toString())
+        val players = EntityArgument.getPlayers(ctx, "targets")
+        for (p in players) {
+            val stack = dev.pigalot.cobbleboosters.economy.BinderAddonItem.stack(id)
+            if (!p.inventory.add(stack)) p.drop(stack, false)
+        }
+        return players.size
     }
 
     fun register(dispatcher: CommandDispatcher<CommandSourceStack>) {
@@ -113,6 +167,38 @@ object CardCommands {
                     literal("trainer").then(
                         argument("targets", EntityArgument.players()).then(
                             argument("trainer_card", ResourceLocationArgument.id()).suggests(TRAINER_SUGGESTIONS).executes(::giveTrainer),
+                        ),
+                    ),
+                )
+                .then(
+                    literal("dust")
+                        .then(literal("get").then(argument("target", EntityArgument.player()).executes(::dustGet)))
+                        .then(
+                            literal("add").then(
+                                argument("targets", EntityArgument.players()).then(
+                                    argument("amount", IntegerArgumentType.integer()).executes { dustChange(it, set = false) },
+                                ),
+                            ),
+                        )
+                        .then(
+                            literal("set").then(
+                                argument("targets", EntityArgument.players()).then(
+                                    argument("amount", IntegerArgumentType.integer(0)).executes { dustChange(it, set = true) },
+                                ),
+                            ),
+                        ),
+                )
+                .then(
+                    literal("meta").then(
+                        argument("targets", EntityArgument.players()).then(
+                            argument("meta_card", ResourceLocationArgument.id()).suggests(META_SUGGESTIONS).executes(::giveMeta),
+                        ),
+                    ),
+                )
+                .then(
+                    literal("addon").then(
+                        argument("targets", EntityArgument.players()).then(
+                            argument("addon", ResourceLocationArgument.id()).suggests(ADDON_SUGGESTIONS).executes(::giveAddon),
                         ),
                     ),
                 )

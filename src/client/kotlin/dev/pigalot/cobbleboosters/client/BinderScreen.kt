@@ -148,6 +148,10 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
 
     private val tabBinder = intArrayOf(5, 4, 50, 13)
     private val tabCollection = intArrayOf(57, 4, 62, 13)
+    private val tabWorkshop = intArrayOf(121, 4, 56, 13)
+
+    /** The Collection tab is offered: a section is on, and the binder has Collection Link (or this is a cabinet). */
+    private val hasCollection get() = (menu.data.personal || menu.data.team) && (menu.data.collectionTab || menu.data.cabinet)
     private val prevPage = intArrayOf(LEFT_PAGE_X, 113, 16, 12)
     private val nextPage = intArrayOf(RIGHT_PAGE_X + 68, 113, 16, 12)
     private val sectionPersonal = intArrayOf(FILTER_X, 20, FILTER_W, 12)
@@ -171,10 +175,15 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         val my = mouseY.toDouble()
 
         bevel(g, x, y, IMAGE_W, IMAGE_H)
-        // Tabs in the header.
-        button(g, x + tabBinder[0], y + tabBinder[1], tabBinder[2], tabBinder[3], "Binder", tab == BinderMenu.Tab.BINDER, hit(mx, my, tabBinder))
-        if (menu.data.personal || menu.data.team) {
-            button(g, x + tabCollection[0], y + tabCollection[1], tabCollection[2], tabCollection[3], "Collection", tab == BinderMenu.Tab.COLLECTION, hit(mx, my, tabCollection))
+        // Tabs in the header (a Card Cabinet only has its collection).
+        if (!menu.data.cabinet) {
+            button(g, x + tabBinder[0], y + tabBinder[1], tabBinder[2], tabBinder[3], "Binder", tab == BinderMenu.Tab.BINDER, hit(mx, my, tabBinder))
+            if (hasCollection) {
+                button(g, x + tabCollection[0], y + tabCollection[1], tabCollection[2], tabCollection[3], "Collection", tab == BinderMenu.Tab.COLLECTION, hit(mx, my, tabCollection))
+            }
+            if (menu.data.workshop) {
+                button(g, x + tabWorkshop[0], y + tabWorkshop[1], tabWorkshop[2], tabWorkshop[3], "Workshop", false, hit(mx, my, tabWorkshop))
+            }
         }
 
         // Inventory (both tabs).
@@ -259,7 +268,7 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         small(g, Component.translatable("container.inventory"), INV_X, INV_Y - 9, Theme.TEXT_DIM)
         val tier = CardDisplayRegistry.binderTier(data.tier)
         if (tab == BinderMenu.Tab.BINDER) {
-            g.drawString(font, title, 126, 7, tier?.color?.or(0xFF shl 24) ?: Theme.TEXT, false)
+            g.drawString(font, title, if (data.workshop) 182 else 126, 7, tier?.color?.or(0xFF shl 24) ?: Theme.TEXT, false)
             val info = "${data.pages} page${if (data.pages == 1) "" else "s"} · ${data.pages * 9} pockets"
             small(g, info, IMAGE_W - 6 - (font.width(info) * 0.75f).toInt(), 8, Theme.TEXT_DIM)
             if (data.trainerSlots > 0) small(g, "Trainer", TRAINER_X - 3, SIDE_Y - 8, Theme.TEXT_DIM, 0.6f)
@@ -281,7 +290,8 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
             }
             renderSummary(g)
         } else {
-            g.drawString(font, Component.translatable("screen.cobbleboosters.collection"), 126, 7, Theme.TEXT, false)
+            val heading = if (data.cabinet) title else Component.translatable("screen.cobbleboosters.collection")
+            g.drawString(font, heading, if (data.cabinet) 6 else if (data.workshop) 182 else 126, 7, Theme.TEXT, false)
             val list = ClientCollection.filtered(menu.teamSection)
             val pages = maxOf(1, (list.size + GRID_COLS * GRID_ROWS - 1) / (GRID_COLS * GRID_ROWS))
             ClientCollection.page = ClientCollection.page.coerceIn(0, pages - 1)
@@ -345,9 +355,10 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
     // ---- input --------------------------------------------------------------------------------------------------------
 
     override fun mouseClicked(mx: Double, my: Double, button: Int): Boolean {
-        when {
+        if (!menu.data.cabinet) when {
             hit(mx, my, tabBinder) -> { press(BinderMenu.BUTTON_TAB_BINDER); return true }
-            hit(mx, my, tabCollection) && (menu.data.personal || menu.data.team) -> { press(BinderMenu.BUTTON_TAB_COLLECTION); return true }
+            hit(mx, my, tabCollection) && hasCollection -> { press(BinderMenu.BUTTON_TAB_COLLECTION); return true }
+            hit(mx, my, tabWorkshop) && menu.data.workshop -> { press(BinderMenu.BUTTON_WORKSHOP); return true }
         }
         if (tab == BinderMenu.Tab.BINDER) {
             if (hit(mx, my, prevPage) && menu.spread > 0) { press(BinderMenu.BUTTON_PREV); return true }

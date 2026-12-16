@@ -1,5 +1,5 @@
 {
-  "_comment": "Any Pokémon. 10 cards: 5 common, 3 uncommon, 1 of any rarity, 1 rare or better. Legendaries are rarer. Plus a 30% chance of a trainer card. Plus a 20% chance of an item card.",
+  "_comment": "Any Pokémon. 10 cards: 5 common, 3 uncommon, 1 of any rarity, 1 rare or better. Legendaries are rarer. Plus a 30% chance of a trainer card. Plus a 20% chance of an item card. Plus a 5% chance of a meta card.",
   "name": "Standard Booster",
   "color": "#3B6FD8",
   "slots": [
@@ -31,6 +31,11 @@
       "count": 1,
       "kind": "item",
       "chance": 0.2
+    },
+    {
+      "count": 1,
+      "kind": "meta",
+      "chance": 0.05
     }
   ],
   "weights": [

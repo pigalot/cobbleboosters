@@ -143,18 +143,18 @@ object ActiveCardEffects {
         return (0 until items.containerSize).map { items.getItem(it) }.firstOrNull { it.item is BinderItem }
     }
 
-    /** Pokémon cards in the binder's pockets (only as many pages as its tier has). */
+    /** Pokémon cards in the binder's pockets (only as many pages as its tier has), with grade/foil/shiny applied. */
     fun cards(binder: ItemStack): List<CardData> {
         val items = BinderMenu.contents(binder)
         val tier = dev.pigalot.cobbleboosters.binder.BinderTiers.of(binder)
-        return (0 until tier.pockets).mapNotNull { items[BinderMenu.POCKET_START + it].get(ModComponents.CARD) }
+        return (0 until tier.pockets).mapNotNull { dev.pigalot.cobbleboosters.card.CardStatus.effectiveCard(items[BinderMenu.POCKET_START + it]) }
     }
 
     /** Trainer cards in the binder's trainer slots (as many as its tier has). */
     fun trainerCards(binder: ItemStack): List<TrainerCardData> {
         val items = BinderMenu.contents(binder)
         val tier = dev.pigalot.cobbleboosters.binder.BinderTiers.of(binder)
-        return (0 until tier.trainerSlots).mapNotNull { items[BinderMenu.TRAINER_START + it].get(ModComponents.TRAINER_CARD) }
+        return (0 until tier.trainerSlots).mapNotNull { dev.pigalot.cobbleboosters.card.CardStatus.effectiveCustom(items[BinderMenu.TRAINER_START + it], ModComponents.TRAINER_CARD) }
     }
 
     fun computeTotals(

@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " S ",
+    "LDL",
+    " L "
+  ],
+  "key": {
+    "S": {
+      "item": "minecraft:string"
+    },
+    "L": {
+      "item": "minecraft:leather"
+    },
+    "D": {
+      "item": "cobbleboosters:card_dust"
+    }
+  },
+  "result": {
+    "id": "cobbleboosters:binder_addon",
+    "count": 1,
+    "components": {
+      "cobbleboosters:binder_addon": "cobbleboosters:dust_pocket"
+    }
+  }
+}

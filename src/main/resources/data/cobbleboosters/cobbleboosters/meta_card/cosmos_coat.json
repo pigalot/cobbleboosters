@@ -1,0 +1,22 @@
+{
+  "name": "Cosmos Coat",
+  "category": "Special",
+  "rarity": "ultra_rare",
+  "color": "#3A2A6E",
+  "icon": "minecraft:amethyst_shard",
+  "weight": 3,
+  "description": [
+    "Gives a card the Cosmos Holo finish."
+  ],
+  "action": {
+    "type": "foil",
+    "foil": "cosmos",
+    "targets": [
+      "pokemon",
+      "trainer",
+      "item"
+    ],
+    "min_rarity": "rare"
+  },
+  "dust_cost": 1200
+}

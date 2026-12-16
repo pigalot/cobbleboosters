@@ -49,6 +49,15 @@ class ModConfig {
         /** Shared by an FTB Teams party team (needs FTB Teams; players not in a party only see their personal one). */
         var team = Section(true, 2000)
 
+        /**
+         * Give every binder the Collection tab. Off: a binder needs the Collection Link add-on (or any add-on that
+         * unlocks "collection"); the Card Cabinet block always opens the collection.
+         */
+        var binderTabWithoutAddon = false
+
+        /** Every binder gets the Workshop button with all actions, without add-ons. */
+        var workshopWithoutAddons = false
+
         class Section(var enabled: Boolean = true, var maxCards: Int = 500)
     }
 

@@ -31,7 +31,7 @@ object PartyCardEffects {
         val slots = dev.pigalot.cobbleboosters.binder.BinderTiers.of(binder).itemSlots
         val result = mutableMapOf<Int, Map<ResourceLocation, Double>>()
         for (slot in 0 until slots) {
-            val card = items[BinderMenu.ITEM_START + slot].get(ModComponents.ITEM_CARD) ?: continue
+            val card = dev.pigalot.cobbleboosters.card.CardStatus.effectiveCustom(items[BinderMenu.ITEM_START + slot], ModComponents.ITEM_CARD) ?: continue
             val effects = linkedMapOf<ResourceLocation, Double>()
             for (e in card.effects) {
                 val def = data.effects[e.effect] ?: continue

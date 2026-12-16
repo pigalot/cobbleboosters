@@ -3,6 +3,7 @@ package dev.pigalot.cobbleboosters.client.card
 import com.cobblemon.mod.common.api.pokemon.PokemonSpecies
 import com.mojang.blaze3d.vertex.PoseStack
 import dev.pigalot.cobbleboosters.card.CardData
+import dev.pigalot.cobbleboosters.card.CardStatus
 import dev.pigalot.cobbleboosters.card.CustomCardKind
 import dev.pigalot.cobbleboosters.card.TrainerCardData
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
@@ -35,11 +36,13 @@ object CardRenderer {
         light: Int,
         gui: Boolean,
         drawModel: Boolean = true,
+        status: CardStatus = CardStatus.NONE,
     ) {
         val style = CardStyle
         val full = style.fullCard(card.species, card.rarity)
         if (full != null) {
             quad(pose, buffers, full, 0f, 0f, style.width, style.height, Z_BACKGROUND, 0xFFFFFF, light)
+            foil(status, pose, buffers, light)
             return
         }
 
@@ -55,7 +58,7 @@ object CardRenderer {
             quad(pose, buffers, image, art.x, art.y, art.w, art.h, Z_ART, 0xFFFFFF, light)
         } else if (drawModel && species != null) {
             // Baked off-screen image of the 3D model (null for a frame or two while it is being baked).
-            ModelArtBaker.art(card.species)?.let { baked ->
+            ModelArtBaker.art(card.species, status.shiny)?.let { baked ->
                 // Render-target images are stored bottom-up, so flip v.
                 quad(pose, buffers, baked, art.x, art.y, art.w, art.h, Z_ART, 0xFFFFFF, light, flipV = true)
             }
@@ -64,16 +67,39 @@ object CardRenderer {
         val (frame, tintFrame) = style.frame(card.rarity)
         val frameColor = if (tintFrame) CardDisplayRegistry.rarity(card.rarity)?.color ?: 0xFFFFFF else 0xFFFFFF
         quad(pose, buffers, frame, 0f, 0f, style.width, style.height, Z_FRAME, frameColor, light)
+        foil(status, pose, buffers, light)
+    }
+
+    /**
+     * The foil shine: `textures/card/foil/<pattern>.png` (replaceable), tinted with the finish's `shine` colour and
+     * slowly scrolling. Reverse holo shines behind the art (the card body), the others over the art, etched and gold
+     * over the whole card.
+     */
+    private fun foil(status: CardStatus, pose: PoseStack, buffers: MultiBufferSource, light: Int) {
+        if (!status.isFoil) return
+        val type = dev.pigalot.cobbleboosters.data.CardDataManager.economy.foils[ResourceLocation.parse(status.foil)]
+        val pattern = type?.pattern ?: "sweep"
+        val texture = ResourceLocation.fromNamespaceAndPath("cobbleboosters", "textures/card/foil/$pattern.png")
+        val z = when (pattern) {
+            "reverse" -> (Z_BACKGROUND + Z_ART) / 2
+            "etched", "gold" -> Z_FRAME + 0.2f
+            else -> (Z_ART + Z_FRAME) / 2
+        }
+        val shift = (net.minecraft.Util.getMillis() % 4000L) / 4000f
+        val style = CardStyle
+        quad(pose, buffers, texture, 0f, 0f, style.width, style.height, z, type?.color ?: 0xFFFFFF, light, uShift = shift)
     }
 
     /** A trainer card face: background (trainer colour) -> art (image or icon item) -> rarity frame. */
     fun renderTrainer(
         card: TrainerCardData, pose: PoseStack, buffers: MultiBufferSource, light: Int, drawArt: Boolean = true,
         kind: CustomCardKind = CustomCardKind.TRAINER,
+        status: CardStatus = CardStatus.NONE,
     ) {
         val style = CardStyle
         style.trainerFull(card.trainer, kind.id)?.let {
             quad(pose, buffers, it, 0f, 0f, style.width, style.height, Z_BACKGROUND, 0xFFFFFF, light)
+            foil(status, pose, buffers, light)
             return
         }
         val display = kind.display(card.trainer)
@@ -94,6 +120,7 @@ object CardRenderer {
         val (frame, tintFrame) = style.frame(card.rarity)
         val frameColor = if (tintFrame) CardDisplayRegistry.rarity(card.rarity)?.color ?: 0xFFFFFF else 0xFFFFFF
         quad(pose, buffers, frame, 0f, 0f, style.width, style.height, Z_FRAME, frameColor, light)
+        foil(status, pose, buffers, light)
     }
 
     /** Trainer card text for GUI previews: name, rarity symbol, category and description. */
@@ -111,7 +138,7 @@ object CardRenderer {
         }
         val info = style.info
         val category = dev.pigalot.cobbleboosters.card.TrainerCardItem.categoryText(display?.category ?: kind.defaultCategory)
-        val heading = if (kind == CustomCardKind.ITEM) category
+        val heading = if (kind != CustomCardKind.TRAINER) category
         else Component.translatableWithFallback("card.cobbleboosters.trainer_heading", "Trainer · %s", category)
         fitText(graphics, font, heading, Rect(info.x, info.y, info.w, 6f), style.textColor, center = false)
         // Description: small wrapped lines under the category.
@@ -137,6 +164,26 @@ object CardRenderer {
      */
     fun renderBack(pose: PoseStack, buffers: MultiBufferSource, light: Int, facingViewer: Boolean = false) {
         quad(pose, buffers, CardStyle.BACK, 0f, 0f, CardStyle.width, CardStyle.height, Z_BACK, 0xFFFFFF, light, mirrored = !facingViewer)
+    }
+
+    /** Grade plate (top right of the art) and lock mark for GUI previews. */
+    fun renderStatusText(status: CardStatus, graphics: GuiGraphics, font: Font) {
+        if (status.grade == 0 && !status.locked) return
+        val style = CardStyle
+        val art = style.art
+        val pose = graphics.pose()
+        pose.pushPose()
+        pose.translate(0f, 0f, Z_TEXT)
+        if (status.grade > 0) {
+            val text = Component.literal(status.grade.toString())
+            val w = 9f
+            val x = art.x + art.w - w - 1f
+            val y = art.y + 1f
+            graphics.fill(x.toInt(), y.toInt(), (x + w).toInt(), (y + 7f).toInt(), 0xE0F5D76E.toInt())
+            fitText(graphics, font, text, Rect(x + 1f, y + 1f, w - 2f, 5f), 0x3A2A00, center = true)
+        }
+        if (status.locked) fitText(graphics, font, Component.literal("🔒"), Rect(art.x + 1f, art.y + 1f, 6f, 6f), 0xFF5555, center = false, shadow = true)
+        pose.popPose()
     }
 
     /** Text layer for GUI previews: name, rarity symbol, dex number and types. */
@@ -180,6 +227,7 @@ object CardRenderer {
     private fun quad(
         pose: PoseStack, buffers: MultiBufferSource, texture: ResourceLocation,
         x: Float, y: Float, w: Float, h: Float, z: Float, rgb: Int, light: Int, mirrored: Boolean = false, flipV: Boolean = false,
+        uShift: Float = 0f,
     ) {
         val consumer = buffers.getBuffer(RenderType.text(texture))
         val m = pose.last().pose()
@@ -187,7 +235,7 @@ object CardRenderer {
         fun v(px: Float, py: Float, u: Float, vv: Float) {
             // The back is seen from behind, so flip it horizontally to read the right way round.
             consumer.addVertex(m, px, py, z).setColor(color)
-                .setUv(if (mirrored) 1f - u else u, if (flipV) 1f - vv else vv).setLight(light)
+                .setUv((if (mirrored) 1f - u else u) + uShift, if (flipV) 1f - vv else vv).setLight(light)
         }
         // front
         v(x, y + h, 0f, 1f); v(x + w, y + h, 1f, 1f); v(x + w, y, 1f, 0f); v(x, y, 0f, 0f)
