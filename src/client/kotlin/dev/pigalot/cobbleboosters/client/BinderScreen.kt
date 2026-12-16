@@ -212,10 +212,10 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         for (row in 0 until 3) for (col in 0 until 9) slotBg(g, x + INV_X + col * 18, y + INV_Y + row * 18)
         for (col in 0 until 9) slotBg(g, x + INV_X + col * 18, y + INV_Y + 58)
 
-        if (tab == BinderMenu.Tab.BINDER) renderBinderBg(g, x, y) else renderCollectionBg(g, x, y, mx, my)
+        if (tab == BinderMenu.Tab.BINDER) renderBinderBg(g, x, y, mx, my) else renderCollectionBg(g, x, y, mx, my)
     }
 
-    private fun renderBinderBg(g: GuiGraphics, x: Int, y: Int) {
+    private fun renderBinderBg(g: GuiGraphics, x: Int, y: Int, mx: Double, my: Double) {
         val data = menu.data
         // Trainer column.
         if (data.trainerSlots > 0) {
@@ -251,6 +251,9 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         }
         // Equipped effects box.
         inset(g, x + 206, y + 156, IMAGE_W - 210, 60, Theme.INFO)
+        // Page arrows (drawn last, over the cover's edge) under the spread, only where there is a page to turn to.
+        if (menu.spread > 0) button(g, x + prevPage[0], y + prevPage[1], prevPage[2], prevPage[3], "<", false, hit(mx, my, prevPage))
+        if (menu.spread < menu.spreads - 1) button(g, x + nextPage[0], y + nextPage[1], nextPage[2], nextPage[3], ">", false, hit(mx, my, nextPage))
     }
 
     private fun renderCollectionBg(g: GuiGraphics, x: Int, y: Int, mx: Double, my: Double) {
