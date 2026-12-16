@@ -57,6 +57,7 @@ object CobbleBoosters : ModInitializer {
             ModConfig.load()
             if (success) {
                 ActiveCardEffects.invalidateAll()
+                dev.pigalot.cobbleboosters.collection.CollectionService.forgetSentCopies()
                 refreshDisplay()
                 server.playerList.players.forEach {
                     ServerPlayNetworking.send(it, CardDisplayRegistry.current)

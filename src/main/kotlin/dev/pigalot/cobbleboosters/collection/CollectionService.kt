@@ -137,7 +137,7 @@ object CollectionService {
                 val now = player.server.tickCount
                 if (now - (lastResync[player.uuid] ?: Int.MIN_VALUE / 2) < 20) return
                 lastResync[player.uuid] = now
-                sync(player)
+                sync(player, force = true)
             }
             CollectionActionPayload.TAKE -> {
                 val list = list(player, payload.team) ?: return
@@ -146,7 +146,7 @@ object CollectionService {
                 if (i !in list.indices || !ItemStack.isSameItemSameComponents(list[i], payload.expect)) {
                     i = list.indexOfFirst { ItemStack.isSameItemSameComponents(it, payload.expect) }
                 }
-                if (i < 0) return sync(player)
+                if (i < 0) return sync(player, force = true)
                 val card = list.removeAt(i)
                 changed(player, payload.team, CollectionDeltaPayload.REMOVE, i, ItemStack.EMPTY)
                 if (menu.carried.isEmpty) {
@@ -178,6 +178,12 @@ object CollectionService {
     private val revisions = HashMap<Pair<UUID, Boolean>, Int>()
     private val lastResync = HashMap<UUID, Int>()
 
+    /**
+     * What each online player's client holds, per section (team?): the owner and revision last sent. Opening a binder
+     * only sends a section again when this is out of date, so an unchanged collection costs no bandwidth.
+     */
+    private val sent = HashMap<UUID, MutableMap<Boolean, Pair<UUID, Int>>>()
+
     private fun owner(player: ServerPlayer, team: Boolean): UUID? = if (team) teamFor(player)?.id else player.uuid
 
     private fun revision(owner: UUID, team: Boolean) = revisions[owner to team] ?: 0
@@ -192,28 +198,55 @@ object CollectionService {
         val viewers = if (team) teamFor(player)?.members ?: setOf(player.uuid) else setOf(player.uuid)
         for (uuid in viewers) {
             val viewer = player.server.playerList.getPlayer(uuid) ?: continue
-            if (viewer.containerMenu !is BinderMenu) continue // they get a full copy when they next open one
-            if (ServerPlayNetworking.canSend(viewer, CollectionDeltaPayload.TYPE)) ServerPlayNetworking.send(viewer, delta)
+            // Not viewing: they get the changes when they next open a binder or cabinet.
+            if (viewer.containerMenu !is BinderMenu) continue
+            val held = sent.getOrPut(uuid) { HashMap() }
+            if (held[team] != owner to revision - 1) {
+                // Their copy was already behind: a delta can't fix it, a full copy can.
+                sync(viewer, force = true)
+                continue
+            }
+            if (ServerPlayNetworking.canSend(viewer, CollectionDeltaPayload.TYPE)) {
+                ServerPlayNetworking.send(viewer, delta)
+                held[team] = owner to revision
+            }
         }
     }
 
-    /** Sends [player] a full copy of both their sections, in chunks. */
-    fun sync(player: ServerPlayer) {
+    /**
+     * Brings [player]'s client up to date: a full copy, in chunks, of each section it doesn't already hold at the
+     * current revision ([force]: of both). The team name and limits are always sent; they're tiny.
+     */
+    fun sync(player: ServerPlayer, force: Boolean = false) {
         if (!ServerPlayNetworking.canSend(player, CollectionChunkPayload.TYPE)) return
         val team = teamFor(player)
         val store = CollectionStore.get(player.server)
         ServerPlayNetworking.send(player, CollectionInfoPayload(team?.name ?: "", listOf(limit(false), limit(true))))
-        val personal = if (personalEnabled()) store.list(player.uuid, false) else emptyList()
-        CollectionChunkPayload.chunks(false, player.uuid, revision(player.uuid, false), personal).forEach { ServerPlayNetworking.send(player, it) }
+        val held = sent.getOrPut(player.uuid) { HashMap() }
+        fun section(isTeam: Boolean, owner: UUID, cards: List<ItemStack>) {
+            val revision = revision(owner, isTeam)
+            if (!force && held[isTeam] == owner to revision) return
+            CollectionChunkPayload.chunks(isTeam, owner, revision, cards).forEach { ServerPlayNetworking.send(player, it) }
+            held[isTeam] = owner to revision
+        }
+        section(false, player.uuid, if (personalEnabled()) store.list(player.uuid, false) else emptyList())
         val teamOwner = team?.id ?: NO_TEAM
-        val teamCards = team?.let { store.list(it.id, true) } ?: emptyList()
-        CollectionChunkPayload.chunks(true, teamOwner, revision(teamOwner, true), teamCards).forEach { ServerPlayNetworking.send(player, it) }
+        section(true, teamOwner, team?.let { store.list(it.id, true) } ?: emptyList())
+    }
+
+    /** Copies sent to clients may not match after a reload (a section switched off, say): send fresh ones next time. */
+    fun forgetSentCopies() {
+        sent.clear()
     }
 
     /** Forgets per-player bookkeeping when a player leaves. */
     fun forget(player: UUID) {
         lastResync.remove(player)
+        sent.remove(player)
     }
+
+    /** The owner and revision of each section [player]'s client holds. For tests. */
+    fun sentTo(player: UUID): Map<Boolean, Pair<UUID, Int>> = sent[player]?.toMap() ?: emptyMap()
 
     private val NO_TEAM = UUID(0, 0)
 

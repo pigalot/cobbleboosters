@@ -63,12 +63,27 @@ Client code (`src/client`, package `...client`): the screens, `CardRenderer` and
 These rules come from problems found in review; `RobustnessGameTests` checks most of them.
 
 - **Packet size.** Minecraft drops the connection for a custom payload over 1 MiB, and `ByteBufCodecs.STRING_UTF8` stops at 32,767 characters. Anything that grows with a modpack's data or a player's cards must be chunked or use a bigger string codec. `syncPacketsStayWellUnderTheLimit` measures the real encoded sizes against a 256 KiB budget.
-- **The collection** is sent as a chunked full copy when a binder or cabinet opens, then as one small delta per change. Every section has a revision number; a client that gets a delta it can't apply asks for a fresh copy (`RESYNC`, answered at most once a second). `CollectionMirror` is the client side and is tested on its own.
+- **The collection** is sent as a chunked full copy when a binder or cabinet opens (only for sections the client doesn't already hold at the current revision), then as one small delta per change. Every section has a revision number; a client that gets a delta it can't apply asks for a fresh copy (`RESYNC`, answered at most once a second). `CollectionMirror` is the client side and is tested on its own.
 - **Client state is reset on disconnect** (collection, wallet, economy data), so nothing from one server or world shows on the next.
 - **Per-player caches** are `WeakHashMap`s keyed by `ServerPlayer`, or are cleared on disconnect. Binder results are cached by `ActiveCardEffects.BinderKey` (contents, tier, data reload count, config object), so an unchanged binder is never re-read and any change is seen at once.
 - **Every start needs an end.** Per-battle state is cleared on `BATTLE_ENDED`, which Cobblemon also fires when a player flees. A battle removed without that event (a crash, another mod) is purged when the next battle starts. `fleeingClearsBattleState` starts a real battle and lets Cobblemon's own flee check end it; `vanishedBattlesArePurged` leaves a stand-in entry behind and starts a real battle to clear it.
 - **Screens draw every frame.** Anything that scans a list (collection filters, the Pokédex list) is cached and rebuilt only when its inputs change.
 - **Bad data never stops a load.** Each file is parsed on its own, and a failure is reported in `CardDataManager.loadErrors` and the log.
+
+## Load
+
+`LoadGameTests.sixtyHeavyPlayersStayCheap` gives 60 players a full Netherite binder each (45 Pokémon cards with finishes and grades, 5 trainer cards, 6 item cards including cosmetics) and a full party. It then runs the mod's per-player work for a simulated minute. It times only this mod, not Cobblemon or Minecraft, and logs a `Load test:` line. On the dev machine (December 2026):
+
+| What | Time | Budget in the test |
+|---|---|---|
+| Steady play, 60 players | about 0.08 ms per tick (0.2% of a tick) | 1 ms |
+| Every binder changing every second | about 0.37 ms per tick | 5 ms |
+| Preparing a full collection sync (2,500 cards), server thread | about 0.4 ms | 5 ms |
+| Encoding it (network thread, off the main thread) | 13–18 ms, 378 KB | not checked |
+
+A full collection copy is only sent when the client's copy is out of date. Opening a binder again with nothing changed sends a few bytes, not 378 KB.
+
+Not covered: lure spawns (Cobblemon's spawner, at most one attempt per player per cooldown) and particles from sent-out Pokémon (one `sendParticles` call per carded Pokémon every 10 ticks).
 
 ## Game test batches
 

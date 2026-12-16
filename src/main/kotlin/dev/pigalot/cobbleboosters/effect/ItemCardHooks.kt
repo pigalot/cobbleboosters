@@ -104,8 +104,8 @@ object ItemCardHooks {
     private fun cosmeticAspects(effects: Map<ResourceLocation, Double>): Set<String> =
         cosmeticParams(effects).filter { it.get("kind")?.asString == "aspect" }.mapNotNull { it.get("aspect")?.asString }.toSet()
 
-    /** Particles every 10 ticks; glow and aspects updated when they change. */
-    private fun tickCosmetics(player: ServerPlayer, checkState: Boolean) {
+    /** Particles every 10 ticks; glow and aspects updated when they change. Public so the load test can time it. */
+    fun tickCosmetics(player: ServerPlayer, checkState: Boolean) {
         val bySlot = PartyCardEffects.forPlayer(player)
         val state = cosmetics.getOrPut(player) { Cosmetics() }
         if (bySlot.isEmpty() && state.glowing.isEmpty() && state.aspects.isEmpty()) return

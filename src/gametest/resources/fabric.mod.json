@@ -22,6 +22,10 @@
       {
         "adapter": "kotlin",
         "value": "dev.pigalot.cobbleboosters.gametest.FtbTeamsGameTests"
+      },
+      {
+        "adapter": "kotlin",
+        "value": "dev.pigalot.cobbleboosters.gametest.LoadGameTests"
       }
     ]
   },
