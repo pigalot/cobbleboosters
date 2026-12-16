@@ -76,19 +76,21 @@ class WorkbenchMenu(
         const val BUTTON_LOCK = 20
         const val BUTTON_BACK = 21
 
-        // Layout (shared with WorkbenchScreen).
-        const val IMAGE_W = 256
-        const val IMAGE_H = 236
-        const val GRID_X = 14
-        const val GRID_Y = 48
-        const val TARGET_X = 48
-        const val TARGET_Y = 66
-        const val TOOL_X = 104
-        const val TOOL_Y = 66
-        const val OUTPUT_X = 214
-        const val OUTPUT_Y = 66
-        const val INV_X = 48
-        const val INV_Y = 154
+        // Layout in GUI pixels from the screen's top-left (shared with WorkbenchScreen, which draws the rest).
+        const val IMAGE_W = 340
+        const val IMAGE_H = 252
+        const val GRID_X = 17
+        const val GRID_Y = 62
+        const val TARGET_X = 36
+        const val TARGET_Y = 72
+        const val TOOL_X = 88
+        const val TOOL_Y = 72
+        const val OUTPUT_X = 280
+        const val OUTPUT_Y = 59
+        const val INV_PANEL_X = (IMAGE_W - 176) / 2
+        const val INV_PANEL_Y = 165
+        const val INV_X = INV_PANEL_X + 7
+        const val INV_Y = INV_PANEL_Y + 4
 
         fun client(syncId: Int, inventory: Inventory, data: WorkbenchOpenData) = WorkbenchMenu(syncId, inventory, data)
     }
