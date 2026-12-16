@@ -104,5 +104,6 @@
   "slot.accessories.card_binder": "Card Binder",
   "tooltip.cobbleboosters.binder.count": "%s / %s cards",
   "tooltip.cobbleboosters.binder.hint": "Wear it in the Card Binder accessory slot to gain its cards' effects",
+  "tooltip.cobbleboosters.card.preview_hint": "Hold Shift to view the card",
   "tooltip.cobbleboosters.effect_inactive": " (not active yet)"
 }

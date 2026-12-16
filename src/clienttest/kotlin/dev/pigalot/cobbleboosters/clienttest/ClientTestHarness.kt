@@ -134,6 +134,8 @@ object ClientTestHarness : ClientModInitializer {
 
     private fun script() {
         step("wait for title screen", 0) { mc ->
+            // Always show the big card preview in tooltips so screenshots capture it (after the mod loaded its config).
+            dev.pigalot.cobbleboosters.client.ClientConfig.current.cardPreview = dev.pigalot.cobbleboosters.client.ClientConfig.Preview.ALWAYS
             val screen = mc.screen
             if (screen != null && screen !is TitleScreen && screen.javaClass.simpleName.contains("Onboarding")) {
                 // Fresh game dirs open the accessibility onboarding screen first.
@@ -185,7 +187,7 @@ object ClientTestHarness : ClientModInitializer {
             true
         }
 
-        step("hotbar in world", 40) { mc -> shot(mc, "01_world"); true }
+        step("hotbar in world", 40) { mc -> mc.toasts.clear(); shot(mc, "01_world"); true }
 
         step("open inventory", 5) { mc -> mc.setScreen(InventoryScreen(mc.player!!)); true }
         // InventoryMenu: hotbar slots are 36..44
@@ -209,6 +211,40 @@ object ClientTestHarness : ClientModInitializer {
 
         step("effects command", 5) { mc -> mc.player!!.connection.sendCommand("cobbleboosters effects"); true }
         step("chat", 20) { mc -> shot(mc, "06_effects_chat"); true }
+
+        // Card art in the world: held in hand and in an item frame.
+        step("hold mewtwo card + item frame", 5) { mc ->
+            mc.player!!.inventory.selected = 2
+            onServer(mc) { player ->
+                player.inventory.selected = 2
+                player.connection.teleport(player.x, player.y, player.z, 0f, 10f)
+                val level = player.serverLevel()
+                val front = player.blockPosition().south(3).above()
+                level.setBlockAndUpdate(front, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState())
+                val frame = net.minecraft.world.entity.decoration.ItemFrame(level, front.north(), net.minecraft.core.Direction.NORTH)
+                frame.setItem(card("charizard", "illustration_rare"))
+                level.addFreshEntity(frame)
+            }
+            mc.toasts.clear()
+            mc.gui.chat.clearMessages(false)
+            true
+        }
+        step("hand and frame", 40) { mc -> shot(mc, "07_hand_and_frame"); true }
+
+        // Override textures shipped only by the test harness: squirtle has art-window art, eevee a full-card image.
+        step("override cards", 5) { mc ->
+            onServer(mc) { player ->
+                player.inventory.setItem(3, card("squirtle", "uncommon"))
+                player.inventory.setItem(5, card("eevee", "double_rare"))
+            }
+            mc.setScreen(InventoryScreen(mc.player!!))
+            true
+        }
+        step("hover squirtle override", 10) { mc -> hover(mc, mc.screen as AbstractContainerScreen<*>, 36 + 3); true }
+        step("shot squirtle override", 5) { mc -> shot(mc, "08_override_art_squirtle"); true }
+        step("hover eevee full override", 5) { mc -> hover(mc, mc.screen as AbstractContainerScreen<*>, 36 + 5); true }
+        step("shot eevee full override", 5) { mc -> shot(mc, "09_override_full_eevee"); true }
+        step("close", 5) { mc -> mc.setScreen(null); true }
 
         step("write results and quit", 20) { mc ->
             File(mc.gameDirectory, "cbtest_results.txt").writeText(results.joinToString("\n") + "\n")

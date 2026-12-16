@@ -27,6 +27,9 @@ class PokemonCardItem(properties: Properties) : Item(properties) {
             .withStyle { it.withColor(color) }
     }
 
+    override fun getTooltipImage(stack: ItemStack): java.util.Optional<net.minecraft.world.inventory.tooltip.TooltipComponent> =
+        java.util.Optional.ofNullable(stack.get(ModComponents.CARD)?.let(::CardTooltipData))
+
     override fun appendHoverText(stack: ItemStack, context: TooltipContext, tooltip: MutableList<Component>, flag: TooltipFlag) {
         val data = stack.get(ModComponents.CARD) ?: return
         val rarity = CardDisplayRegistry.rarity(data.rarity)

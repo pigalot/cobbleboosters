@@ -1,29 +1,44 @@
 package dev.pigalot.cobbleboosters.client
 
+import dev.pigalot.cobbleboosters.card.CardTooltipData
+import dev.pigalot.cobbleboosters.client.card.CardItemRenderer
+import dev.pigalot.cobbleboosters.client.card.CardPreviewTooltip
+import dev.pigalot.cobbleboosters.client.card.CardStyle
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.data.CardDisplaySyncPayload
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModItems
 import dev.pigalot.cobbleboosters.registry.ModMenus
 import net.fabricmc.api.ClientModInitializer
+import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking
-import net.fabricmc.fabric.api.client.rendering.v1.ColorProviderRegistry
+import net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry
+import net.fabricmc.fabric.api.client.rendering.v1.TooltipComponentCallback
+import net.fabricmc.fabric.api.resource.ResourceManagerHelper
+import net.minecraft.ChatFormatting
 import net.minecraft.client.gui.screens.MenuScreens
-import net.minecraft.util.FastColor
+import net.minecraft.client.gui.screens.Screen
+import net.minecraft.network.chat.Component
+import net.minecraft.server.packs.PackType
 
 object CobbleBoostersClient : ClientModInitializer {
     override fun onInitializeClient() {
+        ClientConfig.load()
+
         ClientPlayNetworking.registerGlobalReceiver(CardDisplaySyncPayload.TYPE) { payload, _ ->
             CardDisplayRegistry.update(payload)
         }
 
         MenuScreens.register(ModMenus.BINDER, ::BinderScreen)
 
-        // Layer 1 of the card model is the frame, tinted with the rarity colour.
-        ColorProviderRegistry.ITEM.register({ stack, layer ->
-            if (layer != 1) return@register -1
-            val rarity = stack.get(ModComponents.CARD)?.rarity ?: return@register -1
-            FastColor.ARGB32.opaque(CardDisplayRegistry.rarity(rarity)?.color ?: 0xFFFFFF)
-        }, ModItems.POKEMON_CARD)
+        ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(CardStyle)
+        BuiltinItemRendererRegistry.INSTANCE.register(ModItems.POKEMON_CARD, CardItemRenderer)
+
+        TooltipComponentCallback.EVENT.register { data -> if (data is CardTooltipData) CardPreviewTooltip(data.card) else null }
+        ItemTooltipCallback.EVENT.register { stack, _, _, lines ->
+            if (stack.has(ModComponents.CARD) && ClientConfig.current.cardPreview == ClientConfig.Preview.SHIFT && !Screen.hasShiftDown()) {
+                lines += Component.translatable("tooltip.cobbleboosters.card.preview_hint").withStyle(ChatFormatting.DARK_GRAY)
+            }
+        }
     }
 }

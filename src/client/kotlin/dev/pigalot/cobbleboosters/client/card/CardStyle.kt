@@ -1,0 +1,157 @@
+package dev.pigalot.cobbleboosters.client.card
+
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import dev.pigalot.cobbleboosters.CobbleBoosters
+import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener
+import net.minecraft.resources.ResourceLocation
+import net.minecraft.server.packs.resources.ResourceManager
+
+/** A rectangle in card pixels (the card is [CardStyle.width] x [CardStyle.height], y down). */
+data class Rect(val x: Float, val y: Float, val w: Float, val h: Float)
+
+/** Per-species camera for the 3D model art. File: `assets/<ns>/cobbleboosters/card_model/<species>.json`. */
+data class ModelView(
+    val scale: Float = 1f,
+    val offsetX: Float = 0f,
+    val offsetY: Float = 0f,
+    val rotationY: Float = 0f,
+    val aspects: Set<String> = emptySet(),
+)
+
+/**
+ * Everything about how cards look, from client resources, so resource packs can change all of it.
+ *
+ * Layout and colours: `assets/cobbleboosters/cobbleboosters/card_style.json` (the highest-priority pack wins).
+ * Textures, all optional, found by naming convention (see docs/CARD_ART.md):
+ * - `textures/cobbleboosters/card_full/<species>[/<rarity>].png` in the species' namespace: whole card face
+ * - `textures/cobbleboosters/card_art/<species>[/<rarity>].png` in the species' namespace: art window image
+ * - `cobbleboosters:textures/card/frame/<rarity>.png` (else `default.png`, tinted with the rarity colour)
+ * - `cobbleboosters:textures/card/background/<type>.png` (else `default.png`, tinted with the type colour)
+ */
+object CardStyle : SimpleSynchronousResourceReloadListener {
+    private val ID = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "card_style")
+    private val STYLE_FILE = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "cobbleboosters/card_style.json")
+
+    private val DEFAULT_TYPE_COLORS = mapOf(
+        "normal" to 0xA8A77A, "fire" to 0xEE8130, "water" to 0x6390F0, "grass" to 0x7AC74C, "electric" to 0xF7D02C,
+        "ice" to 0x96D9D6, "fighting" to 0xC22E28, "poison" to 0xA33EA1, "ground" to 0xE2BF65, "flying" to 0xA98FF3,
+        "psychic" to 0xF95587, "bug" to 0xA6B91A, "rock" to 0xB6A136, "ghost" to 0x735797, "dragon" to 0x6F35FC,
+        "dark" to 0x705746, "steel" to 0xB7B7CE, "fairy" to 0xD685AD,
+    )
+
+    var width = 64f; private set
+    var height = 88f; private set
+    var art = Rect(6f, 13f, 52f, 40f); private set
+    var name = Rect(6f, 4f, 52f, 8f); private set
+    var info = Rect(6f, 56f, 52f, 24f); private set
+    var raritySymbol = Rect(44f, 80f, 16f, 6f); private set
+    var textColor = 0x202020; private set
+    var modelScale = 1f; private set
+    var typeColors: Map<String, Int> = DEFAULT_TYPE_COLORS; private set
+
+    private var manager: ResourceManager? = null
+    private val exists = HashMap<ResourceLocation, Boolean>()
+    private val views = HashMap<ResourceLocation, ModelView>()
+
+    override fun getFabricId() = ID
+
+    override fun onResourceManagerReload(manager: ResourceManager) {
+        this.manager = manager
+        exists.clear()
+        views.clear()
+        reset()
+        manager.getResource(STYLE_FILE).ifPresent { res ->
+            try {
+                res.openAsReader().use { apply(JsonParser.parseReader(it).asJsonObject) }
+            } catch (e: Exception) {
+                CobbleBoosters.LOGGER.error("Bad card style {}: {}", STYLE_FILE, e.message)
+            }
+        }
+    }
+
+    private fun reset() {
+        width = 64f; height = 88f
+        art = Rect(6f, 13f, 52f, 40f)
+        name = Rect(6f, 4f, 52f, 8f)
+        info = Rect(6f, 56f, 52f, 24f)
+        raritySymbol = Rect(44f, 80f, 16f, 6f)
+        textColor = 0x202020
+        modelScale = 1f
+        typeColors = DEFAULT_TYPE_COLORS
+    }
+
+    private fun apply(o: JsonObject) {
+        o.get("width")?.let { width = it.asFloat }
+        o.get("height")?.let { height = it.asFloat }
+        fun rect(key: String) = o.getAsJsonArray(key)?.let { a -> Rect(a[0].asFloat, a[1].asFloat, a[2].asFloat, a[3].asFloat) }
+        rect("art")?.let { art = it }
+        rect("name")?.let { name = it }
+        rect("info")?.let { info = it }
+        rect("rarity_symbol")?.let { raritySymbol = it }
+        o.get("text_color")?.let { textColor = color(it.asString) }
+        o.get("model_scale")?.let { modelScale = it.asFloat }
+        o.getAsJsonObject("type_colors")?.let { tc ->
+            typeColors = DEFAULT_TYPE_COLORS + tc.entrySet().associate { (k, v) -> k.lowercase() to color(v.asString) }
+        }
+    }
+
+    private fun color(s: String) = s.removePrefix("#").toInt(16)
+
+    fun has(texture: ResourceLocation): Boolean =
+        exists.getOrPut(texture) { manager?.getResource(texture)?.isPresent ?: false }
+
+    private fun firstExisting(vararg candidates: ResourceLocation) = candidates.firstOrNull(::has)
+
+    private fun speciesTexture(kind: String, species: ResourceLocation, rarity: ResourceLocation): ResourceLocation? =
+        firstExisting(
+            ResourceLocation.fromNamespaceAndPath(species.namespace, "textures/cobbleboosters/$kind/${species.path}/${rarity.path}.png"),
+            ResourceLocation.fromNamespaceAndPath(species.namespace, "textures/cobbleboosters/$kind/${species.path}.png"),
+        )
+
+    /** A whole-card image that replaces the drawn card for this species (and rarity), if a pack has one. */
+    fun fullCard(species: ResourceLocation, rarity: ResourceLocation) = speciesTexture("card_full", species, rarity)
+
+    /** An image for the art window, if a pack has one; otherwise the 3D model is drawn. */
+    fun artImage(species: ResourceLocation, rarity: ResourceLocation) = speciesTexture("card_art", species, rarity)
+
+    /** Frame texture and whether to tint it (only the default frame is tinted). */
+    fun frame(rarity: ResourceLocation): Pair<ResourceLocation, Boolean> {
+        val specific = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/frame/${rarity.path}.png")
+        return if (has(specific)) specific to false else FRAME_DEFAULT to true
+    }
+
+    /** Background texture and whether to tint it (only the default background is tinted). */
+    fun background(type: String?): Pair<ResourceLocation, Boolean> {
+        if (type != null) {
+            val specific = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/background/$type.png")
+            if (has(specific)) return specific to false
+        }
+        return BACKGROUND_DEFAULT to true
+    }
+
+    fun modelView(species: ResourceLocation): ModelView = views.getOrPut(species) {
+        val file = ResourceLocation.fromNamespaceAndPath(species.namespace, "cobbleboosters/card_model/${species.path}.json")
+        manager?.getResource(file)?.map { res ->
+            try {
+                res.openAsReader().use { r ->
+                    val o = JsonParser.parseReader(r).asJsonObject
+                    ModelView(
+                        scale = o.get("scale")?.asFloat ?: 1f,
+                        offsetX = o.get("offset_x")?.asFloat ?: 0f,
+                        offsetY = o.get("offset_y")?.asFloat ?: 0f,
+                        rotationY = o.get("rotation_y")?.asFloat ?: 0f,
+                        aspects = o.getAsJsonArray("aspects")?.map { it.asString }?.toSet() ?: emptySet(),
+                    )
+                }
+            } catch (e: Exception) {
+                CobbleBoosters.LOGGER.error("Bad card model view {}: {}", file, e.message)
+                ModelView()
+            }
+        }?.orElse(null) ?: ModelView()
+    }
+
+    val BACK: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/back.png")
+    val FRAME_DEFAULT: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/frame/default.png")
+    val BACKGROUND_DEFAULT: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/background/default.png")
+}

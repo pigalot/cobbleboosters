@@ -1,0 +1,32 @@
+{
+  "_comment": "Card layout in card pixels (x, y, width, height; y down). Override in a resource pack. See docs/CARD_ART.md.",
+  "width": 64,
+  "height": 88,
+  "art": [
+    6,
+    13,
+    52,
+    40
+  ],
+  "name": [
+    6,
+    4,
+    52,
+    8
+  ],
+  "info": [
+    6,
+    56,
+    52,
+    24
+  ],
+  "rarity_symbol": [
+    44,
+    80,
+    16,
+    6
+  ],
+  "text_color": "#202020",
+  "model_scale": 1.0,
+  "type_colors": {}
+}
