@@ -1,0 +1,6 @@
+{
+  "type": "cobbleboosters:battle",
+  "stat": "crit",
+  "format": "flat",
+  "cap": 3
+}

@@ -1,0 +1,17 @@
+{
+  "name": "Snowfall Charm",
+  "category": "Cosmetic",
+  "rarity": "uncommon",
+  "icon": "minecraft:snowball",
+  "color": "#A8D8F0",
+  "weight": 10,
+  "description": [
+    "A little winter follows it around."
+  ],
+  "effects": [
+    {
+      "effect": "cosmetic_snow",
+      "value": 1
+    }
+  ]
+}

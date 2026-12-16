@@ -1,0 +1,5 @@
+{
+  "type": "cobbleboosters:exp_share",
+  "format": "percent",
+  "cap": 1.0
+}

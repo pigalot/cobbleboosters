@@ -1,0 +1,20 @@
+{
+  "name": "Strength Band",
+  "category": "Held Item",
+  "rarity": "uncommon",
+  "icon": "cobblemon:muscle_band",
+  "color": "#C9604A",
+  "weight": 10,
+  "description": [
+    "Hits a little harder."
+  ],
+  "effects": [
+    {
+      "effect": "battle_atk",
+      "value": [
+        0.08,
+        0.12
+      ]
+    }
+  ]
+}

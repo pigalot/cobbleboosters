@@ -1,0 +1,20 @@
+{
+  "name": "Power Orb",
+  "category": "Held Item",
+  "rarity": "ultra_rare",
+  "icon": "cobblemon:life_orb",
+  "color": "#9A2A6A",
+  "weight": 2,
+  "description": [
+    "Raw power, no strings attached."
+  ],
+  "effects": [
+    {
+      "effect": "battle_power",
+      "value": [
+        0.08,
+        0.12
+      ]
+    }
+  ]
+}

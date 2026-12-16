@@ -1,0 +1,5 @@
+{
+  "type": "cobbleboosters:friendship_gain",
+  "format": "percent",
+  "cap": 2.0
+}

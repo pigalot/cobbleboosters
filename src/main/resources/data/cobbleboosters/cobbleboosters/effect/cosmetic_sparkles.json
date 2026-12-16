@@ -1,0 +1,8 @@
+{
+  "type": "cobbleboosters:cosmetic",
+  "kind": "particles",
+  "particle": "minecraft:end_rod",
+  "count": 1,
+  "format": "flat",
+  "cap": 1
+}

@@ -1,0 +1,20 @@
+{
+  "name": "Guard Charm",
+  "category": "Held Item",
+  "rarity": "rare",
+  "icon": "cobblemon:rocky_helmet",
+  "color": "#7A7A8A",
+  "weight": 6,
+  "description": [
+    "Softens every blow."
+  ],
+  "effects": [
+    {
+      "effect": "battle_damage_reduction",
+      "value": [
+        0.06,
+        0.1
+      ]
+    }
+  ]
+}

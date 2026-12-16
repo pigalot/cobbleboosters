@@ -1,0 +1,8 @@
+{
+  "type": "cobbleboosters:cosmetic",
+  "kind": "particles",
+  "particle": "minecraft:small_flame",
+  "count": 2,
+  "format": "flat",
+  "cap": 1
+}

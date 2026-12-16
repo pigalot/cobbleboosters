@@ -159,21 +159,25 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
         }?.orElse(null) ?: ModelView()
     }
 
-    /** A trainer card's whole-face image: `<ns>:textures/cobbleboosters/trainer_full/<name>.png`. */
-    fun trainerFull(trainer: ResourceLocation): ResourceLocation? =
-        ResourceLocation.fromNamespaceAndPath(trainer.namespace, "textures/cobbleboosters/trainer_full/${trainer.path}.png").takeIf(::has)
+    /**
+     * A trainer/item card's whole-face image: `<ns>:textures/cobbleboosters/trainer_full/<name>.png`
+     * (item cards: `item_full/`).
+     */
+    fun trainerFull(trainer: ResourceLocation, kind: String = "trainer"): ResourceLocation? =
+        ResourceLocation.fromNamespaceAndPath(trainer.namespace, "textures/cobbleboosters/${kind}_full/${trainer.path}.png").takeIf(::has)
 
-    /** A trainer card's art-window image: `<ns>:textures/cobbleboosters/trainer_art/<name>.png` (else its icon item). */
-    fun trainerArt(trainer: ResourceLocation): ResourceLocation? =
-        ResourceLocation.fromNamespaceAndPath(trainer.namespace, "textures/cobbleboosters/trainer_art/${trainer.path}.png").takeIf(::has)
+    /** Art-window image: `<ns>:textures/cobbleboosters/trainer_art/<name>.png` (item cards: `item_art/`), else its icon item. */
+    fun trainerArt(trainer: ResourceLocation, kind: String = "trainer"): ResourceLocation? =
+        ResourceLocation.fromNamespaceAndPath(trainer.namespace, "textures/cobbleboosters/${kind}_art/${trainer.path}.png").takeIf(::has)
 
-    /** Trainer card background: `cobbleboosters:textures/card/trainer/<name>.png` (not tinted), else the default tinted with the card's colour. */
-    fun trainerBackground(trainer: ResourceLocation): Pair<ResourceLocation, Boolean> {
-        val specific = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/trainer/${trainer.path}.png")
-        return if (has(specific)) specific to false else TRAINER_BACKGROUND to true
+    /**
+     * Background: `cobbleboosters:textures/card/trainer/<name>.png` (item cards: `card/item/`), not tinted;
+     * else that folder's `default.png`, tinted with the card's colour.
+     */
+    fun trainerBackground(trainer: ResourceLocation, kind: String = "trainer"): Pair<ResourceLocation, Boolean> {
+        val specific = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/$kind/${trainer.path}.png")
+        return if (has(specific)) specific to false else ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/$kind/default.png") to true
     }
-
-    val TRAINER_BACKGROUND: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/trainer/default.png")
 
     /** A pack's own image (whole face), if a resource pack has one: `<ns>:textures/cobbleboosters/booster/<name>.png`. */
     fun boosterImage(booster: ResourceLocation): ResourceLocation? =

@@ -1,0 +1,6 @@
+{
+  "type": "cobbleboosters:battle",
+  "stat": "atk",
+  "format": "percent",
+  "cap": 0.5
+}

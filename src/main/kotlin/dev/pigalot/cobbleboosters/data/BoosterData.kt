@@ -21,6 +21,8 @@ data class BoosterSlot(
     val trainer: Boolean = false,
     val trainerCards: List<ResourceLocation>? = null,
     val chance: Double = 1.0,
+    /** `"kind": "item"`: like trainer slots, but item cards (`trainer_cards` then lists item card ids). */
+    val itemCard: Boolean = false,
 )
 
 /** Multiplies the pick weight of species matching [selector] (e.g. make legendaries rarer in a pack). */
@@ -57,7 +59,7 @@ data class BoosterDefinition(
             val slots = o.getAsJsonArray("slots")?.map { el ->
                 val s = el.asJsonObject
                 val kind = s.get("kind")?.asString ?: "pokemon"
-                require(kind == "pokemon" || kind == "trainer") { "slot kind must be pokemon or trainer" }
+                require(kind in setOf("pokemon", "trainer", "item")) { "slot kind must be pokemon, trainer or item" }
                 val chance = s.get("chance")?.asDouble ?: 1.0
                 require(chance in 0.0..1.0) { "slot chance must be between 0 and 1" }
                 BoosterSlot(
@@ -66,8 +68,9 @@ data class BoosterDefinition(
                     minRarity = s.get("min_rarity")?.asString?.let(::rarity),
                     maxRarity = s.get("max_rarity")?.asString?.let(::rarity),
                     trainer = kind == "trainer",
-                    trainerCards = s.getAsJsonArray("trainer_cards")?.map { parseId(it.asString) },
+                    trainerCards = (s.getAsJsonArray("trainer_cards") ?: s.getAsJsonArray("item_cards"))?.map { parseId(it.asString) },
                     chance = chance,
+                    itemCard = kind == "item",
                 )
             } ?: DEFAULT_SLOTS.filter { slot -> slot.rarityWeights.orEmpty().keys.all { it in rarityIds } && (slot.minRarity == null || slot.minRarity in rarityIds) }
             require(slots.isNotEmpty() && slots.all { it.count > 0 }) { "a booster needs at least one slot with count > 0" }

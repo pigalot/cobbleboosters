@@ -317,6 +317,53 @@ object ClientTestHarness : ClientModInitializer {
         step("trainer reveal", 50) { mc -> shot(mc, "17_trainer_booster_reveal"); true }
         step("close trainer reveal", 5) { mc -> mc.setScreen(null); true }
 
+        // Item cards: binder party column, item card preview, cosmetics on sent-out Pokémon.
+        step("item card setup", 5) { mc ->
+            onServer(mc) { player ->
+                player.inventory.clearContent()
+                val kind = dev.pigalot.cobbleboosters.card.CustomCardKind.ITEM
+                fun item(id: String) = dev.pigalot.cobbleboosters.card.TrainerCardItem.create(dev.pigalot.cobbleboosters.data.parseId(id), kind)!!
+                val all = MutableList(dev.pigalot.cobbleboosters.binder.BinderMenu.STORAGE) { ItemStack.EMPTY }
+                listOf("snowfall_charm", "spotlight", "strength_band", "snack_pouch").forEachIndexed { i, id ->
+                    all[dev.pigalot.cobbleboosters.binder.BinderMenu.ITEM_START + i] = item(id)
+                }
+                val book = ItemStack(ModItems.BINDER).also { it.set(ModComponents.BINDER_CONTENTS, ItemContainerContents.fromItems(all)) }
+                // Wear a copy (effects) and hold one (to open the screen).
+                AccessoriesCapability.get(player)!!.containers[ActiveCardEffects.SLOT]!!.accessories.setItem(0, book.copy())
+                player.inventory.setItem(0, book)
+                player.inventory.setItem(1, item("last_stand"))
+                player.inventory.selected = 0
+                val party = com.cobblemon.mod.common.Cobblemon.storage.getParty(player)
+                party.clearParty()
+                party.set(0, com.cobblemon.mod.common.api.pokemon.PokemonProperties.parse("eevee level=20").create())
+                party.set(1, com.cobblemon.mod.common.api.pokemon.PokemonProperties.parse("pikachu level=20").create())
+                ModItems.BINDER.use(player.serverLevel(), player, InteractionHand.MAIN_HAND)
+            }
+            mc.player!!.inventory.selected = 0
+            true
+        }
+        step("wait for item binder", 0) { mc -> mc.screen is AbstractContainerScreen<*> }
+        step("binder party column", 20) { mc -> shot(mc, "18_binder_party_column"); true }
+        step("hover item card", 5) { mc ->
+            val screen = mc.screen as AbstractContainerScreen<*>
+            hover(mc, screen, (screen.menu as dev.pigalot.cobbleboosters.binder.BinderMenu).itemSlotsStart + 3)
+            true
+        }
+        step("item card preview", 10) { mc -> shot(mc, "19_item_card_preview"); true }
+        step("close item binder", 5) { mc -> mc.player!!.closeContainer(); true }
+        step("send out party", 5) { mc ->
+            onServer(mc) { player ->
+                val party = com.cobblemon.mod.common.Cobblemon.storage.getParty(player)
+                val level = player.serverLevel()
+                party.get(0)?.sendOut(level, player.position().add(-1.5, 0.0, 3.0), null)
+                party.get(1)?.sendOut(level, player.position().add(1.5, 0.0, 3.0), null)
+                player.connection.teleport(player.x, player.y, player.z, 0f, 20f)
+            }
+            mc.toasts.clear()
+            true
+        }
+        step("cosmetics in world", 80) { mc -> shot(mc, "20_item_card_cosmetics"); true }
+
         step("write results and quit", 20) { mc ->
             File(mc.gameDirectory, "cbtest_results.txt").writeText(results.joinToString("\n") + "\n")
             mc.stop()

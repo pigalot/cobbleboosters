@@ -1,0 +1,6 @@
+{
+  "type": "cobbleboosters:battle",
+  "stat": "accuracy",
+  "format": "percent",
+  "cap": 0.3
+}

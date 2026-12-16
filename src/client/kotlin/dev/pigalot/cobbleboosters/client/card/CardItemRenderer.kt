@@ -1,6 +1,7 @@
 package dev.pigalot.cobbleboosters.client.card
 
 import com.mojang.blaze3d.vertex.PoseStack
+import dev.pigalot.cobbleboosters.card.CustomCardKind
 import dev.pigalot.cobbleboosters.client.ClientConfig
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry
@@ -39,12 +40,17 @@ object CardItemRenderer : BuiltinItemRendererRegistry.DynamicItemRenderer {
             CardRenderer.renderTrainer(it, pose, buffers, light, drawArt)
             return true
         }
+        stack.get(ModComponents.ITEM_CARD)?.let {
+            CardRenderer.renderTrainer(it, pose, buffers, light, drawArt, CustomCardKind.ITEM)
+            return true
+        }
         return false
     }
 
-    /** Text layer for GUI views of either card kind. */
+    /** Text layer for GUI views of any card kind. */
     fun drawText(stack: ItemStack, graphics: GuiGraphics, font: Font) {
         stack.get(ModComponents.CARD)?.let { CardRenderer.renderText(it, graphics, font) }
         stack.get(ModComponents.TRAINER_CARD)?.let { CardRenderer.renderTrainerText(it, graphics, font) }
+        stack.get(ModComponents.ITEM_CARD)?.let { CardRenderer.renderTrainerText(it, graphics, font, CustomCardKind.ITEM) }
     }
 }

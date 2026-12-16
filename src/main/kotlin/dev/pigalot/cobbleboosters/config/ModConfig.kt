@@ -17,6 +17,16 @@ class ModConfig {
 
     var binder = Binder()
 
+    var itemCards = ItemCards()
+
+    class ItemCards {
+        /** Whether item card battle effects apply in player-vs-player battles. Off by default to keep PvP fair. */
+        var pvp = false
+
+        /** Whether item card battle effects apply at all (EXP/EV/friendship/cosmetic effects are not affected). */
+        var battleEffects = true
+    }
+
     class Binder {
         /** Trainer card slots in each binder (0-9). Cards left in slots beyond this are handed back when opened. */
         var trainerSlots = 3

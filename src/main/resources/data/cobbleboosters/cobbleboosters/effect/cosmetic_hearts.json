@@ -1,0 +1,8 @@
+{
+  "type": "cobbleboosters:cosmetic",
+  "kind": "particles",
+  "particle": "minecraft:heart",
+  "count": 1,
+  "format": "flat",
+  "cap": 1
+}

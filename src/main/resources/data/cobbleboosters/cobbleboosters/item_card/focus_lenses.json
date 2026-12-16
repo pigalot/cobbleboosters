@@ -1,0 +1,20 @@
+{
+  "name": "Focus Lenses",
+  "category": "Held Item",
+  "rarity": "uncommon",
+  "icon": "cobblemon:wise_glasses",
+  "color": "#5A7BC9",
+  "weight": 10,
+  "description": [
+    "Sharper special attacks."
+  ],
+  "effects": [
+    {
+      "effect": "battle_spa",
+      "value": [
+        0.08,
+        0.12
+      ]
+    }
+  ]
+}

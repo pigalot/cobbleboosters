@@ -1,0 +1,12 @@
+{
+  "_comment": "3 item cards, picked by each item card's weight.",
+  "name": "Held Item Booster",
+  "color": "#C98A4A",
+  "cover": "snorlax",
+  "slots": [
+    {
+      "count": 3,
+      "kind": "item"
+    }
+  ]
+}

@@ -81,6 +81,7 @@ class BoosterPackItem(properties: Properties) : Item(properties) {
         fun toStack(card: PulledCard): ItemStack = when (card) {
             is PulledCard.Pokemon -> ItemStack(ModItems.POKEMON_CARD).also { it.set(ModComponents.CARD, card.card) }
             is PulledCard.Trainer -> TrainerCardItem.stack(card.card)
+            is PulledCard.Item -> TrainerCardItem.stack(card.card, dev.pigalot.cobbleboosters.card.CustomCardKind.ITEM)
         }
 
         fun stack(id: ResourceLocation, count: Int = 1): ItemStack =

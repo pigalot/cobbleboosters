@@ -48,6 +48,9 @@ object CardCommands {
     private val TRAINER_SUGGESTIONS = SuggestionProvider<CommandSourceStack> { _, builder ->
         SharedSuggestionProvider.suggestResource(CardDataManager.data.trainerCards.keys, builder)
     }
+    private val ITEM_CARD_SUGGESTIONS = SuggestionProvider<CommandSourceStack> { _, builder ->
+        SharedSuggestionProvider.suggestResource(CardDataManager.data.itemCards.keys, builder)
+    }
     private val UNKNOWN_BOOSTER = DynamicCommandExceptionType { Component.translatable("commands.cobbleboosters.unknown_booster", it) }
     private val BOOSTER_SUGGESTIONS = SuggestionProvider<CommandSourceStack> { _, builder ->
         SharedSuggestionProvider.suggestResource(CardDataManager.data.boosters.keys, builder)
@@ -99,6 +102,13 @@ object CardCommands {
                     ),
                 )
                 .then(literal("boosters").executes(::listBoosters))
+                .then(
+                    literal("item_card").then(
+                        argument("targets", EntityArgument.players()).then(
+                            argument("item_card", ResourceLocationArgument.id()).suggests(ITEM_CARD_SUGGESTIONS).executes(::giveItemCard),
+                        ),
+                    ),
+                )
                 .then(
                     literal("trainer").then(
                         argument("targets", EntityArgument.players()).then(
@@ -206,6 +216,17 @@ object CardCommands {
         val targets = EntityArgument.getPlayers(ctx, "targets")
         for (player in targets) TrainerCardItem.create(id)?.let { giveTo(player, it) }
         ctx.source.sendSuccess({ Component.translatable("commands.cobbleboosters.trainer", TrainerCardItem.name(id), targets.size) }, true)
+        return targets.size
+    }
+
+    private fun giveItemCard(ctx: CommandContext<CommandSourceStack>): Int {
+        val raw = ResourceLocationArgument.getId(ctx, "item_card")
+        val id = if (raw.namespace == ResourceLocation.DEFAULT_NAMESPACE) ResourceLocation.fromNamespaceAndPath("cobbleboosters", raw.path) else raw
+        if (id !in CardDataManager.data.itemCards) throw UNKNOWN_TRAINER.create(id.toString())
+        val kind = dev.pigalot.cobbleboosters.card.CustomCardKind.ITEM
+        val targets = EntityArgument.getPlayers(ctx, "targets")
+        for (player in targets) TrainerCardItem.create(id, kind)?.let { giveTo(player, it) }
+        ctx.source.sendSuccess({ Component.translatable("commands.cobbleboosters.trainer", TrainerCardItem.name(id, kind), targets.size) }, true)
         return targets.size
     }
 

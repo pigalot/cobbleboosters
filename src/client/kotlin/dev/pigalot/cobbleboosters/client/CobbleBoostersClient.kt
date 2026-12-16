@@ -41,6 +41,7 @@ object CobbleBoostersClient : ClientModInitializer {
         ModelArtBaker.register()
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.POKEMON_CARD, CardItemRenderer)
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.TRAINER_CARD, CardItemRenderer)
+        BuiltinItemRendererRegistry.INSTANCE.register(ModItems.ITEM_CARD, CardItemRenderer)
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.BOOSTER_PACK, BoosterRenderer)
         ClientPlayNetworking.registerGlobalReceiver(BoosterRevealPayload.TYPE) { payload, context ->
             context.client().setScreen(BoosterRevealScreen(payload.booster, payload.cards))
@@ -49,12 +50,12 @@ object CobbleBoostersClient : ClientModInitializer {
         TooltipComponentCallback.EVENT.register { data ->
             when (data) {
                 is CardTooltipData -> CardPreviewTooltip(ItemStack(ModItems.POKEMON_CARD).also { it.set(ModComponents.CARD, data.card) })
-                is TrainerCardTooltipData -> CardPreviewTooltip(TrainerCardItem.stack(data.card))
+                is TrainerCardTooltipData -> CardPreviewTooltip(TrainerCardItem.stack(data.card, data.kind))
                 else -> null
             }
         }
         ItemTooltipCallback.EVENT.register { stack, _, _, lines ->
-            val isCard = stack.has(ModComponents.CARD) || stack.has(ModComponents.TRAINER_CARD)
+            val isCard = stack.has(ModComponents.CARD) || stack.has(ModComponents.TRAINER_CARD) || stack.has(ModComponents.ITEM_CARD)
             if (isCard && ClientConfig.current.cardPreview == ClientConfig.Preview.SHIFT && !Screen.hasShiftDown()) {
                 lines += Component.translatable("tooltip.cobbleboosters.card.preview_hint").withStyle(ChatFormatting.DARK_GRAY)
             }

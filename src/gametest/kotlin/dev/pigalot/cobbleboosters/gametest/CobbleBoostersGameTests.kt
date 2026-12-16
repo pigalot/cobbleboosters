@@ -410,6 +410,155 @@ class CobbleBoostersGameTests : FabricGameTest {
         helper.succeed()
     }
 
+    // ---- item cards ------------------------------------------------------------------------------
+
+    private fun itemCard(id: String, vararg effects: Pair<String, Double>): ItemStack =
+        dev.pigalot.cobbleboosters.card.TrainerCardItem.stack(
+            dev.pigalot.cobbleboosters.card.TrainerCardData(parseId(id), parseId("rare"), effects.map { (e, v) -> CardEffect(parseId(e), v) }),
+            dev.pigalot.cobbleboosters.card.CustomCardKind.ITEM,
+        )
+
+    /** A binder with item cards in party slots (index = party slot). */
+    private fun binderWithItems(vararg items: ItemStack?): ItemStack {
+        val all = MutableList(BinderMenu.STORAGE) { ItemStack.EMPTY }
+        items.forEachIndexed { i, s -> if (s != null) all[BinderMenu.ITEM_START + i] = s }
+        return ItemStack(ModItems.BINDER).also { it.set(ModComponents.BINDER_CONTENTS, ItemContainerContents.fromItems(all)) }
+    }
+
+    private fun GameTestHelper.partyWith(player: ServerPlayer, vararg props: String): List<com.cobblemon.mod.common.pokemon.Pokemon> {
+        val party = com.cobblemon.mod.common.Cobblemon.storage.getParty(player)
+        party.clearParty()
+        return props.mapIndexed { i, p -> PokemonProperties.parse(p).create().also { party.set(i, it) } }
+    }
+
+    private fun graal() = (com.cobblemon.mod.common.battles.runner.ShowdownService.service as com.cobblemon.mod.common.battles.runner.graal.GraalShowdownService).context
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun itemCardsLoadAndOnlyFitPartySlots(helper: GameTestHelper) {
+        val ids = CardDataManager.data.itemCards.keys.map { it.path }.toSet()
+        helper.check(ids.containsAll(setOf("strength_band", "snack_pouch", "study_notes", "snowfall_charm"))) { "item cards: $ids" }
+        val player = helper.player()
+        val book = binder()
+        player.inventory.setItem(0, book)
+        player.inventory.selected = 0
+        val menu = BinderMenu.server(1, player.inventory, book, 0)
+        val partySlot = menu.getSlot(menu.itemSlotsStart)
+        helper.check(partySlot.mayPlace(itemCard("strength_band", "battle_atk" to 0.1))) { "item card should fit a party slot" }
+        helper.check(!partySlot.mayPlace(trainer("trail_runner", "movement_speed" to 0.04))) { "trainer card must not fit a party slot" }
+        helper.check(!menu.getSlot(BinderMenu.SIZE).mayPlace(itemCard("strength_band", "battle_atk" to 0.1))) { "item card must not fit a trainer slot" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE, timeoutTicks = 300)
+    fun itemCardBoostsAttackInShowdown(helper: GameTestHelper) {
+        val player = helper.player()
+        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL)
+        // Run Away has no Attack modifier (abilities like Blaze read the move, which is null when we call getStat).
+        val (lead, _) = helper.partyWith(player, "eevee level=50 ability=runaway", "squirtle level=50")
+        // Party slot 1 (index 0) gets +10% Attack and a crit stage; slot 2 gets nothing.
+        wear(player, binderWithItems(itemCard("strength_band", "battle_atk" to 0.1, "battle_crit" to 1.0)))
+        val wild = helper.pokemon("rattata level=5")
+        helper.level.addFreshEntity(wild)
+        val result = com.cobblemon.mod.common.battles.BattleBuilder.pve(player, wild)
+        val battle = (result as? com.cobblemon.mod.common.battles.SuccessfulBattleStart)?.battle
+            ?: throw AssertionError("battle did not start: $result")
+        val leadUuid = battle.actors.first { it.type == com.cobblemon.mod.common.api.battles.model.actor.ActorType.PLAYER }
+            .pokemonList.first { it.originalPokemon.uuid == lead.uuid }.effectedPokemon.uuid.toString()
+        helper.runAfterDelay(20) {
+            try {
+                val js = """(function(){
+                    const b = battleMap.get('${battle.battleId}').battle;
+                    let p = null; for (const s of b.sides) for (const m of s.pokemon) if (m.uuid === '$leadUuid') p = m;
+                    if (!p) return 'missing';
+                    return [!!b.field.pseudoWeather.cobbleboosters, p.getStat('atk', false, true), p.getStat('atk', false, false)].join(',');
+                })()"""
+                val out = graal().eval("js", js).asString()
+                helper.check(out != "missing") { "carded Pokémon not found in Showdown" }
+                val (rule, base, boosted) = out.split(',')
+                helper.check(rule == "true") { "CobbleBoosters rule not active in the Showdown battle" }
+                val ratio = boosted.toDouble() / base.toDouble()
+                helper.check(ratio in 1.07..1.13) { "Attack should be ~x1.1 in Showdown: $base -> $boosted" }
+            } finally {
+                battle.end()
+            }
+            helper.succeed()
+        }
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE, timeoutTicks = 200)
+    fun itemCardBattleEffectsOffInPvpByDefault(helper: GameTestHelper) {
+        val p1 = helper.player()
+        val p2 = helper.player()
+        helper.partyWith(p1, "pikachu level=30")
+        helper.partyWith(p2, "eevee level=30")
+        wear(p1, binderWithItems(itemCard("swift_scarf", "battle_spe" to 0.15)))
+        val result = com.cobblemon.mod.common.battles.BattleBuilder.pvp1v1(p1, p2)
+        val battle = (result as? com.cobblemon.mod.common.battles.SuccessfulBattleStart)?.battle
+            ?: throw AssertionError("PvP battle did not start: $result")
+        try {
+            val config = ModConfig.current.itemCards
+            helper.check(!config.pvp) { "item_cards.pvp should default to false" }
+            helper.check(dev.pigalot.cobbleboosters.effect.ItemCardBattles.entriesFor(battle).isEmpty()) { "no item card effects in PvP by default" }
+            config.pvp = true
+            val entries = dev.pigalot.cobbleboosters.effect.ItemCardBattles.entriesFor(battle)
+            config.pvp = false
+            helper.check(entries.values.singleOrNull()?.get("spe") == 0.15) { "with pvp=true the speed card should apply: $entries" }
+        } finally {
+            battle.end()
+        }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun itemCardExpEvFriendshipForThatPokemonOnly(helper: GameTestHelper) {
+        val player = helper.player()
+        val (carded, plain) = helper.partyWith(player, "pikachu level=10", "eevee level=10")
+        wear(
+            player,
+            binderWithItems(itemCard("lucky_charm", "pokemon_experience" to 0.5, "ev_gain" to 1.0, "friendship_gain" to 1.0)),
+        )
+        fun exp(p: com.cobblemon.mod.common.pokemon.Pokemon): Int {
+            val e = com.cobblemon.mod.common.api.events.pokemon.ExperienceGainedEvent.Pre(p, com.cobblemon.mod.common.api.pokemon.experience.SidemodExperienceSource("test"), 100)
+            CobblemonEvents.EXPERIENCE_GAINED_EVENT_PRE.post(e)
+            return e.experience
+        }
+        helper.check(exp(carded) == 150) { "carded Pokémon should get +50% EXP, got ${exp(carded)}" }
+        helper.check(exp(plain) == 100) { "other Pokémon should be unaffected, got ${exp(plain)}" }
+
+        val f = com.cobblemon.mod.common.api.events.pokemon.FriendshipUpdatedEvent(carded, carded.friendship + 10, true)
+        CobblemonEvents.FRIENDSHIP_UPDATED.post(f)
+        helper.check(f.newFriendship == carded.friendship + 20) { "friendship gain should double: ${carded.friendship} -> ${f.newFriendship}" }
+
+        // Swap party order: the card follows the slot, not the Pokémon.
+        val party = com.cobblemon.mod.common.Cobblemon.storage.getParty(player)
+        party.swap(0, 1)
+        helper.check(exp(plain) == 150 && exp(carded) == 100) { "after swapping, slot 1 (now eevee) should get the bonus" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE, timeoutTicks = 200)
+    fun expShareGivesCardedPokemonAShare(helper: GameTestHelper) {
+        val player = helper.player()
+        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL)
+        val (fighter, sharer) = helper.partyWith(player, "charmander level=20", "bulbasaur level=5")
+        wear(player, binderWithItems(null, itemCard("study_notes", "exp_share" to 0.5)))
+        val wild = helper.pokemon("rattata level=3")
+        helper.level.addFreshEntity(wild)
+        val battle = (com.cobblemon.mod.common.battles.BattleBuilder.pve(player, wild) as? com.cobblemon.mod.common.battles.SuccessfulBattleStart)?.battle
+            ?: throw AssertionError("battle did not start")
+        try {
+            val before = sharer.experience
+            val source = com.cobblemon.mod.common.api.pokemon.experience.BattleExperienceSource(battle, emptyList())
+            CobblemonEvents.EXPERIENCE_GAINED_EVENT_POST.post(
+                com.cobblemon.mod.common.api.events.pokemon.ExperienceGainedEvent.Post(fighter, source, 200, fighter.level, fighter.level, mutableSetOf()),
+            )
+            helper.check(sharer.experience - before == 100) { "sharer should gain 50% of 200 EXP, gained ${sharer.experience - before}" }
+        } finally {
+            battle.end()
+        }
+        helper.succeed()
+    }
+
     // ---- card drops ------------------------------------------------------------------------------
 
     /** Always rolls 0: every chance succeeds. */

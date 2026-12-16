@@ -1,0 +1,17 @@
+{
+  "name": "Spotlight",
+  "category": "Cosmetic",
+  "rarity": "common",
+  "icon": "minecraft:glowstone_dust",
+  "color": "#F0E08A",
+  "weight": 12,
+  "description": [
+    "Always the star of the show."
+  ],
+  "effects": [
+    {
+      "effect": "cosmetic_glow",
+      "value": 1
+    }
+  ]
+}

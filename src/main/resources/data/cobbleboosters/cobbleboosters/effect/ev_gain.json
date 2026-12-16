@@ -1,0 +1,5 @@
+{
+  "type": "cobbleboosters:ev_gain",
+  "format": "percent",
+  "cap": 1.0
+}

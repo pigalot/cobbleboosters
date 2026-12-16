@@ -92,6 +92,7 @@ data class CardDisplaySyncPayload(
     val effects: List<EffectDisplay>,
     val boosters: List<BoosterDisplay> = emptyList(),
     val trainers: List<TrainerDisplay> = emptyList(),
+    val itemCards: List<TrainerDisplay> = emptyList(),
 ) : CustomPacketPayload {
     override fun type() = TYPE
 
@@ -102,6 +103,7 @@ data class CardDisplaySyncPayload(
             EffectDisplay.STREAM_CODEC.apply(ByteBufCodecs.list()), CardDisplaySyncPayload::effects,
             BoosterDisplay.STREAM_CODEC.apply(ByteBufCodecs.list()), CardDisplaySyncPayload::boosters,
             TrainerDisplay.STREAM_CODEC.apply(ByteBufCodecs.list()), CardDisplaySyncPayload::trainers,
+            TrainerDisplay.STREAM_CODEC.apply(ByteBufCodecs.list()), CardDisplaySyncPayload::itemCards,
             ::CardDisplaySyncPayload,
         )
     }
@@ -125,6 +127,9 @@ object CardDisplayRegistry {
     private var trainers: Map<ResourceLocation, TrainerDisplay> = emptyMap()
 
     @Volatile
+    private var itemCards: Map<ResourceLocation, TrainerDisplay> = emptyMap()
+
+    @Volatile
     var current: CardDisplaySyncPayload = CardDisplaySyncPayload(emptyList(), emptyList())
         private set
 
@@ -138,14 +143,15 @@ object CardDisplayRegistry {
             set.boosters.values.map { b ->
                 BoosterDisplay(b.id, b.name ?: "", b.color, b.cardCount, opener.cover(b, species)?.toString() ?: "")
             },
-            set.trainerCards.values.map { t ->
-                TrainerDisplay(
-                    t.id, t.name ?: "", t.category, t.description, t.color, t.icon?.toString() ?: "", t.rarity,
-                    t.effects.map { e -> dev.pigalot.cobbleboosters.card.CardEffect(e.effect, (e.range.start + e.range.endInclusive) / 2) },
-                )
-            },
+            set.trainerCards.values.map(::customDisplay),
+            set.itemCards.values.map(::customDisplay),
         )
     }
+
+    private fun customDisplay(t: TrainerCardDefinition) = TrainerDisplay(
+        t.id, t.name ?: "", t.category, t.description, t.color, t.icon?.toString() ?: "", t.rarity,
+        t.effects.map { e -> dev.pigalot.cobbleboosters.card.CardEffect(e.effect, (e.range.start + e.range.endInclusive) / 2) },
+    )
 
     fun update(payload: CardDisplaySyncPayload) {
         current = payload
@@ -153,9 +159,12 @@ object CardDisplayRegistry {
         effects = payload.effects.associateBy { it.id }
         boosters = payload.boosters.associateBy { it.id }
         trainers = payload.trainers.associateBy { it.id }
+        itemCards = payload.itemCards.associateBy { it.id }
     }
 
     fun trainer(id: ResourceLocation) = trainers[id]
+
+    fun itemCard(id: ResourceLocation) = itemCards[id]
 
     fun rarity(id: ResourceLocation) = rarities[id]
 

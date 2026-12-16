@@ -1,0 +1,17 @@
+{
+  "name": "Heart Charm",
+  "category": "Cosmetic",
+  "rarity": "common",
+  "icon": "minecraft:poppy",
+  "color": "#F08AA8",
+  "weight": 12,
+  "description": [
+    "Visibly adored."
+  ],
+  "effects": [
+    {
+      "effect": "cosmetic_hearts",
+      "value": 1
+    }
+  ]
+}

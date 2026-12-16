@@ -1,0 +1,17 @@
+{
+  "name": "Comfort Bell",
+  "category": "Training",
+  "rarity": "common",
+  "icon": "cobblemon:soothe_bell",
+  "color": "#E8B8C8",
+  "weight": 12,
+  "description": [
+    "Makes friends faster."
+  ],
+  "effects": [
+    {
+      "effect": "friendship_gain",
+      "value": 1.0
+    }
+  ]
+}

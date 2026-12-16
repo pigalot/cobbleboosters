@@ -8,6 +8,7 @@ import dev.pigalot.cobbleboosters.binder.BinderMenu
 import dev.pigalot.cobbleboosters.binder.BinderOpenData
 import dev.pigalot.cobbleboosters.card.CardData
 import dev.pigalot.cobbleboosters.card.PokemonCardItem
+import dev.pigalot.cobbleboosters.card.CustomCardKind
 import dev.pigalot.cobbleboosters.card.TrainerCardData
 import dev.pigalot.cobbleboosters.card.TrainerCardItem
 import dev.pigalot.cobbleboosters.data.parseId
@@ -44,6 +45,11 @@ object ModComponents {
         DataComponentType.builder<TrainerCardData>().persistent(TrainerCardData.CODEC).networkSynchronized(TrainerCardData.STREAM_CODEC).build(),
     )
 
+    val ITEM_CARD: DataComponentType<TrainerCardData> = Registry.register(
+        BuiltInRegistries.DATA_COMPONENT_TYPE, parseId("item_card"),
+        DataComponentType.builder<TrainerCardData>().persistent(TrainerCardData.CODEC).networkSynchronized(TrainerCardData.STREAM_CODEC).build(),
+    )
+
     /** Which booster definition a booster pack item opens. */
     val BOOSTER: DataComponentType<ResourceLocation> = Registry.register(
         BuiltInRegistries.DATA_COMPONENT_TYPE, parseId("booster"),
@@ -57,6 +63,11 @@ object ModItems {
     val TRAINER_CARD: TrainerCardItem = Registry.register(
         BuiltInRegistries.ITEM, parseId("trainer_card"),
         TrainerCardItem(Item.Properties().stacksTo(1)),
+    )
+
+    val ITEM_CARD: TrainerCardItem = Registry.register(
+        BuiltInRegistries.ITEM, parseId("item_card"),
+        TrainerCardItem(Item.Properties().stacksTo(1), CustomCardKind.ITEM),
     )
 
     val BOOSTER_PACK: BoosterPackItem = Registry.register(
@@ -91,6 +102,9 @@ object ModItems {
                 // One of each trainer card, with mid-range effect values.
                 CardDisplayRegistry.current.trainers.sortedBy { it.id.toString() }.forEach { t ->
                     out.accept(TrainerCardItem.stack(TrainerCardData(t.id, t.rarity, t.effects)))
+                }
+                CardDisplayRegistry.current.itemCards.sortedBy { it.id.toString() }.forEach { t ->
+                    out.accept(TrainerCardItem.stack(TrainerCardData(t.id, t.rarity, t.effects), CustomCardKind.ITEM))
                 }
             }
             .build(),

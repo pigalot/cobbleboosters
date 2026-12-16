@@ -1,0 +1,20 @@
+{
+  "name": "Lucky Charm",
+  "category": "Training",
+  "rarity": "rare",
+  "icon": "cobblemon:lucky_egg",
+  "color": "#E8D8A8",
+  "weight": 6,
+  "description": [
+    "Gets more out of every battle."
+  ],
+  "effects": [
+    {
+      "effect": "pokemon_experience",
+      "value": [
+        0.25,
+        0.4
+      ]
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "name": "Quick Reflex",
+  "category": "Held Item",
+  "rarity": "uncommon",
+  "icon": "cobblemon:quick_claw",
+  "color": "#C9A84A",
+  "weight": 8,
+  "description": [
+    "Sometimes moves first."
+  ],
+  "effects": [
+    {
+      "effect": "battle_quick",
+      "value": [
+        0.15,
+        0.2
+      ]
+    }
+  ]
+}

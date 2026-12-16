@@ -10,6 +10,8 @@ import dev.pigalot.cobbleboosters.data.CardDisplaySyncPayload
 import dev.pigalot.cobbleboosters.config.ModConfig
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
 import dev.pigalot.cobbleboosters.effect.CobblemonHooks
+import dev.pigalot.cobbleboosters.effect.ItemCardBattles
+import dev.pigalot.cobbleboosters.effect.ItemCardHooks
 import dev.pigalot.cobbleboosters.effect.SpawnLure
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModItems
@@ -56,6 +58,8 @@ object CobbleBoosters : ModInitializer {
         CobblemonHooks.register()
         SpawnLure.register()
         CardDrops.register()
+        ItemCardBattles.register()
+        ItemCardHooks.register()
         CommandRegistrationCallback.EVENT.register { dispatcher, _, _ -> CardCommands.register(dispatcher) }
     }
 

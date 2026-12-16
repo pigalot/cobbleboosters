@@ -1,0 +1,20 @@
+{
+  "name": "Study Notes",
+  "category": "Training",
+  "rarity": "uncommon",
+  "icon": "cobblemon:exp_share",
+  "color": "#5AA8A8",
+  "weight": 10,
+  "description": [
+    "Learns from the rest of the team."
+  ],
+  "effects": [
+    {
+      "effect": "exp_share",
+      "value": [
+        0.25,
+        0.4
+      ]
+    }
+  ]
+}

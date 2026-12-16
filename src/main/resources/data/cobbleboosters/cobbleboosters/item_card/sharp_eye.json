@@ -1,0 +1,17 @@
+{
+  "name": "Sharp Eye",
+  "category": "Held Item",
+  "rarity": "rare",
+  "icon": "cobblemon:scope_lens",
+  "color": "#8A5AC9",
+  "weight": 6,
+  "description": [
+    "Finds the weak spot."
+  ],
+  "effects": [
+    {
+      "effect": "battle_crit",
+      "value": 1
+    }
+  ]
+}

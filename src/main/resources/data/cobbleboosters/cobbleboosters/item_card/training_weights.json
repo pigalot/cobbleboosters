@@ -1,0 +1,17 @@
+{
+  "name": "Training Weights",
+  "category": "Training",
+  "rarity": "uncommon",
+  "icon": "cobblemon:power_weight",
+  "color": "#8A6A4A",
+  "weight": 8,
+  "description": [
+    "Builds strength faster."
+  ],
+  "effects": [
+    {
+      "effect": "ev_gain",
+      "value": 0.5
+    }
+  ]
+}

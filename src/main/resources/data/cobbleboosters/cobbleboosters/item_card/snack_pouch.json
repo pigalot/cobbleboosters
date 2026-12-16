@@ -1,0 +1,17 @@
+{
+  "name": "Snack Pouch",
+  "category": "Held Item",
+  "rarity": "rare",
+  "icon": "cobblemon:leftovers",
+  "color": "#B48C5A",
+  "weight": 6,
+  "description": [
+    "Nibbles a snack every turn."
+  ],
+  "effects": [
+    {
+      "effect": "battle_regen",
+      "value": 0.0625
+    }
+  ]
+}

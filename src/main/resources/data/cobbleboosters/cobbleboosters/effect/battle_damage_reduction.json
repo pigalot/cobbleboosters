@@ -1,0 +1,6 @@
+{
+  "type": "cobbleboosters:battle",
+  "stat": "damage_reduction",
+  "format": "percent",
+  "cap": 0.4
+}

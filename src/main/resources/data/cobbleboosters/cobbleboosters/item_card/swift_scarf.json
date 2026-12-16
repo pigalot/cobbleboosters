@@ -1,0 +1,20 @@
+{
+  "name": "Swift Scarf",
+  "category": "Held Item",
+  "rarity": "rare",
+  "icon": "cobblemon:choice_scarf",
+  "color": "#4AA8C9",
+  "weight": 6,
+  "description": [
+    "Light on its feet."
+  ],
+  "effects": [
+    {
+      "effect": "battle_spe",
+      "value": [
+        0.1,
+        0.15
+      ]
+    }
+  ]
+}

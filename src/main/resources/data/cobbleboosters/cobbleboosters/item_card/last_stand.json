@@ -1,0 +1,17 @@
+{
+  "name": "Last Stand",
+  "category": "Held Item",
+  "rarity": "double_rare",
+  "icon": "cobblemon:focus_sash",
+  "color": "#C94A4A",
+  "weight": 3,
+  "description": [
+    "Hangs on through one big hit."
+  ],
+  "effects": [
+    {
+      "effect": "battle_sash",
+      "value": 1
+    }
+  ]
+}

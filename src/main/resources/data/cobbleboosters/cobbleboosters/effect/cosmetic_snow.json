@@ -1,0 +1,8 @@
+{
+  "type": "cobbleboosters:cosmetic",
+  "kind": "particles",
+  "particle": "minecraft:snowflake",
+  "count": 2,
+  "format": "flat",
+  "cap": 1
+}

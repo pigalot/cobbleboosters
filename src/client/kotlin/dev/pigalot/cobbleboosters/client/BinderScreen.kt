@@ -36,41 +36,50 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         graphics.blit(TEXTURE, x, y, 0, 0, imageWidth, BinderMenu.ROWS * 18 + 17)
         graphics.blit(TEXTURE, x, y + BinderMenu.ROWS * 18 + 17, 0, 126, imageWidth, 96)
 
-        val slots = menu.trainerSlots
-        if (slots > 0) {
-            // Panel to the left of the main window, in the vanilla container colours.
-            val px = x + BinderMenu.TRAINER_X - PANEL_PAD - 1
-            val py = y + BinderMenu.TRAINER_Y - 12
-            val pw = 18 + PANEL_PAD * 2
-            val ph = slots * 18 + 12 + PANEL_PAD
-            graphics.fill(px - 1, py - 1, px + pw + 1, py + ph + 1, 0xFF000000.toInt())
-            graphics.fill(px, py, px + pw, py + ph, 0xFFC6C6C6.toInt())
-            graphics.fill(px, py, px + pw - 1, py + 1, 0xFFFFFFFF.toInt())
-            graphics.fill(px, py, px + 1, py + ph - 1, 0xFFFFFFFF.toInt())
-            for (i in 0 until slots) {
-                graphics.blitSprite(SLOT, x + BinderMenu.TRAINER_X - 1, y + BinderMenu.TRAINER_Y + i * 18 - 1, 18, 18)
-            }
-        }
+        if (menu.trainerSlots > 0) column(graphics, x + BinderMenu.TRAINER_X, y + BinderMenu.TRAINER_Y, menu.trainerSlots)
+        column(graphics, x + BinderMenu.ITEM_X, y + BinderMenu.ITEM_Y, BinderMenu.ITEM_SLOTS)
+    }
+
+    /** A side panel of [slots] slots in the vanilla container colours, slot area starting at ([sx], [sy]). */
+    private fun column(graphics: GuiGraphics, sx: Int, sy: Int, slots: Int) {
+        val px = sx - PANEL_PAD - 1
+        val py = sy - 12
+        val pw = 18 + PANEL_PAD * 2
+        val ph = slots * 18 + 12 + PANEL_PAD
+        graphics.fill(px - 1, py - 1, px + pw + 1, py + ph + 1, 0xFF000000.toInt())
+        graphics.fill(px, py, px + pw, py + ph, 0xFFC6C6C6.toInt())
+        graphics.fill(px, py, px + pw - 1, py + 1, 0xFFFFFFFF.toInt())
+        graphics.fill(px, py, px + 1, py + ph - 1, 0xFFFFFFFF.toInt())
+        for (i in 0 until slots) graphics.blitSprite(SLOT, sx - 1, sy + i * 18 - 1, 18, 18)
+    }
+
+    private fun smallText(graphics: GuiGraphics, text: Component, x: Int, y: Int) {
+        graphics.pose().pushPose()
+        graphics.pose().translate(x.toFloat(), y.toFloat(), 0f)
+        graphics.pose().scale(0.5f, 0.5f, 1f)
+        graphics.drawString(font, text, 0, 0, 0x404040, false)
+        graphics.pose().popPose()
     }
 
     override fun renderLabels(graphics: GuiGraphics, mouseX: Int, mouseY: Int) {
         super.renderLabels(graphics, mouseX, mouseY)
         if (menu.trainerSlots > 0) {
-            val label = Component.translatable("container.cobbleboosters.binder.trainers")
-            val scale = 0.5f
-            graphics.pose().pushPose()
-            graphics.pose().translate((BinderMenu.TRAINER_X - 2).toFloat(), (BinderMenu.TRAINER_Y - 8).toFloat(), 0f)
-            graphics.pose().scale(scale, scale, 1f)
-            graphics.drawString(font, label, 0, 0, 0x404040, false)
-            graphics.pose().popPose()
+            smallText(graphics, Component.translatable("container.cobbleboosters.binder.trainers"), BinderMenu.TRAINER_X - 2, BinderMenu.TRAINER_Y - 8)
+        }
+        smallText(graphics, Component.translatable("container.cobbleboosters.binder.party"), BinderMenu.ITEM_X - 2, BinderMenu.ITEM_Y - 8)
+        // Party slot numbers beside each item card slot.
+        for (i in 0 until BinderMenu.ITEM_SLOTS) {
+            smallText(graphics, Component.literal("${i + 1}"), BinderMenu.ITEM_X + 18, BinderMenu.ITEM_Y + i * 18 + 6)
         }
     }
 
-    /** Clicks on the trainer column are inside the menu, even though it is outside the vanilla background. */
+    private fun inColumn(mouseX: Double, mouseY: Double, sx: Int, sy: Int, slots: Int) =
+        mouseX >= sx - PANEL_PAD - 1 && mouseX < sx + 18 + PANEL_PAD && mouseY >= sy - 12 && mouseY < sy + slots * 18 + PANEL_PAD
+
+    /** Clicks on the side columns are inside the menu, even though they are outside the vanilla background. */
     override fun hasClickedOutside(mouseX: Double, mouseY: Double, left: Int, top: Int, button: Int): Boolean {
-        val inTrainerColumn = menu.trainerSlots > 0 &&
-            mouseX >= left + BinderMenu.TRAINER_X - PANEL_PAD - 1 && mouseX < left + BinderMenu.TRAINER_X + 18 + PANEL_PAD &&
-            mouseY >= top + BinderMenu.TRAINER_Y - 12 && mouseY < top + BinderMenu.TRAINER_Y + menu.trainerSlots * 18 + PANEL_PAD
-        return !inTrainerColumn && super.hasClickedOutside(mouseX, mouseY, left, top, button)
+        val inside = (menu.trainerSlots > 0 && inColumn(mouseX, mouseY, left + BinderMenu.TRAINER_X, top + BinderMenu.TRAINER_Y, menu.trainerSlots)) ||
+            inColumn(mouseX, mouseY, left + BinderMenu.ITEM_X, top + BinderMenu.ITEM_Y, BinderMenu.ITEM_SLOTS)
+        return !inside && super.hasClickedOutside(mouseX, mouseY, left, top, button)
     }
 }

@@ -20,6 +20,7 @@ data class SpeciesEntry(val id: ResourceLocation, val dex: Int, val info: Specie
 sealed interface PulledCard {
     data class Pokemon(val card: CardData) : PulledCard
     data class Trainer(val card: TrainerCardData) : PulledCard
+    data class Item(val card: TrainerCardData) : PulledCard
 }
 
 fun List<PulledCard>.pokemonCards() = filterIsInstance<PulledCard.Pokemon>().map { it.card }
@@ -49,9 +50,11 @@ class BoosterOpener(private val data: CardDataSet, private val roller: CardRolle
 
         for (slot in booster.slots) repeat(slot.count) {
             if (slot.chance < 1.0 && random.nextDouble() >= slot.chance) return@repeat
-            if (slot.trainer) {
-                pickTrainer(slot, booster.duplicates, usedTrainers, random)?.let { def ->
-                    cards += PulledCard.Trainer(TrainerCardData.roll(def, random))
+            if (slot.trainer || slot.itemCard) {
+                val defs = if (slot.itemCard) data.itemCards else data.trainerCards
+                pickTrainer(slot, defs, booster.duplicates, usedTrainers, random)?.let { def ->
+                    val rolled = TrainerCardData.roll(def, random)
+                    cards += if (slot.itemCard) PulledCard.Item(rolled) else PulledCard.Trainer(rolled)
                     usedTrainers += def.id
                 }
                 return@repeat
@@ -75,8 +78,10 @@ class BoosterOpener(private val data: CardDataSet, private val roller: CardRolle
     }
 
     /** A trainer card for a trainer slot: from the slot's list (or all), within its rarity limits, by weight. */
-    private fun pickTrainer(slot: BoosterSlot, duplicates: Boolean, used: Set<ResourceLocation>, random: Random): TrainerCardDefinition? {
-        var candidates = data.trainerCards.values.filter { t ->
+    private fun pickTrainer(
+        slot: BoosterSlot, defs: Map<ResourceLocation, TrainerCardDefinition>, duplicates: Boolean, used: Set<ResourceLocation>, random: Random,
+    ): TrainerCardDefinition? {
+        var candidates = defs.values.filter { t ->
             (slot.trainerCards == null || t.id in slot.trainerCards) && t.weight > 0
         }
         slot.rarityWeights?.let { w -> candidates = candidates.filter { it.rarity in w.keys } }

@@ -1,0 +1,24 @@
+{
+  "name": "Sturdy Vest",
+  "category": "Held Item",
+  "rarity": "rare",
+  "icon": "cobblemon:assault_vest",
+  "color": "#6B8A5A",
+  "weight": 6,
+  "description": [
+    "Shrugs off special hits."
+  ],
+  "effects": [
+    {
+      "effect": "battle_spd",
+      "value": [
+        0.08,
+        0.12
+      ]
+    },
+    {
+      "effect": "battle_def",
+      "value": 0.05
+    }
+  ]
+}

@@ -47,19 +47,68 @@ object EffectTypes {
     /** Shifts dropped cards towards rarer: each rarity's weight x (1 + total)^rank. Optional `trigger`. */
     val CARD_DROP_LUCK: ResourceLocation = parseId("card_drop_luck")
 
+    // ---- Pokémon effects: only on item cards, they act on the Pokémon in the card's party slot --------------------
+
+    /**
+     * In battle (Showdown), for that Pokémon. Param `stat`:
+     * - `atk`, `def`, `spa`, `spd`, `spe`: stat x (1 + value)
+     * - `accuracy`, `evasion`: accuracy of its moves x (1 + value) / accuracy of moves against it / (1 + value)
+     * - `power`: damage it deals x (1 + value); `damage_reduction`: damage it takes x (1 - value)
+     * - `crit`: + crit stages; `regen`: heals value x max HP each turn; `quick`: chance to move first in its bracket
+     * - `sash`: survives one hit from full HP; `balloon`: immune to Ground moves until hit (value >= 1 turns these on)
+     */
+    val BATTLE: ResourceLocation = parseId("battle")
+    val BATTLE_STATS = setOf("atk", "def", "spa", "spd", "spe", "accuracy", "evasion", "power", "damage_reduction", "crit", "regen", "quick", "sash", "balloon")
+
+    /** EXP that Pokémon gains x (1 + value). */
+    val POKEMON_EXPERIENCE: ResourceLocation = parseId("pokemon_experience")
+
+    /** That Pokémon also gains value x the battle EXP the rest of the party gains (an Exp. Share for one Pokémon). */
+    val EXP_SHARE: ResourceLocation = parseId("exp_share")
+
+    /** EVs that Pokémon gains x (1 + value). */
+    val EV_GAIN: ResourceLocation = parseId("ev_gain")
+
+    /** Friendship that Pokémon gains x (1 + value). */
+    val FRIENDSHIP_GAIN: ResourceLocation = parseId("friendship_gain")
+
+    /**
+     * Looks only. Param `kind`: `particles` (with `particle`, a particle type id, and optional `count`), `glow`
+     * (outline while sent out), or `aspect` (with `aspect`: a Cobblemon aspect a resource pack can use; not saved).
+     */
+    val COSMETIC: ResourceLocation = parseId("cosmetic")
+
+    val POKEMON_TYPES: Set<ResourceLocation> = setOf(BATTLE, POKEMON_EXPERIENCE, EXP_SHARE, EV_GAIN, FRIENDSHIP_GAIN, COSMETIC)
+
     val PLANNED: Set<ResourceLocation> = emptySet()
 
     val ACTIVE: Set<ResourceLocation> = setOf(
         ATTRIBUTE, MOB_EFFECT, CATCH_RATE, SHINY_CHANCE, EXPERIENCE, SPAWN_LURE, CARD_DROP_CHANCE, CARD_DROP_LUCK,
-    )
+    ) + POKEMON_TYPES
 
     fun isActive(type: ResourceLocation) = type in ACTIVE
+
+    fun isPokemonEffect(type: ResourceLocation) = type in POKEMON_TYPES
 
     /** Checks an effect definition; returns an error message or null. */
     fun validate(def: EffectDefinition): String? = try {
         when (def.type) {
             ATTRIBUTE -> AttributeBinding.of(def).let { null }
             MOB_EFFECT -> mobEffect(def).let { null }
+            BATTLE -> {
+                val stat = def.params.get("stat")?.asString
+                if (stat in BATTLE_STATS) null else "battle effect needs \"stat\": one of $BATTLE_STATS"
+            }
+            COSMETIC -> when (def.params.get("kind")?.asString) {
+                "glow" -> null
+                "aspect" -> if (def.params.get("aspect")?.asString.isNullOrBlank()) "cosmetic aspect needs \"aspect\"" else null
+                "particles" -> {
+                    val id = ResourceLocation.parse(def.params.get("particle")?.asString ?: throw IllegalArgumentException("cosmetic particles need \"particle\""))
+                    val type = BuiltInRegistries.PARTICLE_TYPE.get(id) ?: throw IllegalArgumentException("unknown particle $id")
+                    if (type !is net.minecraft.core.particles.SimpleParticleType) "particle $id needs extra options; use a simple particle" else null
+                }
+                else -> "cosmetic effect needs \"kind\": particles, glow or aspect"
+            }
             in ACTIVE, in PLANNED -> null
             else -> "unknown effect type ${def.type}"
         }

@@ -1,0 +1,5 @@
+{
+  "type": "cobbleboosters:pokemon_experience",
+  "format": "percent",
+  "cap": 1.0
+}

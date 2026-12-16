@@ -1,9 +1,6 @@
 package dev.pigalot.cobbleboosters.card
 
-import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
-import dev.pigalot.cobbleboosters.registry.ModComponents
-import dev.pigalot.cobbleboosters.registry.ModItems
 import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
@@ -14,37 +11,43 @@ import net.minecraft.world.item.TooltipFlag
 import java.util.Optional
 import kotlin.random.Random
 
-/** One item for every trainer card; [ModComponents.TRAINER_CARD] says which. Goes in the binder's trainer slots. */
-class TrainerCardItem(properties: Properties) : Item(properties) {
+/**
+ * The item for hand-designed cards: trainer cards and item cards (see [CustomCardKind]). The card's data component
+ * says which definition it is and holds its rolled effect values.
+ */
+class TrainerCardItem(properties: Properties, val kind: CustomCardKind = CustomCardKind.TRAINER) : Item(properties) {
 
     override fun getName(stack: ItemStack): Component {
-        val data = stack.get(ModComponents.TRAINER_CARD) ?: return super.getName(stack)
+        val data = stack.get(kind.component) ?: return super.getName(stack)
         val color = CardDisplayRegistry.rarity(data.rarity)?.color ?: 0xFFFFFF
-        return name(data.trainer).copy().withStyle { it.withColor(color) }
+        return name(data.trainer, kind).copy().withStyle { it.withColor(color) }
     }
 
     override fun getTooltipImage(stack: ItemStack): Optional<TooltipComponent> =
-        Optional.ofNullable(stack.get(ModComponents.TRAINER_CARD)?.let(::TrainerCardTooltipData))
+        Optional.ofNullable(stack.get(kind.component)?.let { TrainerCardTooltipData(it, kind) })
 
     override fun appendHoverText(stack: ItemStack, context: TooltipContext, tooltip: MutableList<Component>, flag: TooltipFlag) {
-        val data = stack.get(ModComponents.TRAINER_CARD) ?: return
-        val display = CardDisplayRegistry.trainer(data.trainer)
+        val data = stack.get(kind.component) ?: return
+        val display = kind.display(data.trainer)
         val rarity = CardDisplayRegistry.rarity(data.rarity)
         val header = Component.empty()
         if (!rarity?.symbol.isNullOrEmpty()) header.append(rarity!!.symbol + " ")
-        header.append(CardDisplayRegistry.rarityName(data.rarity)).append(" · ").append(categoryText(display?.category ?: "Trainer"))
+        header.append(CardDisplayRegistry.rarityName(data.rarity)).append(" · ").append(categoryText(display?.category ?: kind.defaultCategory))
         tooltip += header.withStyle { it.withColor(rarity?.color ?: 0xAAAAAA) }
         display?.description?.forEach { tooltip += textOrKey(it).copy().withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC) }
         for (effect in data.effects) {
             tooltip += CardDisplayRegistry.effectLine(effect.effect, effect.value).withStyle(ChatFormatting.BLUE)
         }
+        if (kind == CustomCardKind.ITEM) {
+            tooltip += Component.translatable("tooltip.cobbleboosters.item_card.hint").withStyle(ChatFormatting.DARK_GRAY)
+        }
         if (flag.isAdvanced) tooltip += Component.literal(data.trainer.toString()).withStyle(ChatFormatting.DARK_GRAY)
     }
 
     companion object {
-        fun name(id: ResourceLocation): Component {
-            val fallback = CardDisplayRegistry.trainer(id)?.name?.takeIf { it.isNotEmpty() } ?: id.path
-            return Component.translatableWithFallback("cobbleboosters.trainer.${id.namespace}.${id.path}", fallback)
+        fun name(id: ResourceLocation, kind: CustomCardKind = CustomCardKind.TRAINER): Component {
+            val fallback = kind.display(id)?.name?.takeIf { it.isNotEmpty() } ?: id.path
+            return Component.translatableWithFallback("${kind.langPrefix}.${id.namespace}.${id.path}", fallback)
         }
 
         fun categoryText(category: String): Component =
@@ -53,15 +56,15 @@ class TrainerCardItem(properties: Properties) : Item(properties) {
         /** Description lines may be lang keys; plain text is shown as is. */
         fun textOrKey(s: String): Component = Component.translatableWithFallback(s, s)
 
-        fun create(id: ResourceLocation, random: Random = Random.Default): ItemStack? {
-            val def = CardDataManager.data.trainerCards[id] ?: return null
-            return stack(TrainerCardData.roll(def, random))
+        fun create(id: ResourceLocation, kind: CustomCardKind = CustomCardKind.TRAINER, random: Random = Random.Default): ItemStack? {
+            val def = kind.definitions()[id] ?: return null
+            return stack(TrainerCardData.roll(def, random), kind)
         }
 
-        fun stack(data: TrainerCardData): ItemStack =
-            ItemStack(ModItems.TRAINER_CARD).also { it.set(ModComponents.TRAINER_CARD, data) }
+        fun stack(data: TrainerCardData, kind: CustomCardKind = CustomCardKind.TRAINER): ItemStack =
+            ItemStack(kind.item).also { it.set(kind.component, data) }
     }
 }
 
-/** Tooltip image data for a trainer card (large preview on the client). */
-data class TrainerCardTooltipData(val card: TrainerCardData) : TooltipComponent
+/** Tooltip image data for a trainer or item card (large preview on the client). */
+data class TrainerCardTooltipData(val card: TrainerCardData, val kind: CustomCardKind = CustomCardKind.TRAINER) : TooltipComponent

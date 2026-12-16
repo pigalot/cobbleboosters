@@ -94,6 +94,9 @@ dependencies {
     modCompileOnly("com.cobblemon:mod:${property("cobblemon_version")}") { isTransitive = false }
     modImplementation("com.cobblemon:fabric:${property("cobblemon_version")}")
 
+    // Item card battle effects talk to Cobblemon's GraalJS Showdown (bundled in Cobblemon at runtime).
+    compileOnly("org.graalvm.sdk:graal-sdk:22.3.0")
+
     // The binder is worn in an Accessories slot.
     modImplementation("io.wispforest:accessories-fabric:${property("accessories_version")}")
 

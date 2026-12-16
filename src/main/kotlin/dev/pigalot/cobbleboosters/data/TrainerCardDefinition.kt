@@ -28,7 +28,10 @@ data class TrainerCardDefinition(
     val icon: ResourceLocation?,
 ) {
     companion object {
-        fun parse(id: ResourceLocation, o: JsonObject, rarityIds: Set<ResourceLocation>, effectIds: Set<ResourceLocation>): TrainerCardDefinition {
+        fun parse(
+            id: ResourceLocation, o: JsonObject, rarityIds: Set<ResourceLocation>, effectIds: Set<ResourceLocation>,
+            defaultCategory: String = "Trainer",
+        ): TrainerCardDefinition {
             val rarity = parseId(o.get("rarity")?.asString ?: "common").also { require(it in rarityIds) { "unknown rarity $it" } }
             val effects = o.getAsJsonArray("effects")?.map { el ->
                 val e = el.asJsonObject
@@ -39,7 +42,7 @@ data class TrainerCardDefinition(
             return TrainerCardDefinition(
                 id = id,
                 name = o.get("name")?.asString,
-                category = o.get("category")?.asString ?: "Trainer",
+                category = o.get("category")?.asString ?: defaultCategory,
                 description = when (val d = o.get("description")) {
                     null -> emptyList()
                     else -> if (d.isJsonArray) d.asJsonArray.map { it.asString } else listOf(d.asString)

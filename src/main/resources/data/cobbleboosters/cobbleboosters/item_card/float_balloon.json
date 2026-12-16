@@ -1,0 +1,17 @@
+{
+  "name": "Float Balloon",
+  "category": "Held Item",
+  "rarity": "uncommon",
+  "icon": "cobblemon:air_balloon",
+  "color": "#E0C04A",
+  "weight": 8,
+  "description": [
+    "Drifts over Ground moves until popped."
+  ],
+  "effects": [
+    {
+      "effect": "battle_balloon",
+      "value": 1
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "type": "cobbleboosters:battle",
+  "stat": "regen",
+  "format": "percent",
+  "cap": 0.125
+}
