@@ -49,6 +49,11 @@ Package `dev.pigalot.cobbleboosters`:
 
 Client code (`src/client`, package `...client`): the screens, `CardRenderer` and `CardStyle` for drawing cards, and `ModelArtBaker`, which renders a Cobblemon model to a texture once so cards don't draw 3D models every frame.
 
+Screens follow Cobblemon's look and are drawn in code, not from texture files, using `client.ui`:
+- `Paint` draws plates, wells, buttons, dot fills and icons as pixel art. A screen paints its static background once into a `PaintedTexture`, and repaints it only when something it shows changes (tier, page, party, add-ons). Buttons are drawn every frame.
+- `ScaledContainerScreen` lays a screen out at a fixed size in GUI pixels and draws it at the player's GUI Scale. When it doesn't fit, it uses the largest whole number of screen pixels per GUI pixel that does fit, so the pixel art and text stay crisp. Small labels use 3/4 size only where that lands on whole pixels.
+- `binder.BinderLayout` holds the binder screen's positions. The menu's slots and the screen's drawing both read it. Card slots are drawn and hit-tested at card size: the screen overrides `renderSlot` and `isHovering`.
+
 ## Rules the code follows
 
 - **The server decides.** Rolls, crafting, grading and collection changes all happen on the server. The client sends a button press or a payload, and the server checks it before acting.

@@ -82,7 +82,7 @@ loom {
             client()
             displayName.set("Client Test")
             systemProperties.put("cobbleboosters.clienttest", "true")
-            programArguments.addAll("--width", "1280", "--height", "720")
+            programArguments.addAll("--width", System.getProperty("cbtest.width", "1920"), "--height", System.getProperty("cbtest.height", "1080"))
             runDirectory.set(file("build/clienttest"))
             sourceSet.set(clienttest.name)
         }

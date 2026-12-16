@@ -52,7 +52,7 @@ You can open it two ways:
 - the **Card Cabinet** block
 - the **Collection** tab of a binder that has the **Collection Link** add-on
 
-In the collection, click a card to take it, and click an empty spot while holding a card to store it. Shift-click a card in your inventory to store it, or press **Deposit inventory cards** to store every card you are carrying. The filters on the left search by name or effect, kind, rarity and effect type.
+In the collection, click a card to take it, and click an empty spot while holding a card to store it. In a binder, the right-hand column shows one of its pages, so you can move cards between the binder and the collection; the arrows above it turn the page. Shift-click a card in your inventory to store it, or press **Deposit inventory cards** to store every card you are carrying. The filters on the left search by name or effect, kind, rarity and effect type.
 
 ## The Card Workbench
 
