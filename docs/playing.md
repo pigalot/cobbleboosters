@@ -26,7 +26,7 @@ Craft a binder from a book, leather and string. Use it to open it, and put cards
 - **Trainer cards** go in the column on the left.
 - **Item cards** go in the party column on the right. Slot 1 boosts the first Pokémon in your party, slot 2 the second, and so on. If you reorder your party, the boost follows the slot.
 
-The cards only count while the binder is worn in the **Card Binder** accessory slot. To change the cards, take the binder off, open it, then put it back on. The box in the bottom right of the binder screen shows the totals the binder gives.
+The cards only count while the binder is worn in the **Card Binder** accessory slot. To put it on, open the Accessories screen and place the binder in that slot. Right-clicking a binder always opens it; it never puts it on. To change the cards, take the binder off, open it, then put it back on. The box in the bottom right of the binder screen shows the totals the binder gives.
 
 Only one card per Pokémon species counts: the rarest, then the one with the most effects. The same goes for trainer cards. Most effects have a cap, so stacking the same effect stops helping after a point.
 

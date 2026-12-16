@@ -290,6 +290,31 @@ class CobbleBoostersGameTests : FabricGameTest {
 
     // ---- binder menu -----------------------------------------------------------------------------
 
+    // Found by scripted clients on the pack test server. With Accessories' "equip on right-click" setting (what real
+    // clients send), right-clicking a binder put it on, or swapped it with the worn one, instead of opening it.
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun rightClickOpensTheBinder(helper: GameTestHelper) {
+        val player = helper.player()
+        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL)
+        val capability = AccessoriesCapability.get(player)!!
+        capability.holder.equipControl(io.wispforest.accessories.impl.PlayerEquipControl.MUST_NOT_CROUCH)
+        val slot = capability.containers[ActiveCardEffects.SLOT]!!.accessories
+        for (worn in listOf(null, binder(tier = "leather"))) {
+            wear(player, worn)
+            val book = binder()
+            player.inventory.setItem(0, book)
+            player.inventory.selected = 0
+            player.gameMode.useItem(player, player.serverLevel(), book, net.minecraft.world.InteractionHand.MAIN_HAND)
+            val label = if (worn == null) "with the binder slot empty" else "while wearing another binder"
+            helper.check(player.containerMenu is BinderMenu) { "right-click $label should open the binder, menu is ${player.containerMenu}" }
+            helper.check(player.mainHandItem === book) { "right-click $label should leave the binder in hand" }
+            helper.check(if (worn == null) slot.getItem(0).isEmpty else slot.getItem(0) === worn) { "right-click $label changed the worn binder" }
+            player.closeContainer()
+        }
+        wear(player, null)
+        helper.succeed()
+    }
+
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
     fun binderMenuOnlyTakesCardsAndSaves(helper: GameTestHelper) {
         val player = helper.player()

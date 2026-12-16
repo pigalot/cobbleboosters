@@ -35,6 +35,7 @@ object CobbleBoosters : ModInitializer {
         ModComponents.init()
         dev.pigalot.cobbleboosters.registry.ModBlocks.init()
         ModItems.init()
+        io.wispforest.accessories.api.AccessoriesAPI.registerAccessory(ModItems.BINDER, dev.pigalot.cobbleboosters.binder.BinderAccessory)
         ModMenus.init()
         dev.pigalot.cobbleboosters.registry.ModRecipes.init()
         dev.pigalot.cobbleboosters.collection.CollectionService.register()
