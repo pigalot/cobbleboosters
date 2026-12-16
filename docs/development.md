@@ -5,7 +5,7 @@ This page is for people changing the code. It assumes you know Kotlin and have m
 ## Setup
 
 - JDK 21. Gradle uses the `JAVA_HOME` JDK, so point it at a 21 before running anything.
-- The build uses Architectury Loom with official Mojang mappings and split source sets.
+- The build uses Gradle 9.9 and Architectury Loom 1.17, with official Mojang mappings and split source sets. Loom 1.17 is needed because the FTB mods in the pack were built with it; older Loom refuses their jars.
 - Versions are pinned in `gradle.properties` to match the APS Winter Wonderland modpack. Don't bump them unless the pack does.
 
 ## Gradle tasks
@@ -42,7 +42,7 @@ Package `dev.pigalot.cobbleboosters`:
 | `card` | Card items and their data components. `CardRoller` rolls rarity and effects. `CardStatus` is grade, finish, shiny and lock. `CardDrops` handles Pokémon dropping their card. |
 | `effect` | Turning cards into effects. `ActiveCardEffects` totals the worn binder once a second and applies attributes and potion effects. `CobblemonHooks`, `ItemCardHooks`, `ItemCardBattles` and `SpawnLure` read those totals from Cobblemon events. |
 | `binder` | The binder item, its menu, tiers and the upgrade recipe. |
-| `collection` | The card collection and the per-player wallet, saved as world data in `CollectionStore`. `TeamLookup` reads FTB Teams by reflection, so FTB Teams isn't a build dependency. |
+| `collection` | The card collection and the per-player wallet, saved as world data in `CollectionStore`. `TeamLookup` reads FTB Teams by reflection, so the mod jar doesn't depend on it. FTB Teams, FTB Library and Architectury API are on the compile classpath and in dev runs only, so `FtbTeamsGameTests` can check the reflection against real party teams. |
 | `booster` | Booster items and `BoosterOpener`, which rolls a pack's contents. |
 | `economy` | `EconomyRules` has the dust, merge, trade-up, grading and meta card rules. `EconomyService` applies them to items and wallets. `WorkbenchMenu` and `Workbenches` are the menu and the two blocks. |
 | `command`, `config`, `registry` | Commands, the server config file, and registration of items, blocks, components, menus and recipes. |
@@ -72,7 +72,7 @@ These rules come from problems found in review; `RobustnessGameTests` checks mos
 
 ## Game test batches
 
-Game tests run side by side in one world. Cobblemon won't spawn into chunks that already hold enough Pokémon, so a test that depends on spawning (`spawnLureRespectsMaxAndCooldown`) runs alone in its own `batch`, and battle tests run in the `battles` batch. A test that puts Pokémon in the world removes them when it ends.
+Game tests run side by side in one world. Cobblemon won't spawn into chunks that already hold enough Pokémon, so a test that depends on spawning (`spawnLureRespectsMaxAndCooldown`) runs alone in its own `batch`, and battle tests run in the `battles` batch. The real FTB Teams tests run in `ftb_teams`, apart from the tests that stand in for FTB Teams with `TeamLookup.override`. A test that puts Pokémon in the world removes them when it ends.
 
 The test server sometimes logs a `ConcurrentModificationException` from chunk unloading after all tests have passed. It happened on the commit before the battle tests too, comes from Minecraft's shutdown, and doesn't affect results.
 

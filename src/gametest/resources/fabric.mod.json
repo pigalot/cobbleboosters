@@ -18,6 +18,10 @@
       {
         "adapter": "kotlin",
         "value": "dev.pigalot.cobbleboosters.gametest.RobustnessGameTests"
+      },
+      {
+        "adapter": "kotlin",
+        "value": "dev.pigalot.cobbleboosters.gametest.FtbTeamsGameTests"
       }
     ]
   },

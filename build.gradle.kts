@@ -3,11 +3,11 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 // Based on the official Cobblemon MDK (fabric-kotlin), bumped to the pack's versions.
 plugins {
     id("java")
-    id("dev.architectury.loom") version ("1.11-SNAPSHOT")
-    id("architectury-plugin") version ("3.4-SNAPSHOT")
+    id("dev.architectury.loom") version ("1.17-SNAPSHOT")
+    id("architectury-plugin") version ("3.5-SNAPSHOT")
     kotlin("jvm") version ("2.5.0")
     // Lint: `gradlew ktlintCheck` (part of `check`/`build`); `gradlew ktlintFormat` fixes what it can. Rules: .editorconfig.
-    id("org.jlleitschuh.gradle.ktlint") version ("12.1.2")
+    id("org.jlleitschuh.gradle.ktlint") version ("15.0.1")
 }
 
 group = property("mod_group") as String
@@ -54,19 +54,19 @@ loom {
     runs {
         create("gametest") {
             server()
-            name("Game Test")
-            vmArg("-Dfabric-api.gametest")
-            vmArg("-Dfabric-api.gametest.report-file=${layout.buildDirectory.get().asFile}/gametest/report.xml")
-            runDir("build/gametest")
-            source(gametest)
+            displayName.set("Game Test")
+            systemProperties.put("fabric-api.gametest", "")
+            systemProperties.put("fabric-api.gametest.report-file", "${layout.buildDirectory.get().asFile}/gametest/report.xml")
+            runDirectory.set(file("build/gametest"))
+            sourceSet.set(gametest.name)
         }
         create("clientTest") {
             client()
-            name("Client Test")
-            vmArg("-Dcobbleboosters.clienttest=true")
-            programArgs("--width", "1280", "--height", "720")
-            runDir("build/clienttest")
-            source(clienttest)
+            displayName.set("Client Test")
+            systemProperties.put("cobbleboosters.clienttest", "true")
+            programArguments.addAll("--width", "1280", "--height", "720")
+            runDirectory.set(file("build/clienttest"))
+            sourceSet.set(clienttest.name)
         }
     }
 }
@@ -87,7 +87,7 @@ repositories {
     }
 }
 
-val serverRunIcu: Configuration by configurations.creating {
+val serverRunIcu: Configuration = configurations.create("serverRunIcu") {
     isTransitive = false
 }
 
@@ -105,8 +105,15 @@ dependencies {
     // Item card battle effects talk to Cobblemon's GraalJS Showdown (bundled in Cobblemon at runtime).
     compileOnly("org.graalvm.sdk:graal-sdk:22.3.0")
 
-    // FTB Teams (shared team collection) is used through reflection only: its jars need a newer Loom than this
-    // project's, so it can't be a compile dependency. See collection/TeamLookup.kt.
+    // FTB Teams (shared team collection) is optional. The mod talks to it through reflection
+    // (collection/TeamLookup.kt) so the jar has no dependency on it. It is on the compile classpath only so game
+    // tests can create real party teams, and in dev runs so those tests run against the real mod. Versions match
+    // the pack. Nothing here ends up in the mod jar.
+    modCompileOnly("dev.ftb.mods:ftb-teams-fabric:${property("ftb_teams_version")}") { isTransitive = false }
+    modCompileOnly("dev.ftb.mods:ftb-library-fabric:${property("ftb_library_version")}") { isTransitive = false }
+    modLocalRuntime("dev.ftb.mods:ftb-teams-fabric:${property("ftb_teams_version")}") { isTransitive = false }
+    modLocalRuntime("dev.ftb.mods:ftb-library-fabric:${property("ftb_library_version")}") { isTransitive = false }
+    modLocalRuntime("dev.architectury:architectury-fabric:${property("architectury_version")}") { isTransitive = false }
 
     // The binder is worn in an Accessories slot.
     modImplementation("io.wispforest:accessories-fabric:${property("accessories_version")}")
@@ -123,6 +130,8 @@ dependencies {
 
     testImplementation("org.junit.jupiter:junit-jupiter-api:5.10.0")
     testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine:5.10.0")
+    // Gradle 9 no longer supplies the JUnit Platform launcher itself.
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.10.0")
 }
 
 tasks {
