@@ -188,6 +188,9 @@ object CollectionService {
 
     private fun revision(owner: UUID, team: Boolean) = revisions[owner to team] ?: 0
 
+    /** The current revision of a section. For tests and the pack test tools. */
+    fun revisionOf(owner: UUID, team: Boolean) = revision(owner, team)
+
     /** Records one change and sends it to everyone viewing that section (teammates included). */
     private fun changed(player: ServerPlayer, team: Boolean, op: Int, index: Int, stack: ItemStack) {
         CollectionStore.get(player.server).setDirty()

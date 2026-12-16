@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "cobbleboosters_packbot",
+  "version": "1.0.0",
+  "name": "CobbleBoosters Pack Bot",
+  "description": "Test-only. Scripted client for multiplayer checks on the pack test server. Never shipped.",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      { "adapter": "kotlin", "value": "dev.pigalot.cobbleboosters.packbot.PackBot" }
+    ]
+  },
+  "depends": {
+    "cobbleboosters": "*"
+  }
+}

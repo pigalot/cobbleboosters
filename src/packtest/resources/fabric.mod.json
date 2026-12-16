@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "cobbleboosters_packtest",
+  "version": "1.0.0",
+  "name": "CobbleBoosters Pack Test Tools",
+  "description": "Test-only. Commands that set up players for load runs on the pack test server. Works with or without CobbleBoosters installed. Never shipped.",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      {
+        "adapter": "kotlin",
+        "value": "dev.pigalot.cobbleboosters.packtest.PackTestTools"
+      }
+    ]
+  },
+  "depends": {
+    "cobblemon": "*"
+  },
+  "suggests": {
+    "cobbleboosters": "*"
+  }
+}

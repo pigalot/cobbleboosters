@@ -174,5 +174,17 @@ class CollectionMirror {
     companion object {
         /** Refuse absurd sizes from a bad packet rather than allocating them. */
         const val MAX_CARDS = 100_000
+
+        /**
+         * A short summary of a section's cards, in order, that the server and a client can both work out and compare.
+         * Used by the pack test tools to check that clients' copies match the server.
+         */
+        fun fingerprint(items: List<ItemStack>): String {
+            val text = items.joinToString("|") { stack ->
+                val card = stack.get(dev.pigalot.cobbleboosters.registry.ModComponents.CARD)
+                if (card == null) stack.item.toString() else "${card.species}/${card.rarity}/${card.effects.joinToString(",") { "${it.effect}=${it.value}" }}"
+            }
+            return "%08x:%d".format(text.hashCode(), items.size)
+        }
     }
 }

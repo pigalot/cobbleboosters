@@ -28,9 +28,21 @@ loom {
 // Test-only code. These source sets are never part of the mod jar (the jar is built from main + client only).
 // - gametest: Fabric GameTest suite, run headless with `gradlew runGametest`.
 // - clienttest: scripted client that builds a world, opens screens and takes screenshots (`gradlew runClientTest`).
+// - packtest: a separate test-only mod for the pack test server (../pack-test), with /cbtest commands that kit out
+//   players for load runs. Built as its own jar by `gradlew packtestJar`; never shipped.
+// - packbot: a separate test-only client mod for scripted clients on the pack test server. `gradlew packbotJar`.
 val gametest: SourceSet = sourceSets.create("gametest") {
     compileClasspath += sourceSets.main.get().compileClasspath + sourceSets.main.get().output
     runtimeClasspath += sourceSets.main.get().runtimeClasspath + sourceSets.main.get().output
+}
+val packtest: SourceSet = sourceSets.create("packtest") {
+    compileClasspath += sourceSets.main.get().compileClasspath + sourceSets.main.get().output
+    runtimeClasspath += sourceSets.main.get().runtimeClasspath + sourceSets.main.get().output
+}
+val packbot: SourceSet = sourceSets.create("packbot") {
+    val client = sourceSets.getByName("client")
+    compileClasspath += client.compileClasspath + client.output + sourceSets.main.get().output
+    runtimeClasspath += client.runtimeClasspath + client.output + sourceSets.main.get().output
 }
 val clienttest: SourceSet = sourceSets.create("clienttest") {
     val client = sourceSets.getByName("client")
@@ -49,6 +61,12 @@ loom {
         }
         register("cobbleboosters_clienttest") {
             sourceSet(clienttest)
+        }
+        register("cobbleboosters_packtest") {
+            sourceSet(packtest)
+        }
+        register("cobbleboosters_packbot") {
+            sourceSet(packbot)
         }
     }
     runs {
@@ -132,6 +150,29 @@ dependencies {
     testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine:5.10.0")
     // Gradle 9 no longer supplies the JUnit Platform launcher itself.
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.10.0")
+}
+
+// The pack test companion mod as a production (intermediary) jar: build/libs/cobbleboosters-packtest-<version>.jar.
+val packtestDevJar = tasks.register<Jar>("packtestDevJar") {
+    from(packtest.output)
+    archiveClassifier.set("packtest-dev")
+    destinationDirectory.set(layout.buildDirectory.dir("devlibs"))
+}
+tasks.register<net.fabricmc.loom.task.RemapJarTask>("packtestJar") {
+    inputFile.set(packtestDevJar.flatMap { it.archiveFile })
+    archiveBaseName.set("cobbleboosters-packtest")
+    archiveClassifier.set("")
+}
+
+val packbotDevJar = tasks.register<Jar>("packbotDevJar") {
+    from(packbot.output)
+    archiveClassifier.set("packbot-dev")
+    destinationDirectory.set(layout.buildDirectory.dir("devlibs"))
+}
+tasks.register<net.fabricmc.loom.task.RemapJarTask>("packbotJar") {
+    inputFile.set(packbotDevJar.flatMap { it.archiveFile })
+    archiveBaseName.set("cobbleboosters-packbot")
+    archiveClassifier.set("")
 }
 
 tasks {
