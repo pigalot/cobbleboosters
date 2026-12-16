@@ -245,7 +245,13 @@ data class EconomyData(
                         null
                     }
                 }.toMap()
-            val base = settings?.takeIf { it.isJsonObject }?.let { parseSettings(it.asJsonObject, rarities, errors) } ?: EMPTY
+            // A broken settings file turns the economy off (and is reported) rather than failing the whole data load.
+            val base = try {
+                settings?.takeIf { it.isJsonObject }?.let { parseSettings(it.asJsonObject, rarities, errors) } ?: EMPTY
+            } catch (e: Exception) {
+                errors += "economy settings: ${e.message}"
+                EMPTY
+            }
             val foils = each("foil", foilJson) { id, o -> parseFoil(id, o, rarities) }
             val metas = each("meta_card", metaJson) { id, o -> parseMeta(id, o, rarities, foils.keys) }
             val addons = each("binder_addon", addonJson) { id, o -> parseAddon(id, o) }

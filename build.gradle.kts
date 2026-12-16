@@ -168,10 +168,11 @@ tasks {
         options.encoding = "UTF-8"
     }
 
-    compileKotlin {
+    // Every source set (main, client and the test sets). Keep the build warning-free: fix a warning, or suppress it
+    // with a comment saying why.
+    withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_21)
-            // Keep the build warning-free: fix a warning, or suppress it with a comment saying why.
             allWarningsAsErrors.set(true)
         }
     }

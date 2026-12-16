@@ -14,6 +14,10 @@
       {
         "adapter": "kotlin",
         "value": "dev.pigalot.cobbleboosters.gametest.EconomyGameTests"
+      },
+      {
+        "adapter": "kotlin",
+        "value": "dev.pigalot.cobbleboosters.gametest.RobustnessGameTests"
       }
     ]
   },

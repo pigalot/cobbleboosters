@@ -16,6 +16,7 @@ import net.minecraft.network.codec.StreamCodec
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.item.ItemStack
+import java.util.UUID
 
 /** Client -> server: take a card out of the collection, store the carried card, or deposit every card in the inventory. */
 data class CollectionActionPayload(val action: Int, val team: Boolean, val index: Int, val expect: ItemStack) : CustomPacketPayload {
@@ -26,6 +27,9 @@ data class CollectionActionPayload(val action: Int, val team: Boolean, val index
         const val STORE_CARRIED = 1
         const val DEPOSIT_INVENTORY = 2
 
+        /** The client's copy is out of step: send a full copy again. */
+        const val RESYNC = 3
+
         val TYPE = CustomPacketPayload.Type<CollectionActionPayload>(parseId("collection_action"))
         val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, CollectionActionPayload> = StreamCodec.composite(
             ByteBufCodecs.VAR_INT, CollectionActionPayload::action,
@@ -33,27 +37,6 @@ data class CollectionActionPayload(val action: Int, val team: Boolean, val index
             ByteBufCodecs.VAR_INT, CollectionActionPayload::index,
             ItemStack.OPTIONAL_STREAM_CODEC, CollectionActionPayload::expect,
             ::CollectionActionPayload,
-        )
-    }
-}
-
-/** Server -> client: the player's collection sections (sent when a binder opens and after every change). */
-data class CollectionContentsPayload(
-    val personal: List<ItemStack>,
-    val team: List<ItemStack>,
-    val teamName: String,
-    val limits: List<Int>,
-) : CustomPacketPayload {
-    override fun type() = TYPE
-
-    companion object {
-        val TYPE = CustomPacketPayload.Type<CollectionContentsPayload>(parseId("collection_contents"))
-        val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, CollectionContentsPayload> = StreamCodec.composite(
-            ItemStack.OPTIONAL_STREAM_CODEC.apply(ByteBufCodecs.list()), CollectionContentsPayload::personal,
-            ItemStack.OPTIONAL_STREAM_CODEC.apply(ByteBufCodecs.list()), CollectionContentsPayload::team,
-            ByteBufCodecs.STRING_UTF8, CollectionContentsPayload::teamName,
-            ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.list()), CollectionContentsPayload::limits,
-            ::CollectionContentsPayload,
         )
     }
 }
@@ -82,8 +65,11 @@ data class BinderSummaryPayload(val effects: List<CardEffect>, val counts: List<
 object CollectionService {
     fun register() {
         PayloadTypeRegistry.playC2S().register(CollectionActionPayload.TYPE, CollectionActionPayload.STREAM_CODEC)
-        PayloadTypeRegistry.playS2C().register(CollectionContentsPayload.TYPE, CollectionContentsPayload.STREAM_CODEC)
+        PayloadTypeRegistry.playS2C().register(CollectionInfoPayload.TYPE, CollectionInfoPayload.STREAM_CODEC)
+        PayloadTypeRegistry.playS2C().register(CollectionChunkPayload.TYPE, CollectionChunkPayload.STREAM_CODEC)
+        PayloadTypeRegistry.playS2C().register(CollectionDeltaPayload.TYPE, CollectionDeltaPayload.STREAM_CODEC)
         PayloadTypeRegistry.playS2C().register(BinderSummaryPayload.TYPE, BinderSummaryPayload.STREAM_CODEC)
+        net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register { handler, _ -> forget(handler.player.uuid) }
         ServerPlayNetworking.registerGlobalReceiver(CollectionActionPayload.TYPE) { payload, context ->
             val player = context.player()
             context.server().execute { handle(player, payload) }
@@ -125,8 +111,11 @@ object CollectionService {
         val room = (limit(team) - list.size).coerceAtLeast(0)
         val n = minOf(room, stack.count)
         if (n <= 0) return stack
-        repeat(n) { list += stack.copyWithCount(1) }
-        changed(player, team)
+        repeat(n) {
+            val card = stack.copyWithCount(1)
+            list += card
+            changed(player, team, CollectionDeltaPayload.ADD, list.size - 1, card)
+        }
         return stack.copyWithCount(stack.count - n)
     }
 
@@ -143,6 +132,13 @@ object CollectionService {
         val menu = player.containerMenu as? BinderMenu ?: return
         if (!menu.data.cabinet && !menu.data.collectionTab) return
         when (payload.action) {
+            CollectionActionPayload.RESYNC -> {
+                // At most one full copy per second per player, however often a client asks.
+                val now = player.server.tickCount
+                if (now - (lastResync[player.uuid] ?: Int.MIN_VALUE / 2) < 20) return
+                lastResync[player.uuid] = now
+                sync(player)
+            }
             CollectionActionPayload.TAKE -> {
                 val list = list(player, payload.team) ?: return
                 // The client's index may be stale (a teammate changed the list): fall back to finding the same card.
@@ -152,13 +148,13 @@ object CollectionService {
                 }
                 if (i < 0) return sync(player)
                 val card = list.removeAt(i)
+                changed(player, payload.team, CollectionDeltaPayload.REMOVE, i, ItemStack.EMPTY)
                 if (menu.carried.isEmpty) {
                     menu.setCarried(card)
                 } else if (!player.inventory.add(card)) {
                     player.drop(card, false)
                 }
                 menu.broadcastChanges()
-                changed(player, payload.team)
             }
             CollectionActionPayload.STORE_CARRIED -> {
                 val carried = menu.carried
@@ -178,31 +174,48 @@ object CollectionService {
         }
     }
 
-    /** Re-sends the section to everyone viewing it (teammates included). */
-    private fun changed(player: ServerPlayer, team: Boolean) {
+    /** Revision per section (owner id, team?). In memory only: clients always get a full copy after a restart. */
+    private val revisions = HashMap<Pair<UUID, Boolean>, Int>()
+    private val lastResync = HashMap<UUID, Int>()
+
+    private fun owner(player: ServerPlayer, team: Boolean): UUID? = if (team) teamFor(player)?.id else player.uuid
+
+    private fun revision(owner: UUID, team: Boolean) = revisions[owner to team] ?: 0
+
+    /** Records one change and sends it to everyone viewing that section (teammates included). */
+    private fun changed(player: ServerPlayer, team: Boolean, op: Int, index: Int, stack: ItemStack) {
         CollectionStore.get(player.server).setDirty()
-        if (!team) return sync(player)
-        val members = teamFor(player)?.members ?: return sync(player)
-        for (uuid in members) {
-            val other = player.server.playerList.getPlayer(uuid) ?: continue
-            if (other.containerMenu is BinderMenu || other == player) sync(other)
+        val owner = owner(player, team) ?: return
+        val revision = revision(owner, team) + 1
+        revisions[owner to team] = revision
+        val delta = CollectionDeltaPayload(team, owner, revision, op, index, stack.copy())
+        val viewers = if (team) teamFor(player)?.members ?: setOf(player.uuid) else setOf(player.uuid)
+        for (uuid in viewers) {
+            val viewer = player.server.playerList.getPlayer(uuid) ?: continue
+            if (viewer.containerMenu !is BinderMenu) continue // they get a full copy when they next open one
+            if (ServerPlayNetworking.canSend(viewer, CollectionDeltaPayload.TYPE)) ServerPlayNetworking.send(viewer, delta)
         }
     }
 
+    /** Sends [player] a full copy of both their sections, in chunks. */
     fun sync(player: ServerPlayer) {
-        if (!ServerPlayNetworking.canSend(player, CollectionContentsPayload.TYPE)) return
+        if (!ServerPlayNetworking.canSend(player, CollectionChunkPayload.TYPE)) return
         val team = teamFor(player)
         val store = CollectionStore.get(player.server)
-        ServerPlayNetworking.send(
-            player,
-            CollectionContentsPayload(
-                personal = if (personalEnabled()) store.list(player.uuid, false).toList() else emptyList(),
-                team = team?.let { store.list(it.id, true).toList() } ?: emptyList(),
-                teamName = team?.name ?: "",
-                limits = listOf(limit(false), limit(true)),
-            ),
-        )
+        ServerPlayNetworking.send(player, CollectionInfoPayload(team?.name ?: "", listOf(limit(false), limit(true))))
+        val personal = if (personalEnabled()) store.list(player.uuid, false) else emptyList()
+        CollectionChunkPayload.chunks(false, player.uuid, revision(player.uuid, false), personal).forEach { ServerPlayNetworking.send(player, it) }
+        val teamOwner = team?.id ?: NO_TEAM
+        val teamCards = team?.let { store.list(it.id, true) } ?: emptyList()
+        CollectionChunkPayload.chunks(true, teamOwner, revision(teamOwner, true), teamCards).forEach { ServerPlayNetworking.send(player, it) }
     }
+
+    /** Forgets per-player bookkeeping when a player leaves. */
+    fun forget(player: UUID) {
+        lastResync.remove(player)
+    }
+
+    private val NO_TEAM = UUID(0, 0)
 
     /** Totals and counts for the binder being viewed (whether or not it is worn). */
     fun sendSummary(player: ServerPlayer, binder: net.minecraft.world.item.ItemStack) {

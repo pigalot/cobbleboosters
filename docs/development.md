@@ -58,6 +58,18 @@ Client code (`src/client`, package `...client`): the screens, `CardRenderer` and
 - **Prefer Cobblemon events, then Fabric events.** Mixins only when neither works.
 - **Optional mods** are reached by reflection or a class that only loads when the mod is present, never as a hard dependency.
 
+## Networking, caching and cleanup
+
+These rules come from problems found in review; `RobustnessGameTests` checks most of them.
+
+- **Packet size.** Minecraft drops the connection for a custom payload over 1 MiB, and `ByteBufCodecs.STRING_UTF8` stops at 32,767 characters. Anything that grows with a modpack's data or a player's cards must be chunked or use a bigger string codec. `syncPacketsStayWellUnderTheLimit` measures the real encoded sizes against a 256 KiB budget.
+- **The collection** is sent as a chunked full copy when a binder or cabinet opens, then as one small delta per change. Every section has a revision number; a client that gets a delta it can't apply asks for a fresh copy (`RESYNC`, answered at most once a second). `CollectionMirror` is the client side and is tested on its own.
+- **Client state is reset on disconnect** (collection, wallet, economy data), so nothing from one server or world shows on the next.
+- **Per-player caches** are `WeakHashMap`s keyed by `ServerPlayer`, or are cleared on disconnect. Binder results are cached by `ActiveCardEffects.BinderKey` (contents, tier, data reload count, config object), so an unchanged binder is never re-read and any change is seen at once.
+- **Every start needs an end.** Per-battle state is cleared on `BATTLE_ENDED` and `BATTLE_FLED` (Cobblemon fires only the second when a player flees), and battles that vanish any other way are purged when the next one starts.
+- **Screens draw every frame.** Anything that scans a list (collection filters, the Pokédex list) is cached and rebuilt only when its inputs change.
+- **Bad data never stops a load.** Each file is parsed on its own, and a failure is reported in `CardDataManager.loadErrors` and the log.
+
 ## Adding things
 
 **A new effect type:** add an id to `EffectTypes` and give it a check in `EffectTypes.validate`. Then read its total where it applies: `ActiveCardEffects.sum(player, type)` for player effects, `PartyCardEffects.sum(...)` for item card effects. Add a default effect file, a lang line, and a game test that shows the effect working.

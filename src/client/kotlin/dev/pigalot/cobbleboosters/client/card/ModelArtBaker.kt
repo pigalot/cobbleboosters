@@ -48,7 +48,19 @@ object ModelArtBaker {
             return true
         }
     }
-    private val queue = LinkedHashSet<Key>()
+
+    /** Waiting bakes, with when each was last asked for. Cards on screen ask every frame. */
+    private val queue = LinkedHashMap<Key, Long>()
+
+    /**
+     * Keys that failed or had nothing to bake, with when. Retried after [RETRY_MS] (species can arrive from the server
+     * after the first frame), not every frame, so a broken model can't spam the log.
+     */
+    private val failed = HashMap<Key, Long>()
+    private const val RETRY_MS = 30_000L
+
+    /** A queued bake nobody has asked for in this long is dropped: that card has left the screen. */
+    private const val STALE_MS = 2000L
     private val renderer by lazy { PokemonItemRenderer() }
     private val buffers by lazy { MultiBufferSource.immediate(ByteBufferBuilder(1 shl 20)) }
     private var counter = 0
@@ -62,8 +74,14 @@ object ModelArtBaker {
         val art = CardStyle.art
         val view = CardStyle.modelView(species).let { if (shiny) it.copy(aspects = it.aspects + "shiny") else it }
         val key = Key(species, view, (art.w * PIXELS_PER_CARD_PIXEL).toInt(), (art.h * PIXELS_PER_CARD_PIXEL).toInt())
+        return lookup(key)
+    }
+
+    private fun lookup(key: Key): ResourceLocation? {
         cache[key]?.let { return it.id }
-        queue += key
+        val now = net.minecraft.Util.getMillis()
+        val failedAt = failed[key]
+        if (failedAt == null || now - failedAt > RETRY_MS) queue[key] = now
         return null
     }
 
@@ -71,9 +89,7 @@ object ModelArtBaker {
     fun itemArt(item: ResourceLocation): ResourceLocation? {
         val art = CardStyle.art
         val key = Key(item, ModelView(), (art.w * PIXELS_PER_CARD_PIXEL).toInt(), (art.h * PIXELS_PER_CARD_PIXEL).toInt(), item = true)
-        cache[key]?.let { return it.id }
-        queue += key
-        return null
+        return lookup(key)
     }
 
     fun clear(@Suppress("UNUSED_PARAMETER") manager: ResourceManager? = null) {
@@ -81,6 +97,7 @@ object ModelArtBaker {
             cache.values.forEach(::release)
             cache.clear()
             queue.clear()
+            failed.clear()
         }
     }
 
@@ -91,18 +108,25 @@ object ModelArtBaker {
 
     private fun bakeQueued() {
         if (queue.isEmpty()) return
-        val iterator = queue.iterator()
-        var done = 0
-        while (iterator.hasNext() && done < BAKES_PER_TICK) {
-            val key = iterator.next()
-            iterator.remove()
+        val now = net.minecraft.Util.getMillis()
+        queue.values.removeIf { now - it > STALE_MS }
+        // Newest requests first: what the player is looking at now.
+        val next = queue.entries.sortedByDescending { it.value }.take(BAKES_PER_TICK).map { it.key }
+        for (key in next) {
+            queue.remove(key)
             if (key in cache) continue
-            try {
-                bake(key)?.let { cache[key] = it }
+            val baked = try {
+                bake(key)
             } catch (e: Exception) {
                 CobbleBoosters.LOGGER.error("Could not bake card art for {}", key.species, e)
+                null
             }
-            done++
+            if (baked != null) {
+                cache[key] = baked
+                failed.remove(key)
+            } else {
+                failed[key] = now
+            }
         }
     }
 

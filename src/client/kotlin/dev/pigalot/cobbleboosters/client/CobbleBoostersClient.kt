@@ -27,6 +27,18 @@ import net.minecraft.network.chat.Component
 import net.minecraft.server.packs.PackType
 
 object CobbleBoostersClient : ClientModInitializer {
+    /** Asks the server for a fresh copy of the collection (the server limits how often it answers). */
+    private fun requestResync() {
+        ClientPlayNetworking.send(
+            dev.pigalot.cobbleboosters.collection.CollectionActionPayload(
+                dev.pigalot.cobbleboosters.collection.CollectionActionPayload.RESYNC,
+                false,
+                -1,
+                net.minecraft.world.item.ItemStack.EMPTY,
+            ),
+        )
+    }
+
     override fun onInitializeClient() {
         ClientConfig.load()
 
@@ -39,7 +51,12 @@ object CobbleBoostersClient : ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(dev.pigalot.cobbleboosters.economy.EconomySyncPayload.TYPE) { payload, context ->
             // In single player the integrated server already holds the same data; only replace it on remote servers.
             if (context.client().singleplayerServer == null) {
-                dev.pigalot.cobbleboosters.data.CardDataManager.economy = payload.toEconomy()
+                try {
+                    dev.pigalot.cobbleboosters.data.CardDataManager.economy = payload.toEconomy()
+                } catch (e: Exception) {
+                    // Keep playing with the previous data rather than dropping the connection.
+                    dev.pigalot.cobbleboosters.CobbleBoosters.LOGGER.error("Could not read the server's economy data", e)
+                }
             }
         }
         ClientPlayNetworking.registerGlobalReceiver(dev.pigalot.cobbleboosters.economy.WalletPayload.TYPE) { payload, _ ->
@@ -52,8 +69,20 @@ object CobbleBoostersClient : ClientModInitializer {
             val id = stack.get(ModComponents.BINDER_ADDON) ?: return@register -1
             net.minecraft.util.FastColor.ARGB32.opaque(dev.pigalot.cobbleboosters.data.CardDataManager.economy.addons[id]?.color ?: 0xFFFFFF)
         }, ModItems.BINDER_ADDON)
-        ClientPlayNetworking.registerGlobalReceiver(dev.pigalot.cobbleboosters.collection.CollectionContentsPayload.TYPE) { payload, _ ->
-            ClientCollection.contents = payload
+        ClientPlayNetworking.registerGlobalReceiver(dev.pigalot.cobbleboosters.collection.CollectionInfoPayload.TYPE) { payload, _ ->
+            ClientCollection.onInfo(payload)
+        }
+        ClientPlayNetworking.registerGlobalReceiver(dev.pigalot.cobbleboosters.collection.CollectionChunkPayload.TYPE) { payload, _ ->
+            if (!ClientCollection.onChunk(payload)) requestResync()
+        }
+        ClientPlayNetworking.registerGlobalReceiver(dev.pigalot.cobbleboosters.collection.CollectionDeltaPayload.TYPE) { payload, _ ->
+            if (!ClientCollection.onDelta(payload)) requestResync()
+        }
+        // Nothing from one server or world may carry over to the next.
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register { _, _ ->
+            ClientCollection.reset()
+            ClientWallet.reset()
+            dev.pigalot.cobbleboosters.data.CardDataManager.economy = dev.pigalot.cobbleboosters.economy.EconomyData.EMPTY
         }
         ClientPlayNetworking.registerGlobalReceiver(dev.pigalot.cobbleboosters.collection.BinderSummaryPayload.TYPE) { payload, _ ->
             ClientCollection.summary = payload

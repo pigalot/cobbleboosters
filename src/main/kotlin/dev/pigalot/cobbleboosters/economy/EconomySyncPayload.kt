@@ -27,11 +27,15 @@ data class EconomySyncPayload(val settings: String, val foils: String, val metaC
 
     companion object {
         val TYPE = CustomPacketPayload.Type<EconomySyncPayload>(parseId("economy_sync"))
+
+        /** The default string codec stops at 32,767 characters; a pack with many meta cards goes past that. */
+        private val JSON = ByteBufCodecs.stringUtf8(MAX_JSON)
+        const val MAX_JSON = 1 shl 20
         val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, EconomySyncPayload> = StreamCodec.composite(
-            ByteBufCodecs.STRING_UTF8, EconomySyncPayload::settings,
-            ByteBufCodecs.STRING_UTF8, EconomySyncPayload::foils,
-            ByteBufCodecs.STRING_UTF8, EconomySyncPayload::metaCards,
-            ByteBufCodecs.STRING_UTF8, EconomySyncPayload::addons,
+            JSON, EconomySyncPayload::settings,
+            JSON, EconomySyncPayload::foils,
+            JSON, EconomySyncPayload::metaCards,
+            JSON, EconomySyncPayload::addons,
             ::EconomySyncPayload,
         )
     }

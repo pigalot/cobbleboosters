@@ -41,6 +41,10 @@ object ItemCardBattles {
         CobblemonEvents.BATTLE_ENDED.subscribe(Priority.NORMAL) { event ->
             safely { onEnd(event.battle.battleId) }
         }
+        // Fleeing a wild battle stops it without BATTLE_ENDED.
+        CobblemonEvents.BATTLE_FLED.subscribe(Priority.NORMAL) { event ->
+            safely { onEnd(event.battle.battleId) }
+        }
     }
 
     private inline fun safely(block: () -> Unit) {
@@ -90,6 +94,7 @@ object ItemCardBattles {
     }
 
     private fun onStart(battle: PokemonBattle) {
+        purgeFinished()
         val entries = entriesFor(battle)
         val hasRule = RULE in battle.format.ruleSet
         if (entries.isEmpty() && !hasRule) return
@@ -105,6 +110,16 @@ object ItemCardBattles {
         if (!hasRule) battle.format.ruleSet = battle.format.ruleSet + RULE
         active[battle.battleId] = entries.keys.toList()
     }
+
+    /** Clears battles that ended some other way (crash, server-side stop) so their entries don't pile up. */
+    private fun purgeFinished() {
+        for (id in active.keys.toList()) {
+            if (com.cobblemon.mod.common.battles.BattleRegistry.getBattle(id) == null) onEnd(id)
+        }
+    }
+
+    /** Battles with item card entries in Showdown right now. For tests. */
+    fun activeBattles(): Set<UUID> = active.keys.toSet()
 
     private fun onEnd(battleId: UUID) {
         val keys = active.remove(battleId) ?: return

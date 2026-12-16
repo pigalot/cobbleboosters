@@ -2,6 +2,7 @@ package dev.pigalot.cobbleboosters.collection
 
 import dev.pigalot.cobbleboosters.CobbleBoosters
 import net.fabricmc.loader.api.FabricLoader
+import java.lang.reflect.Method
 import java.util.Optional
 import java.util.UUID
 
@@ -21,24 +22,35 @@ object TeamLookup {
     private val available: Boolean by lazy { FabricLoader.getInstance().isModLoaded("ftbteams") }
     private var failed = false
 
+    /** The reflected FTB Teams methods, looked up once (team lookups happen on every collection change). */
+    private class Api {
+        val api: Any = Class.forName("dev.ftb.mods.ftbteams.api.FTBTeamsAPI").getMethod("api").invoke(null)
+        val isManagerLoaded: Method = api.javaClass.getMethod("isManagerLoaded")
+        val getManager: Method = api.javaClass.getMethod("getManager")
+        val getTeamForPlayerID: Method = Class.forName("dev.ftb.mods.ftbteams.api.TeamManager").getMethod("getTeamForPlayerID", UUID::class.java)
+        private val team = Class.forName("dev.ftb.mods.ftbteams.api.Team")
+        val isPartyTeam: Method = team.getMethod("isPartyTeam")
+        val getId: Method = team.getMethod("getId")
+        val getShortName: Method = team.getMethod("getShortName")
+        val getMembers: Method = team.getMethod("getMembers")
+    }
+
+    private var reflected: Api? = null
+
     fun teamOf(player: UUID): TeamRef? {
         override?.let { return it(player) }
         if (!available || failed) return null
         return try {
-            val apiClass = Class.forName("dev.ftb.mods.ftbteams.api.FTBTeamsAPI")
-            val api = apiClass.getMethod("api").invoke(null)
-            if (api.javaClass.getMethod("isManagerLoaded").invoke(api) != true) return null
-            val manager = api.javaClass.getMethod("getManager").invoke(api)
-            val managerIface = Class.forName("dev.ftb.mods.ftbteams.api.TeamManager")
-            val result = managerIface.getMethod("getTeamForPlayerID", UUID::class.java).invoke(manager, player) as Optional<*>
-            val team = result.orElse(null) ?: return null
-            val teamIface = Class.forName("dev.ftb.mods.ftbteams.api.Team")
-            if (teamIface.getMethod("isPartyTeam").invoke(team) != true) return null
+            val r = reflected ?: Api().also { reflected = it }
+            if (r.isManagerLoaded.invoke(r.api) != true) return null
+            val manager = r.getManager.invoke(r.api)
+            val team = (r.getTeamForPlayerID.invoke(manager, player) as Optional<*>).orElse(null) ?: return null
+            if (r.isPartyTeam.invoke(team) != true) return null
             @Suppress("UNCHECKED_CAST")
             TeamRef(
-                id = teamIface.getMethod("getId").invoke(team) as UUID,
-                name = teamIface.getMethod("getShortName").invoke(team) as String,
-                members = (teamIface.getMethod("getMembers").invoke(team) as Set<UUID>).toSet(),
+                id = r.getId.invoke(team) as UUID,
+                name = r.getShortName.invoke(team) as String,
+                members = (r.getMembers.invoke(team) as Set<UUID>).toSet(),
             )
         } catch (e: Exception) {
             failed = true

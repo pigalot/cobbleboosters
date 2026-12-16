@@ -350,21 +350,13 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
             }
             renderSummary(g)
         } else {
-            val heading = if (data.cabinet) title else Component.translatable("screen.cobbleboosters.collection")
-            g.drawString(
-                font,
-                heading,
-                if (data.cabinet) {
-                    6
-                } else if (data.workshop) {
-                    182
-                } else {
-                    126
-                },
-                7,
-                Theme.TEXT,
-                false
-            )
+            // A cabinet shows its name. A binder's Collection tab is already labelled, and with the Workshop tab there
+            // is no room for a heading before the Deposit button.
+            if (data.cabinet) {
+                g.drawString(font, title, 6, 7, Theme.TEXT, false)
+            } else if (!data.workshop) {
+                g.drawString(font, Component.translatable("screen.cobbleboosters.collection"), 126, 7, Theme.TEXT, false)
+            }
             val list = ClientCollection.filtered(menu.teamSection)
             val pages = maxOf(1, (list.size + GRID_COLS * GRID_ROWS - 1) / (GRID_COLS * GRID_ROWS))
             ClientCollection.page = ClientCollection.page.coerceIn(0, pages - 1)

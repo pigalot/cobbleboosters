@@ -79,12 +79,39 @@ object ActiveCardEffects {
 
     /** Forces every player's effects to be rebuilt on the next check (after /reload). */
     fun invalidateAll() {
+        generation++
         states.entries.forEach { it.setValue(State(emptyMap(), it.value.modifiers, it.value.mobEffects)) }
+    }
+
+    /** Goes up on every data reload, so cached results from old data are never reused. */
+    @Volatile
+    private var generation = 0
+
+    /**
+     * What a binder's effects depend on: its contents, its tier, the loaded data and the config (stacking, tier sizes;
+     * a reload makes a new config object). Component values are immutable, so an unchanged binder gives an equal key
+     * without rescanning its 195 positions.
+     */
+    data class BinderKey(val contents: Any?, val tier: String?, val generation: Int, val config: ModConfig)
+
+    fun keyOf(binder: ItemStack?): BinderKey? =
+        binder?.let { BinderKey(it.get(ModComponents.BINDER_CONTENTS), it.get(ModComponents.BINDER_TIER), generation, ModConfig.current) }
+
+    private val totalsCache = WeakHashMap<ServerPlayer, Pair<BinderKey?, Map<ResourceLocation, Double>>>()
+
+    /** The worn binder's totals, recomputed only when the binder or the data changed. */
+    private fun currentTotals(player: ServerPlayer): Map<ResourceLocation, Double> {
+        val binder = wornBinder(player)
+        val key = keyOf(binder)
+        totalsCache[player]?.let { (k, v) -> if (k == key) return v }
+        val totals = binder?.let { computeTotals(cards(it), CardDataManager.data, ModConfig.current.stacking, trainerCards(it)) } ?: emptyMap()
+        totalsCache[player] = key to totals
+        return totals
     }
 
     fun update(player: ServerPlayer) {
         val data = CardDataManager.data
-        val totals = wornBinder(player)?.let { computeTotals(cards(it), data, ModConfig.current.stacking, trainerCards(it)) } ?: emptyMap()
+        val totals = currentTotals(player)
         val old = states[player]
         if (old != null && old.totals == totals) {
             refreshMobEffects(player, old.mobEffects)

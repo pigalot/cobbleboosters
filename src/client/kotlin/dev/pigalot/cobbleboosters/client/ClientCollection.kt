@@ -2,14 +2,42 @@ package dev.pigalot.cobbleboosters.client
 
 import dev.pigalot.cobbleboosters.card.CardEffect
 import dev.pigalot.cobbleboosters.collection.BinderSummaryPayload
-import dev.pigalot.cobbleboosters.collection.CollectionContentsPayload
+import dev.pigalot.cobbleboosters.collection.CollectionChunkPayload
+import dev.pigalot.cobbleboosters.collection.CollectionDeltaPayload
+import dev.pigalot.cobbleboosters.collection.CollectionInfoPayload
+import dev.pigalot.cobbleboosters.collection.CollectionMirror
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import net.minecraft.world.item.ItemStack
 
 /** Latest collection contents and binder summary from the server, plus the Collection tab's filters. */
 object ClientCollection {
-    var contents = CollectionContentsPayload(emptyList(), emptyList(), "", listOf(0, 0))
+    /** What the screens read: both sections, the team name and the two limits. */
+    class Contents(val personal: List<ItemStack>, val team: List<ItemStack>, val teamName: String, val limits: List<Int>)
+
+    private val personalMirror = CollectionMirror()
+    private val teamMirror = CollectionMirror()
+    private var info = CollectionInfoPayload("", listOf(0, 0))
+
+    val contents: Contents get() = Contents(personalMirror.items, teamMirror.items, info.teamName, info.limits)
+
+    fun onInfo(payload: CollectionInfoPayload) {
+        info = payload
+    }
+
+    /** Returns false when the copy is out of step and a resync should be requested. */
+    fun onChunk(payload: CollectionChunkPayload) = (if (payload.team) teamMirror else personalMirror).accept(payload)
+
+    fun onDelta(payload: CollectionDeltaPayload) = (if (payload.team) teamMirror else personalMirror).accept(payload)
+
+    /** Forget everything (on disconnect), so nothing from one server shows on the next. */
+    fun reset() {
+        personalMirror.clear()
+        teamMirror.clear()
+        info = CollectionInfoPayload("", listOf(0, 0))
+        summary = BinderSummaryPayload(emptyList(), listOf(0, 0, 0, 0, 0, 0))
+        filterCache = null
+    }
     var summary = BinderSummaryPayload(emptyList(), listOf(0, 0, 0, 0, 0, 0))
 
     enum class Kind(val label: String) { ALL("All"), POKEMON("Pokémon"), TRAINER("Trainer"), ITEM("Item") }
@@ -50,8 +78,27 @@ object ClientCollection {
     fun rarityOrder(stack: ItemStack) = rarityOf(stack)?.let { CardDisplayRegistry.rarity(it)?.order } ?: -1
 
     /** Entries of a section after filters and sort, with their index in the server list (for take requests). */
+    private data class FilterKey(
+        val team: Boolean,
+        val version: Int,
+        val search: String,
+        val kind: Kind,
+        val minRarity: Int,
+        val effect: EffectGroup,
+        val sort: Sort
+    )
+
+    private var filterCache: Pair<FilterKey, List<Pair<Int, ItemStack>>>? = null
+
+    /** Entries of a section after filters and sort. Cached: screens call this every frame. */
     fun filtered(team: Boolean): List<Pair<Int, ItemStack>> {
-        val list = if (team) contents.team else contents.personal
+        val key = FilterKey(team, (if (team) teamMirror else personalMirror).version, search, kind, minRarity, effect, sort)
+        filterCache?.let { (k, v) -> if (k == key) return v }
+        return computeFiltered(team).also { filterCache = key to it }
+    }
+
+    private fun computeFiltered(team: Boolean): List<Pair<Int, ItemStack>> {
+        val list = if (team) teamMirror.items else personalMirror.items
         val query = search.trim().lowercase()
         val rarities = CardDisplayRegistry.current.rarities.sortedBy { it.order }
         val minOrder = rarities.getOrNull(minRarity)?.order

@@ -39,6 +39,11 @@ import org.lwjgl.glfw.GLFW
 object ClientWallet {
     var wallet = WalletPayload(0, 0, false, Component.empty(), true)
     var messageAt = 0L
+
+    fun reset() {
+        wallet = WalletPayload(0, 0, false, Component.empty(), true)
+        messageAt = 0L
+    }
 }
 
 /**
@@ -269,14 +274,27 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
         }
     }
 
+    /** Species the Pokédex allows, with lower-case names; rebuilt at most once a second (the screen draws every frame). */
+    private var dexCache: List<Pair<com.cobblemon.mod.common.pokemon.Species, String>> = emptyList()
+    private var dexCacheAt = Long.MIN_VALUE
+    private var searchCache: Pair<String, List<com.cobblemon.mod.common.pokemon.Species>>? = null
+
     private fun knownSpecies(): List<com.cobblemon.mod.common.pokemon.Species> {
-        val need = if (economy.craftPokedexRequires == "seen") PokedexEntryProgress.SEEN else PokedexEntryProgress.OWNED
-        val dex = CobblemonClient.clientPokedexData
+        val now = net.minecraft.Util.getMillis()
+        if (now - dexCacheAt > 1000) {
+            val need = if (economy.craftPokedexRequires == "seen") PokedexEntryProgress.SEEN else PokedexEntryProgress.OWNED
+            val dex = CobblemonClient.clientPokedexData
+            val fresh = PokemonSpecies.implemented
+                .filter { dex.getHighestKnowledgeForSpecies(it.resourceIdentifier) >= need }
+                .sortedBy { it.nationalPokedexNumber }
+                .map { it to it.translatedName.string.lowercase() }
+            if (fresh.map { it.first } != dexCache.map { it.first }) searchCache = null
+            dexCache = fresh
+            dexCacheAt = now
+        }
         val q = search.value.trim().lowercase()
-        return PokemonSpecies.implemented
-            .filter { dex.getHighestKnowledgeForSpecies(it.resourceIdentifier) >= need }
-            .filter { q.isEmpty() || it.translatedName.string.lowercase().contains(q) }
-            .sortedBy { it.nationalPokedexNumber }
+        searchCache?.let { (query, list) -> if (query == q) return list }
+        return dexCache.filter { q.isEmpty() || it.second.contains(q) }.map { it.first }.also { searchCache = q to it }
     }
 
     private fun pokedexRarities() = economy.craftPokedexCost.keys.sortedBy { CardDisplayRegistry.rarity(it)?.order ?: 0 }

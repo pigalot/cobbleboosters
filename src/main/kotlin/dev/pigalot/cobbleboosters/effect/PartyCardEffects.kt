@@ -19,9 +19,17 @@ import kotlin.math.sign
  */
 object PartyCardEffects {
     /** Effects for each party slot (0-5) that has an item card. */
+    private val cache = java.util.WeakHashMap<ServerPlayer, Pair<ActiveCardEffects.BinderKey, Map<Int, Map<ResourceLocation, Double>>>>()
+
+    /**
+     * Item card effects of the player's worn binder. Hooks call this on every EXP, EV, friendship and aspect event,
+     * so the result is cached until the binder or the data changes.
+     */
     fun forPlayer(player: ServerPlayer, data: CardDataSet = CardDataManager.data): Map<Int, Map<ResourceLocation, Double>> {
         val binder = ActiveCardEffects.wornBinder(player) ?: return emptyMap()
-        return forBinder(binder, data)
+        val key = ActiveCardEffects.keyOf(binder)!!
+        cache[player]?.let { (k, v) -> if (k == key && data === CardDataManager.data) return v }
+        return forBinder(binder, data).also { if (data === CardDataManager.data) cache[player] = key to it }
     }
 
     fun forBinder(binder: ItemStack, data: CardDataSet = CardDataManager.data): Map<Int, Map<ResourceLocation, Double>> {

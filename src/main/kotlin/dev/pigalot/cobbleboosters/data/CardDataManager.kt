@@ -49,6 +49,8 @@ object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(
     override fun getFabricId(): ResourceLocation = ID
 
     override fun prepare(manager: ResourceManager, profiler: ProfilerFiller): Loaded {
+        val errors = mutableListOf<String>()
+
         fun read(dir: String): Map<ResourceLocation, JsonElement> {
             val converter = FileToIdConverter.json("${CobbleBoosters.MOD_ID}/$dir")
             return converter.listMatchingResources(manager).mapNotNull { (file, resource) ->
@@ -56,13 +58,12 @@ object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(
                 try {
                     resource.openAsReader().use { id to JsonParser.parseReader(it) }
                 } catch (e: Exception) {
-                    CobbleBoosters.LOGGER.error("Bad JSON in {}: {}", file, e.message)
+                    errors += "bad JSON in $file: ${e.message}"
                     null
                 }
             }.toMap()
         }
 
-        val errors = mutableListOf<String>()
         val set = CardDataSet.build(
             rarityJson = read("rarity"),
             effectJson = read("effect"),

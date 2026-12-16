@@ -256,4 +256,12 @@ class EconomyTest {
         assertEquals(2, pulled.size)
         assertTrue(pulled.all { it is PulledCard.Meta && it.card.trainer == parseId("candy") })
     }
+
+    @Test
+    fun `broken settings are reported, not thrown`() {
+        val errors = mutableListOf<String>()
+        val broken = EconomyData.build(json("""{"craft_random": {"cost": "lots"}}"""), emptyMap(), emptyMap(), emptyMap(), rarities, errors)
+        assertFalse(broken.craftRandomEnabled)
+        assertTrue(errors.single().startsWith("economy settings"))
+    }
 }
