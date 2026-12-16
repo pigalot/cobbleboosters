@@ -24,7 +24,7 @@ object Palette {
     const val WHITE = 0xFFFFFFFF.toInt()
     const val TEXT_DARK = 0xFF282828.toInt()
     const val DOTS = 0xFF545454.toInt()
-    const val DOTS_ON_PLATE = 0xFF5A5A5A.toInt()
+    const val DOTS_ON_PLATE = 0xFF4B4B4B.toInt()
     const val TEAL = 0xFF3FB7A5.toInt()
     const val TEAL_TEXT = 0xFF143C37.toInt()
 
@@ -206,44 +206,53 @@ object Paint {
     enum class Button { GREY, ON, OFF, RED }
 
     /**
-     * Cobblemon's button: square corners except a 45 degree cut at the bottom right, light top and left edges,
-     * a two-tone body.
+     * Cobblemon's button (common/back_button.png): dark outline, rounded top-left, 3 px cut at the bottom right, a
+     * one-pixel rim all round, a bright top line, two lighter rows under it, then a flat body.
      */
     fun button(c: Canvas, x: Int, y: Int, w: Int, h: Int, kind: Button, hover: Boolean = false) {
-        val (hi, top, bottom) = when (kind) {
-            Button.RED -> Triple(0xFFFF926D.toInt(), if (hover) 0xFFF06A6E.toInt() else 0xFFE7545A.toInt(), 0xFFD03C3D.toInt())
-            Button.ON -> Triple(0xFFC8F5EB.toInt(), 0xFF6ED2C3.toInt(), Palette.TEAL)
-            Button.OFF -> Triple(0xFF5A5A5A.toInt(), 0xFF4B4B4B.toInt(), 0xFF424242.toInt())
-            Button.GREY -> Triple(if (hover) Palette.WHITE else 0xFFB4B4B4.toInt(), if (hover) 0xFF9E9E9E.toInt() else Palette.RIM, Palette.PLATE)
+        // top line, band (rows under it, and the rim), body
+        val (line, band, body) = when (kind) {
+            Button.RED -> Triple(0xFFFF926D.toInt(), 0xFFE7545A.toInt(), if (hover) 0xFFDC4A4C.toInt() else 0xFFD03C3D.toInt())
+            Button.ON -> Triple(0xFFC8F5EB.toInt(), 0xFF7FD9CB.toInt(), Palette.TEAL)
+            Button.OFF -> Triple(0xFF555555.toInt(), 0xFF4B4B4B.toInt(), 0xFF424242.toInt())
+            Button.GREY -> Triple(Palette.LIGHT, if (hover) 0xFFA0A0A0.toInt() else Palette.RIM, if (hover) 0xFF767676.toInt() else Palette.PLATE)
         }
         val cut = if (h >= 9) 3 else 2
         val shape = Shape.polygon(
-            x + 1 to y,
+            x + 2 to y,
             x + w - 1 to y,
             x + w to y + 1,
             x + w to y + h - cut,
             x + w - cut to y + h,
             x + 1 to y + h,
             x to y + h - 1,
-            x to y + 1,
+            x to y + 2,
         )
         shape.fill(c, Palette.BACK)
-        shape.inset().gradient(c, top, bottom)
-        c.rect(x + 1, y + 1, w - 2, 1, hi)
-        c.rect(x + 1, y + 1, 1, h - cut, hi)
+        val rim = shape.inset()
+        rim.fill(c, band)
+        val inner = rim.inset()
+        inner.fill(c, body)
+        // Bright top line across the rim's top row, lighter band rows under it (one row on small buttons).
+        rim.span(y + 1)?.let { c.span(y + 1, it[0], it[1], line) }
+        val bandRows = if (h >= 9) 2 else 1
+        for (r in 0 until bandRows) inner.span(y + 2 + r)?.let { c.span(y + 2 + r, it[0], it[1], band) }
     }
 
-    /** Cobblemon's dot fill for dead space: 2x1 dots, rows 3 apart, alternate rows offset by 2. */
+    /**
+     * Cobblemon's dot fill for dead space (tmmachine/base.png): 2x2 squares 5 px apart, rows 4 px apart, alternate rows
+     * offset by 3. Only whole dots are drawn.
+     */
     fun dots(c: Canvas, x: Int, y: Int, w: Int, h: Int, color: Int = Palette.DOTS) {
         var row = 0
         var yy = y
-        while (yy < y + h) {
-            var xx = x + if (row % 2 == 1) 2 else 0
+        while (yy + 2 <= y + h) {
+            var xx = x + if (row % 2 == 1) 3 else 0
             while (xx + 2 <= x + w) {
-                c.span(yy, xx, xx + 2, color)
-                xx += 4
+                c.rect(xx, yy, 2, 2, color)
+                xx += 5
             }
-            yy += 3
+            yy += 4
             row++
         }
     }

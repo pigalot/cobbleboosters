@@ -60,6 +60,8 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         const val GRID_ROWS = 7
         const val GRID_STEP = 18
         const val BODY = BinderLayout.BODY_TOP
+        const val CABINET_RECESS = "Your cards"
+        const val PREVIEW_SCALE = 6f
         val LOWER = BinderLayout.LOWER_RIGHT_Y
     }
 
@@ -100,7 +102,7 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
     /** The dark recess in the centre header (holds the tabs, or the cabinet's title). */
     private fun recess(): R {
         val rects = tabRects()
-        val w = if (rects.isEmpty()) width(title, smallText) + 16 else rects.last().second.let { it.x + it.w } - rects.first().second.x + 8
+        val w = if (rects.isEmpty()) width(CABINET_RECESS, smallText) + 16 else rects.last().second.let { it.x + it.w } - rects.first().second.x + 8
         return R(CENTRE_X + CENTRE_W / 2 - w / 2, TOP + 5, w, HEADER_BOTTOM - TOP - 4)
     }
 
@@ -108,8 +110,8 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
     private val nextPage = R(CENTRE_X + CENTRE_W - 52, FRAME_BOTTOM + 1, 16, 9)
     private val workshopButton = R(RIGHT_X + 4, H - 3 - 17, RIGHT_W - 8, 13)
     private val depositButton = R(RIGHT_X + 4, H - 3 - 17, RIGHT_W - 8, 13)
-    private val stripPrev = R(RIGHT_X + RIGHT_W - 23, TOP + 6, 10, 9)
-    private val stripNext = R(RIGHT_X + RIGHT_W - 12, TOP + 6, 10, 9)
+    private val stripPrev = R(RIGHT_X + RIGHT_W - 31, TOP + 6, 13, 9)
+    private val stripNext = R(RIGHT_X + RIGHT_W - 16, TOP + 6, 13, 9)
     private val sectionPersonal = R(LEFT_X + 4, BODY + 17, LEFT_W - 8, 12)
     private val sectionTeam = R(LEFT_X + 4, BODY + 31, LEFT_W - 8, 12)
     private val searchBox = R(LEFT_X + 4, BODY + 47, LEFT_W - 8, 13)
@@ -156,6 +158,9 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
 
     private val tierColor: Int get() = (CardDisplayRegistry.binderTier(data.tier)?.color ?: 0x6A5A70) or (0xFF shl 24)
 
+    /** The tier colour toned towards light grey, for the title text and book icon. */
+    private val tierText: Int get() = Palette.shade(Palette.lerp(tierColor, Palette.LIGHT, 0.3f), 0.95f)
+
     /** The binder stack being viewed (client copy): in its inventory slot, or worn. */
     private fun binderStack(): ItemStack? {
         val player = minecraft?.player ?: return null
@@ -185,6 +190,7 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         val cabinet: Boolean,
         val tabs: List<TabId>,
         val party: List<Boolean>,
+        val effectsEnd: Int,
         val addons: List<ResourceLocation>,
         val stripPage: Int,
         val title: String,
@@ -194,7 +200,7 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
     override fun renderBg(g: GuiGraphics, partialTick: Float, mouseX: Int, mouseY: Int) {
         val key = BgKey(
             tab, data.tier, data.pages, menu.spread, data.trainerSlots, data.itemSlots, data.workshop, data.cabinet, tabs(),
-            partyFilled(), fittedAddons(), menu.stripPage, title.string, pixelScale,
+            partyFilled(), effectsEnd(), fittedAddons(), menu.stripPage, title.string, pixelScale,
         )
         background.draw(g, leftPos, topPos, key, BinderLayout.W, BinderLayout.H) { paintBackground(it) }
 
@@ -219,7 +225,7 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         val scale = if (r.h >= 12 && bold) 1f else smallText
         val label = Component.literal(text).let { if (bold) it.withStyle(ChatFormatting.BOLD) else it }
         val tw = width(label, scale)
-        val iconW = if (icon != null) 9 else 0
+        val iconW = if (icon != null) 10 else 0
         val x = r.x + (r.w - tw - iconW) / 2 + iconW
         val y = r.y + (r.h - (8 * scale).toInt()) / 2 + if (scale < 1f) 1 else 0
         if (icon != null) Paint.icon(c, icon, x - iconW, r.y + (r.h - 7) / 2, color)
@@ -230,12 +236,6 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         val canPrev = menu.spread > 0
         val canNext = menu.spread < menu.spreads - 1
         navButtons(g, c, mx, my, canPrev, canNext)
-        // Page dots: one per spread, the open one teal.
-        val n = menu.spreads
-        if (n > 1) {
-            val x0 = CENTRE_X + CENTRE_W / 2 - (n * 6 - 2) / 2
-            for (i in 0 until n) c.rect(x0 + i * 6, FRAME_BOTTOM + 10, 4, 1, if (i == menu.spread) Palette.TEAL else 0xFF505050.toInt())
-        }
         if (data.workshop) button(g, c, workshopButton, "Workshop", "wrench", Paint.Button.RED, workshopButton.has(mx, my), bold = true)
     }
 
@@ -277,10 +277,10 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
                 },
                 stripPrev.has(mx, my)
             )
-            Paint.icon(c, "left", stripPrev.x + 3, stripPrev.y + 1, if (menu.stripPage > 0) Palette.WHITE else 0xFF6A6A6A.toInt())
+            Paint.icon(c, "left", stripPrev.x + 4, stripPrev.y + 1, if (menu.stripPage > 0) Palette.WHITE else 0xFF6A6A6A.toInt())
             val more = menu.stripPage < data.pages - 1
             Paint.button(c, stripNext.x, stripNext.y, stripNext.w, stripNext.h, if (more) Paint.Button.GREY else Paint.Button.OFF, stripNext.has(mx, my))
-            Paint.icon(c, "right", stripNext.x + 3, stripNext.y + 1, if (more) Palette.WHITE else 0xFF6A6A6A.toInt())
+            Paint.icon(c, "right", stripNext.x + 5, stripNext.y + 1, if (more) Palette.WHITE else 0xFF6A6A6A.toInt())
         }
         button(g, c, depositButton, "Deposit cards", "box", Paint.Button.RED, depositButton.has(mx, my))
     }
@@ -337,7 +337,7 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
             0xFF828282.toInt(),
             0xFF6E6E6E.toInt(),
         )
-        Paint.icon(c, if (data.cabinet) "box" else "book", LEFT_X + 5, TOP + 3, if (data.cabinet) Palette.LIGHT else Palette.shade(tierColor, 1.3f))
+        Paint.icon(c, if (data.cabinet) "box" else "book", LEFT_X + 5, TOP + 3, if (data.cabinet) Palette.LIGHT else tierText)
     }
 
     private fun paintHeader(c: Canvas) {
@@ -414,9 +414,9 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         Paint.plate(
             c,
             Shape.box(BinderLayout.COVER_X, BinderLayout.COVER_Y, BinderLayout.COVER_W, BinderLayout.COVER_H, 3),
-            Palette.shade(tier, 1.15f),
-            Palette.shade(tier, 0.7f),
-            Palette.shade(tier, 1.6f),
+            Palette.shade(tier, 0.62f),
+            Palette.shade(tier, 0.45f),
+            tier,
         )
         for (p in 0..1) {
             val page = menu.spread * 2 + p
@@ -429,14 +429,14 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
                 Paint.sunk(
                     c,
                     Shape.box(x, BinderLayout.PAGE_Y, BinderLayout.PAGE_W, BinderLayout.PAGE_H, 1),
-                    Palette.shade(tier, 0.45f),
-                    Palette.shade(tier, 0.55f)
+                    Palette.shade(tier, 0.26f),
+                    Palette.shade(tier, 0.42f),
                 )
-                Paint.watermark(c, x + BinderLayout.PAGE_W / 2, BinderLayout.PAGE_Y + BinderLayout.PAGE_H / 2, 24, Palette.shade(tier, 0.68f))
+                Paint.watermark(c, x + BinderLayout.PAGE_W / 2, BinderLayout.PAGE_Y + BinderLayout.PAGE_H / 2, 24, Palette.shade(tier, 0.5f))
             }
         }
         val sx = BinderLayout.pageX(0) + BinderLayout.PAGE_W
-        c.rect(sx, BinderLayout.PAGE_Y, BinderLayout.SPINE_W, BinderLayout.PAGE_H, Palette.shade(tier, 0.45f))
+        c.rect(sx, BinderLayout.PAGE_Y, BinderLayout.SPINE_W, BinderLayout.PAGE_H, Palette.shade(tier, 0.3f))
         for (i in 0 until 4) {
             Paint.plate(
                 c,
@@ -465,14 +465,9 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         val n = data.trainerSlots
         val ty = BinderLayout.TRAINER_Y
         val th = BinderLayout.trainerWellH(n)
-        Paint.sunk(c, Shape.box(LEFT_X, ty, LEFT_W, th), 0xFF222222.toInt(), 0xFF303030.toInt())
-        Paint.plate(
-            c,
-            Shape.polygon(LEFT_X + 2 to ty + 2, LEFT_X + 60 to ty + 2, LEFT_X + 56 to ty + 12, LEFT_X + 2 to ty + 12),
-            0xFF7A7A7A.toInt(),
-            0xFF666666.toInt()
-        )
-        Paint.icon(c, "person", LEFT_X + 5, ty + 4, Palette.WHITE)
+        Paint.plate(c, Shape.box(LEFT_X, ty, LEFT_W, th, 3, "tl tr"))
+        Paint.titleBar(c, LEFT_X + 4, ty + 3, LEFT_W - 8, "person")
+        Paint.sunk(c, Shape.box(LEFT_X + 4, ty + 15, LEFT_W - 8, th - 18, 1))
         for (i in 0 until n) {
             Paint.sleeve(c, BinderLayout.trainerX(i, n), BinderLayout.trainerY(i), BinderLayout.TRAINER_CARD_W, BinderLayout.TRAINER_CARD_H)
         }
@@ -480,17 +475,17 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         if (n > 0 && n % BinderLayout.TRAINER_PER_ROW != 0) {
             val last = n - 1
             val first = last - (n - 1) % BinderLayout.TRAINER_PER_ROW
-            val y = BinderLayout.trainerY(last)
+            val y = BinderLayout.trainerY(last) + 2
             val x0 = BinderLayout.trainerX(first, n) - 2
             val x1 = BinderLayout.trainerX(last, n) + BinderLayout.TRAINER_CARD_W + 2
-            Paint.dots(c, LEFT_X + 6, y, x0 - 4 - (LEFT_X + 6), BinderLayout.TRAINER_CARD_H, 0xFF3A3A3A.toInt())
-            Paint.dots(c, x1 + 4, y, LEFT_X + LEFT_W - 6 - (x1 + 4), BinderLayout.TRAINER_CARD_H, 0xFF3A3A3A.toInt())
+            Paint.dots(c, LEFT_X + 9, y, x0 - 5 - (LEFT_X + 9), BinderLayout.TRAINER_CARD_H - 4, 0xFF3C3C3C.toInt())
+            Paint.dots(c, x1 + 5, y, LEFT_X + LEFT_W - 9 - (x1 + 5), BinderLayout.TRAINER_CARD_H - 4, 0xFF3C3C3C.toInt())
         }
-        // Separator band (Cobblemon's strip under the portrait).
+        // Separator band: the backing cutting between the two plates, with Cobblemon's chip and dots.
         val by = ty + th + BinderLayout.GAP
         c.rect(LEFT_X, by, LEFT_W, 8, 0xFF242424.toInt())
         Paint.button(c, LEFT_X + 2, by + 1, 8, 7, Paint.Button.GREY)
-        Paint.dots(c, LEFT_X + 14, by + 3, LEFT_W - 18, 3, 0xFF3C3C3C.toInt())
+        Paint.dots(c, LEFT_X + 14, by + 3, LEFT_W - 18, 2, 0xFF3C3C3C.toInt())
         // Equipped effects: plate with a stepped left edge, title bar, list well.
         val py = by + 10
         Paint.plate(
@@ -507,8 +502,15 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         )
         Paint.titleBar(c, LEFT_X + 4, py + 4, LEFT_W - 8, "spark")
         Paint.sunk(c, Shape.box(LEFT_X + 9, py + 18, LEFT_W - 13, H - 3 - py - 22, 2))
-        Paint.watermark(c, LEFT_X + LEFT_W / 2 + 4, H - 30, 18, 0xFF3A3A3A.toInt())
+        // The watermark goes only where the list leaves dead space.
+        if (effectsEnd() < H - 30 - 20) Paint.watermark(c, LEFT_X + LEFT_W / 2 + 4, H - 30, 18, 0xFF3A3A3A.toInt())
     }
+
+    /** Where the equipped-effects list starts, its line pitch, how many lines fit, and where the shown lines end. */
+    private fun effectsTop(): Int = BinderLayout.TRAINER_Y + BinderLayout.trainerWellH(data.trainerSlots) + BinderLayout.GAP + 10 + 21
+    private fun effectsPitch(): Int = if (smallText < 1f) 9 else 10
+    private fun effectsRoom(): Int = (H - 3 - 6 - effectsTop()) / effectsPitch()
+    private fun effectsEnd(): Int = effectsTop() + minOf(ClientCollection.summary.effects.size, effectsRoom()) * effectsPitch()
 
     private fun paintParty(c: Canvas, extra: MutableList<Shape>) {
         partyPlate(c, extra)
@@ -544,15 +546,15 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
     }
 
     /** The right column's upper plate: low on the left where the title sits on the backing, raised on the right. */
-    private fun partyPlate(c: Canvas, extra: MutableList<Shape>) {
+    private fun partyPlate(c: Canvas, extra: MutableList<Shape>, raised: Int = 24) {
         val fb = FRAME_BOTTOM
-        extra += Shape.box(RIGHT_X - 2, TOP, RIGHT_W - 24, HEADER_BOTTOM - TOP)
+        extra += Shape.box(RIGHT_X - 2, TOP, RIGHT_W - raised, HEADER_BOTTOM - TOP)
         Paint.plate(
             c,
             Shape.polygon(
                 RIGHT_X to HEADER_BOTTOM - 3,
-                RIGHT_X + RIGHT_W - 30 to HEADER_BOTTOM - 3,
-                RIGHT_X + RIGHT_W - 24 to TOP + 3,
+                RIGHT_X + RIGHT_W - raised - 6 to HEADER_BOTTOM - 3,
+                RIGHT_X + RIGHT_W - raised to TOP + 3,
                 RIGHT_X + RIGHT_W to TOP + 3,
                 RIGHT_X + RIGHT_W to fb,
                 RIGHT_X + 12 to fb,
@@ -607,22 +609,30 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
     }
 
     private fun paintStrip(c: Canvas, extra: MutableList<Shape>) {
-        partyPlate(c, extra)
+        partyPlate(c, extra, if (data.cabinet) 24 else 34)
+        val well = previewWell()
+        Paint.sunk(c, Shape.box(well.x, well.y, well.w, well.h, 1))
         if (data.cabinet) {
-            Paint.dots(c, RIGHT_X + 6, BODY + 2, RIGHT_W - 12, FRAME_BOTTOM - BODY - 14, Palette.DOTS_ON_PLATE)
+            Paint.watermark(c, well.x + well.w / 2, well.y + well.h / 2, 26, 0xFF3A3A3A.toInt())
             return
         }
-        Paint.sunk(c, Shape.box(RIGHT_X + 4, BODY + 2, RIGHT_W - 8, BinderLayout.POCKET_STEP_Y * 3 + 12, 1))
         if (menu.stripPage < data.pages) {
             for (cell in 0 until 9) Paint.sleeve(c, BinderLayout.stripX(cell), BinderLayout.stripY(cell), BinderLayout.CARD_W, BinderLayout.CARD_H)
         }
+    }
+
+    /** The right column's well: the strip's page, or the Cabinet's card preview. */
+    private fun previewWell(): R = if (data.cabinet) {
+        R(RIGHT_X + 4, BODY + 2, RIGHT_W - 8, FRAME_BOTTOM - 12 - (BODY + 2))
+    } else {
+        R(RIGHT_X + 4, BODY + 2, RIGHT_W - 8, BinderLayout.POCKET_STEP_Y * 2 + BinderLayout.CARD_H + 16)
     }
 
     private fun paintStored(c: Canvas, extra: MutableList<Shape>) {
         val y = LOWER
         Paint.plate(c, Shape.box(RIGHT_X, y, RIGHT_W, H - 3 - y))
         Paint.titleBar(c, RIGHT_X + 3, y + 3, RIGHT_W - 6, "box")
-        val listEnd = y + 17 + 2 * 9 + 2
+        val listEnd = y + 17 + 2 * 10 + 2
         val bottom = depositButton.y - 4
         if (bottom - listEnd > 3) Paint.dots(c, RIGHT_X + 6, listEnd, RIGHT_W - 12, bottom - listEnd, Palette.DOTS_ON_PLATE)
     }
@@ -671,35 +681,38 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         // Hover highlight over card slots (vanilla's is off for them).
         hoveredSlot?.let { slot -> cardRect(slot)?.let { r -> g.fill(RenderType.guiOverlay(), r.x, r.y, r.x + r.w, r.y + r.h, 0x60FFFFFF) } }
 
-        val tierText = if (data.cabinet) Palette.WHITE else Palette.shade(tierColor, 1.5f) or (0xFF shl 24)
-        label(g, titleText(), LEFT_X + 15, TOP + 3, tierText, shadow = true)
-        val sub = if (data.cabinet) "Collection storage" else "${data.pages} page${if (data.pages == 1) "" else "s"} · ${data.pages * 9} pockets"
-        label(g, fit(sub, LEFT_W - 10, s), LEFT_X + 6, TOP + 13, Palette.TEXT_DARK, s)
+        val tierTitle = if (data.cabinet) Palette.WHITE else tierText
+        label(g, titleText(), LEFT_X + 15, TOP + 2, tierTitle, shadow = true)
+        val sub = if (data.cabinet) "Card storage" else "${data.pages} page${if (data.pages == 1) "" else "s"} · ${data.pages * 9} pockets"
+        label(g, fit(sub, LEFT_W - 10, s), LEFT_X + 6, TOP + 11, Palette.TEXT_DARK, s)
         if (data.cabinet) {
             val r = recess()
-            label(g, title, r.x + (r.w - width(title, s)) / 2, r.y + 5, Palette.WHITE, s)
+            label(g, CABINET_RECESS, r.x + (r.w - width(CABINET_RECESS, s)) / 2, r.y + 5, Palette.LIGHT, s)
         }
         if (tab == BinderMenu.Tab.BINDER) binderLabels(g, s) else collectionLabels(g, s)
     }
 
     private fun bold(text: String): Component = Component.literal(text).withStyle(ChatFormatting.BOLD)
 
+    /** A bold title and a right-aligned count ending at [right]; the count is left out when the two would touch. */
+    private fun titleAndCount(g: GuiGraphics, title: String, x: Int, y: Int, count: String, right: Int, countY: Int, s: Float) {
+        label(g, bold(title), x, y, Palette.WHITE, s)
+        val cw = width(count, s)
+        if (x + width(bold(title), s) + 4 <= right - cw) label(g, count, right - cw, countY, Palette.LIGHT, s)
+    }
+
     private fun binderLabels(g: GuiGraphics, s: Float) {
         val summary = ClientCollection.summary
         val counts = summary.counts
         val ty = BinderLayout.TRAINER_Y
-        label(g, bold("Trainer"), LEFT_X + 14, ty + 3, Palette.WHITE, s)
-        val trainers = "${counts[2]}/${counts[3]}"
-        label(g, trainers, LEFT_X + LEFT_W - 5 - width(trainers, s), ty + 4, Palette.LIGHT, s)
+        titleAndCount(g, "Trainer", LEFT_X + 17, ty + 5, "${counts[2]}/${counts[3]}", LEFT_X + LEFT_W - 8, ty + 5, s)
 
         val by = ty + BinderLayout.trainerWellH(data.trainerSlots) + BinderLayout.GAP
         val py = by + 10
-        label(g, bold("Equipped"), LEFT_X + 17, py + 6, Palette.WHITE, s)
-        val eq = "${counts[0]} / ${counts[1]}"
-        label(g, eq, LEFT_X + LEFT_W - 8 - width(eq, s), py + 6, Palette.LIGHT, s)
-        val listTop = py + 21
-        val lineH = if (s < 1f) 9 else 10
-        val room = (H - 3 - 6 - listTop) / lineH
+        titleAndCount(g, "Equipped", LEFT_X + 17, py + 6, "${counts[0]}/${counts[1]}", LEFT_X + LEFT_W - 8, py + 6, s)
+        val listTop = effectsTop()
+        val lineH = effectsPitch()
+        val room = effectsRoom()
         val lines = summary.effects
         val shown = if (lines.size > room) lines.take(room - 1) else lines
         shown.forEachIndexed { i, e ->
@@ -738,9 +751,7 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         val ay = LOWER
         val all = addonsInOrder()
         val fitted = fittedAddons().toSet()
-        label(g, bold("Add-ons"), RIGHT_X + 15, ay + 5, Palette.WHITE, s)
-        val count = "${all.count { it.id in fitted }}/${all.size}"
-        label(g, count, RIGHT_X + RIGHT_W - 6 - width(count, s), ay + 5, Palette.LIGHT, s)
+        titleAndCount(g, "Add-ons", RIGHT_X + 15, ay + 5, "${all.count { it.id in fitted }}/${all.size}", RIGHT_X + RIGHT_W - 6, ay + 5, s)
         all.forEachIndexed { i, a ->
             val name = dev.pigalot.cobbleboosters.economy.BinderAddonItem.name(a.id).string
             val have = a.id in fitted
@@ -789,26 +800,42 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         if (!data.cabinet) {
             label(g, bold("Page ${menu.stripPage + 1}"), RIGHT_X + 14, TOP + 5, Palette.WHITE)
         } else {
-            label(g, bold("Cabinet"), RIGHT_X + 14, TOP + 5, Palette.WHITE)
+            label(g, bold("Preview"), RIGHT_X + 14, TOP + 5, Palette.WHITE)
         }
         val cc = ClientCollection.contents
         val ay = LOWER
         label(g, bold("Stored"), RIGHT_X + 15, ay + 5, Palette.WHITE, s)
         var ly = ay + 17
         if (data.personal) {
-            label(g, fit("Personal ${cc.personal.size}/${cc.limits.getOrElse(0) { 0 }}", RIGHT_W - 12, s), RIGHT_X + 6, ly, Palette.WHITE, s, shadow = true)
-            ly += 9
+            nameAndCount(g, "Personal", "${cc.personal.size}/${cc.limits.getOrElse(0) { 0 }}", ly, s)
+            ly += 10
         }
-        if (data.team) {
-            val name = data.teamName.ifEmpty { "Team" }
-            label(g, fit("$name ${cc.team.size}/${cc.limits.getOrElse(1) { 0 }}", RIGHT_W - 12, s), RIGHT_X + 6, ly, Palette.WHITE, s, shadow = true)
-        }
+        if (data.team) nameAndCount(g, data.teamName.ifEmpty { "Team" }, "${cc.team.size}/${cc.limits.getOrElse(1) { 0 }}", ly, s)
+    }
+
+    /** One line of the Stored panel: the section's name on the left, its count on the right. */
+    private fun nameAndCount(g: GuiGraphics, name: String, count: String, y: Int, s: Float) {
+        val right = RIGHT_X + RIGHT_W - 6
+        val cw = width(count, s)
+        label(g, count, right - cw, y, Palette.LIGHT, s)
+        label(g, fit(name, right - cw - 4 - (RIGHT_X + 6), s), RIGHT_X + 6, y, Palette.WHITE, s, shadow = true)
     }
 
     override fun renderScaled(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         search.visible = tab == BinderMenu.Tab.COLLECTION
         if (!search.visible) search.isFocused = false
         if (tab != BinderMenu.Tab.COLLECTION) return
+        if (data.cabinet) {
+            previewCard(mouseX, mouseY)?.let { stack ->
+                val w = previewWell()
+                val size = 16 * PREVIEW_SCALE
+                g.pose().pushPose()
+                g.pose().translate(leftPos + w.x + (w.w - size) / 2f, topPos + w.y + (w.h - size) / 2f, 0f)
+                g.pose().scale(PREVIEW_SCALE, PREVIEW_SCALE, 1f)
+                g.renderItem(stack, 0, 0)
+                g.pose().popPose()
+            }
+        }
         visibleEntries().forEachIndexed { i, (_, stack) ->
             val sx = leftPos + GRID_X + (i % GRID_COLS) * GRID_STEP
             val sy = topPos + GRID_Y + (i / GRID_COLS) * GRID_STEP
@@ -817,7 +844,32 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         }
     }
 
+    /** The card under the mouse (collection grid or a slot), for the Cabinet's preview. */
+    private fun previewCard(mouseX: Int, mouseY: Int): ItemStack? {
+        val col = (mouseX - leftPos - GRID_X) / GRID_STEP
+        val row = (mouseY - topPos - GRID_Y) / GRID_STEP
+        if (mouseX >= leftPos + GRID_X && mouseY >= topPos + GRID_Y && col < GRID_COLS && row < GRID_ROWS) {
+            visibleEntries().getOrNull(row * GRID_COLS + col)?.let { return it.second }
+        }
+        return hoveredSlot?.item?.takeIf { BinderMenu.isAnyCard(it) }
+    }
+
     override fun renderOverlay(g: GuiGraphics, mouseX: Int, mouseY: Int, designX: Int, designY: Int) {
+        // A shortened effect line shows its full text.
+        if (tab == BinderMenu.Tab.BINDER && menu.carried.isEmpty) {
+            val x = designX - leftPos
+            val y = designY - topPos
+            val lines = ClientCollection.summary.effects
+            val i = (y - effectsTop()) / effectsPitch()
+            if (x in LEFT_X + 9 until LEFT_X + LEFT_W - 4 && y >= effectsTop() && i < minOf(lines.size, effectsRoom())) {
+                val e = lines[i]
+                val text = CardDisplayRegistry.effectLine(e.effect, e.value)
+                if (width(text.string, smallText) > LEFT_W - 26) {
+                    g.renderTooltip(font, text, mouseX, mouseY)
+                    return
+                }
+            }
+        }
         if (tab == BinderMenu.Tab.COLLECTION && menu.carried.isEmpty) {
             val col = (designX - leftPos - GRID_X) / GRID_STEP
             val row = (designY - topPos - GRID_Y) / GRID_STEP

@@ -64,8 +64,8 @@ object BinderLayout {
 
     fun trainerRows(count: Int) = maxOf(1, (count + TRAINER_PER_ROW - 1) / TRAINER_PER_ROW)
 
-    /** The trainer well's height: label, rows of sleeves, padding. */
-    fun trainerWellH(count: Int) = 16 + trainerRows(count) * TRAINER_STEP_Y + 2
+    /** The trainer plate's height: title bar, a well with the rows of sleeves, padding. */
+    fun trainerWellH(count: Int) = 20 + trainerRows(count) * TRAINER_STEP_Y
 
     fun trainerX(i: Int, count: Int): Int {
         val row = i / TRAINER_PER_ROW
@@ -74,7 +74,7 @@ object BinderLayout {
         return LEFT_X + (LEFT_W - width) / 2 + 2 + (i % TRAINER_PER_ROW) * TRAINER_STEP_X
     }
 
-    fun trainerY(i: Int) = TRAINER_Y + 16 + (i / TRAINER_PER_ROW) * TRAINER_STEP_Y
+    fun trainerY(i: Int) = TRAINER_Y + 18 + (i / TRAINER_PER_ROW) * TRAINER_STEP_Y
 
     // ---- right column: party rows with their item card ----
     const val PARTY_Y = BODY_TOP
@@ -89,7 +89,7 @@ object BinderLayout {
 
     // ---- right column on the Collection tab: one binder page (the strip) ----
     fun stripX(cell: Int) = RIGHT_X + (RIGHT_W - (POCKET_STEP_X * 2 + CARD_W + 4)) / 2 + 2 + (cell % 3) * POCKET_STEP_X
-    fun stripY(cell: Int) = BODY_TOP + 15 + (cell / 3) * POCKET_STEP_Y
+    fun stripY(cell: Int) = BODY_TOP + 10 + (cell / 3) * POCKET_STEP_Y
 
     // ---- centre bottom: inventory ----
     const val INV_PANEL_W = 176
