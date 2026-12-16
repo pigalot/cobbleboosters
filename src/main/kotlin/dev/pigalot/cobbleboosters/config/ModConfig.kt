@@ -84,11 +84,20 @@ class ModConfig {
         /** Seconds between lure attempts per player. */
         var cooldownSeconds = 60
 
-        /** Radius (blocks) around the player that lured Pokémon spawn in. */
-        var radius = 16
+        /**
+         * Radius (blocks) around the player that lured Pokémon spawn in, 4 to 16. Each lure attempt searches this area
+         * for spawn spots, and the cost grows with its size: 8 is the same area as a Poké Snack.
+         */
+        var radius = 8
 
         /** Lured Pokémon closer than this to the player are not spawned (spawn out of sight-ish). */
-        var minDistance = 6
+        var minDistance = 4
+
+        /**
+         * Most lured Pokémon alive across the whole server (0 = no limit). Each one is a wild Pokémon the server has to
+         * run, so this keeps a busy server from filling up: 60 players at `max_active` 3 would otherwise be 180.
+         */
+        var maxTotal = 60
     }
 
     companion object {

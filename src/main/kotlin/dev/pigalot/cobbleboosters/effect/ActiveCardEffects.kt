@@ -52,9 +52,10 @@ object ActiveCardEffects {
     private val states = WeakHashMap<ServerPlayer, State>()
 
     fun register() {
+        // Each player on their own tick of the second (TickSpread), not everyone on one tick.
         ServerTickEvents.END_SERVER_TICK.register { server ->
-            if (server.tickCount % INTERVAL_TICKS == 0) {
-                server.playerList.players.forEach(::update)
+            for (player in server.playerList.players) {
+                if (TickSpread.isTurn(player, server.tickCount, INTERVAL_TICKS)) update(player)
             }
         }
     }

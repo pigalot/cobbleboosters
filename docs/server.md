@@ -11,7 +11,7 @@ Created with the defaults on first start. It is read again on server start and o
 ```json
 {
   "stacking": { "max_cards": 0, "falloff": 1.0 },
-  "spawn_lure": { "max_active": 3, "cooldown_seconds": 60, "radius": 16, "min_distance": 6 },
+  "spawn_lure": { "max_active": 3, "max_total": 60, "cooldown_seconds": 60, "radius": 8, "min_distance": 4 },
   "binder_tiers": {
     "leather":   { "name": "Leather Binder",   "color": "#8A5A34", "pages": 1, "trainer_slots": 1, "item_slots": 2 },
     "iron":      { "name": "Iron Binder",      "color": "#C8CCD0", "pages": 2, "trainer_slots": 2, "item_slots": 3 },
@@ -39,8 +39,11 @@ How several cards with the same effect add up, for effects whose data doesn't se
 
 Lure effects spawn extra wild Pokémon near the player.
 - `max_active`: the most lured Pokémon alive at once, per player.
-- `cooldown_seconds`: time between lure attempts, per player.
-- `radius`, `min_distance`: lured Pokémon spawn within `radius` blocks of the player, but no closer than `min_distance`.
+- `max_total`: the most lured Pokémon alive at once on the whole server (`0` for no limit). Every lured Pokémon is a wild Pokémon the server has to run, so on a busy server this matters more than `max_active`: 60 players at 3 each would be 180.
+- `cooldown_seconds`: time between lure attempts, per player. Each attempt waits a random extra 0–25%, so players drift apart.
+- `radius`, `min_distance`: lured Pokémon spawn within `radius` blocks of the player (4 to 16), but no closer than `min_distance`. Each attempt searches that area for spawn spots, so a bigger radius costs more; 8 is the same area as a Poké Snack.
+
+The server runs at most one lure search per tick, and checks each player on their own tick of the second rather than everyone at once.
 
 ### `binder_tiers`
 

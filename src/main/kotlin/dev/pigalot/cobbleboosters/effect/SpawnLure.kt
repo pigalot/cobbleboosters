@@ -30,17 +30,33 @@ import kotlin.random.Random
  * The `spawn_lure` effect: every `cooldown_seconds` (config) each player with lure effects gets one attempt.
  * The chance is the sum of their lure totals (max 100%). On success one wild Pokémon is spawned near them through
  * Cobblemon's own spawner, the same way a Poké Snack does it (world spawn pool, spawn rules, Poké Snack buckets),
- * limited to the chosen lure's type if it has one. A player never has more than `max_active` lured Pokémon alive.
+ * limited to the chosen lure's type if it has one. A player never has more than `max_active` lured Pokémon alive, and
+ * the server never has more than `max_total`.
+ *
+ * Load: Cobblemon's area spawn search is expensive (hundreds of ms for many players in one tick, measured on the pack
+ * test server). So each player is checked on their own tick of the second ([TickSpread]), at most
+ * [SEARCHES_PER_TICK] searches run in one tick (the rest wait for their next turn), and each cooldown gets a random
+ * extra 0-25% so players who started together drift apart.
  */
 object SpawnLure {
     private class State(var nextAttemptTick: Int = 0, val lured: MutableSet<UUID> = mutableSetOf())
 
     private val states = WeakHashMap<ServerPlayer, State>()
 
+    /** Most Cobblemon area spawn searches started in one server tick. */
+    const val SEARCHES_PER_TICK = 1
+
+    private var budgetTick = Int.MIN_VALUE
+    private var searchesThisTick = 0
+
+    /** Area spawn searches started since the server started. For tests. */
+    var searchesStarted = 0L
+        private set
+
     fun register() {
         ServerTickEvents.END_SERVER_TICK.register { server ->
-            if (server.tickCount % 20 != 0) return@register
             for (player in server.playerList.players) {
+                if (!TickSpread.isTurn(player, server.tickCount, 20)) continue
                 try {
                     tick(player, server.tickCount)
                 } catch (e: Exception) {
@@ -49,6 +65,9 @@ object SpawnLure {
             }
         }
     }
+
+    /** Lured Pokémon alive across the server (approximate: pruned when each player is checked). */
+    private fun totalLured() = states.values.sumOf { it.lured.size }
 
     /** Lured Pokémon of this player still alive and wild (caught or fainted ones stop counting). */
     fun activeCount(player: ServerPlayer): Int = states[player]?.let { prune(player, it) } ?: 0
@@ -75,8 +94,18 @@ object SpawnLure {
         }
         if (lures.isEmpty()) return
 
-        state.nextAttemptTick = now + config.cooldownSeconds.coerceAtLeast(1) * 20
         if (player.isSpectator || prune(player, state) >= config.maxActive) return
+        if (config.maxTotal > 0 && totalLured() >= config.maxTotal) return
+        // Out of search budget this tick: try again on this player's next turn, without using up the cooldown.
+        if (budgetTick != now) {
+            budgetTick = now
+            searchesThisTick = 0
+        }
+        if (searchesThisTick >= SEARCHES_PER_TICK) return
+        searchesThisTick++
+        searchesStarted++
+        val cooldown = config.cooldownSeconds.coerceAtLeast(1) * 20
+        state.nextAttemptTick = now + cooldown + Random.nextInt(cooldown / 4 + 1)
 
         val chance = lures.sumOf { it.second }.coerceAtMost(1.0)
         if (Random.nextDouble() >= chance) return
@@ -93,7 +122,7 @@ object SpawnLure {
 
     private fun spawnFor(player: ServerPlayer, type: String?, config: ModConfig.SpawnLure): UUID? {
         val level = player.serverLevel()
-        val radius = config.radius.coerceIn(4, 48)
+        val radius = config.radius.coerceIn(4, 16)
         val spawner = FixedAreaSpawner(
             name = "cobbleboosters_lure_${player.stringUUID}",
             spawnPool = CobblemonSpawnPools.WORLD_SPAWN_POOL,

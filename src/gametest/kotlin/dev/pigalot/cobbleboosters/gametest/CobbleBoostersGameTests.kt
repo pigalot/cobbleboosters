@@ -234,6 +234,31 @@ class CobbleBoostersGameTests : FabricGameTest {
 
     // ---- spawn lure ------------------------------------------------------------------------------
 
+    // Many players' lure attempts on the same tick used to run that many Cobblemon area searches at once
+    // (600-800 ms ticks on the pack test server with 60 players). Now at most SEARCHES_PER_TICK run per tick.
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE, timeoutTicks = 400, batch = "spawn_lure")
+    fun spawnLureLimitsSearchesPerTick(helper: GameTestHelper) {
+        val players = (1..8).map {
+            helper.player().also { p ->
+                p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL)
+                p.moveTo(helper.absoluteVec(net.minecraft.world.phys.Vec3(1.5, 2.0, 1.5)))
+                wear(p, binder(card("snorlax", "hyper_rare", "spawn_lure" to 1.0)))
+                ActiveCardEffects.update(p)
+            }
+        }
+        val now = helper.level.server.tickCount + 100_000
+        val before = SpawnLure.searchesStarted
+        players.forEach { SpawnLure.tick(it, now) }
+        val first = SpawnLure.searchesStarted - before
+        helper.check(first == SpawnLure.SEARCHES_PER_TICK.toLong()) { "expected ${SpawnLure.SEARCHES_PER_TICK} searches in one tick, got $first" }
+        // The players that had to wait get their search on a later tick.
+        players.forEach { SpawnLure.tick(it, now + 1) }
+        val second = SpawnLure.searchesStarted - before - first
+        helper.check(second == SpawnLure.SEARCHES_PER_TICK.toLong()) { "expected ${SpawnLure.SEARCHES_PER_TICK} more on the next tick, got $second" }
+        players.forEach { wear(it, null) }
+        helper.succeed()
+    }
+
     // Alone in its own batch: Cobblemon won't spawn into chunks that already hold enough Pokémon, and other tests
     // put Pokémon nearby.
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE, timeoutTicks = 400, batch = "spawn_lure")

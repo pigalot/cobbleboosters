@@ -83,8 +83,11 @@ object ItemCardHooks {
         })
 
         ServerTickEvents.END_SERVER_TICK.register { server ->
-            if (server.tickCount % 10 != 0) return@register
-            for (player in server.playerList.players) safely { tickCosmetics(player, server.tickCount % 20 == 0) }
+            // Each player on their own tick (TickSpread): particles every 10 ticks, state checks every 20.
+            for (player in server.playerList.players) {
+                if (!TickSpread.isTurn(player, server.tickCount, 10)) continue
+                safely { tickCosmetics(player, TickSpread.isTurn(player, server.tickCount, 20)) }
+            }
         }
     }
 
