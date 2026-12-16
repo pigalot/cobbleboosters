@@ -85,6 +85,22 @@ A full collection copy is only sent when the client's copy is out of date. Openi
 
 Not covered: lure spawns (Cobblemon's spawner, at most one attempt per player per cooldown) and particles from sent-out Pokémon (one `sendParticles` call per carded Pokémon every 10 ticks).
 
+### On the real pack
+
+`../pack-test` has a server copy of the pack with Carpet and the test-only `/cbtest` tools. `load_run.py` spawns 60 Carpet players and measures Spark's tick times through several phases. `--without-mod` runs the same steps with CobbleBoosters removed, and `--jfr` records a flight recording, which `analyze_jfr.py` turns into our share of the server thread and a breakdown of the slow ticks. Runs use a fresh world with a fixed seed, so runs with and without the mod are comparable.
+
+Results on 2026-12-16 (60 players, median ms per tick over a minute):
+
+| Phase | With CobbleBoosters | Without |
+|---|---|---|
+| Players only | 10.4 | 12.5 |
+| Party, plus a full binder with the mod | 10.8 | 10.8 |
+| Every player's lead Pokémon out | 64–71 | 62–70 |
+
+CobbleBoosters was 0.56% of the server thread's time. The lag with 60 Pokémon out is the pack's and Cobblemon's: it's the same without the mod.
+
+These runs found the spawn lure freezing the server (every player's lure search on one tick, and no server-wide cap). That's fixed in the lure itself (see `SpawnLure` and `TickSpread`).
+
 ## Game test batches
 
 Game tests run side by side in one world. Cobblemon won't spawn into chunks that already hold enough Pokémon, so a test that depends on spawning (`spawnLureRespectsMaxAndCooldown`) runs alone in its own `batch`, and battle tests run in the `battles` batch. The real FTB Teams tests run in `ftb_teams`, apart from the tests that stand in for FTB Teams with `TeamLookup.override`. A test that puts Pokémon in the world removes them when it ends.
