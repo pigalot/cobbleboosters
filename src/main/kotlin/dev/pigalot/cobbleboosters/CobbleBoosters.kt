@@ -34,6 +34,8 @@ object CobbleBoosters : ModInitializer {
         ModComponents.init()
         ModItems.init()
         ModMenus.init()
+        dev.pigalot.cobbleboosters.registry.ModRecipes.init()
+        dev.pigalot.cobbleboosters.collection.CollectionService.register()
 
         ResourceManagerHelper.get(PackType.SERVER_DATA).registerReloadListener(CardDataManager)
 

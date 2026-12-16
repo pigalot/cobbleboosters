@@ -15,9 +15,42 @@ class ModConfig {
 
     var spawnLure = SpawnLure()
 
-    var binder = Binder()
+    /**
+     * Binder tiers, in upgrade order (the first is what the base recipe makes). Each binder page is a 3x3 sheet.
+     * Pack makers can change the numbers, names and colours, or add/remove tiers (upgrade recipes are datapack JSON).
+     */
+    var binderTiers: LinkedHashMap<String, BinderTier> = linkedMapOf(
+        "leather" to BinderTier("Leather Binder", "#8A5A34", 1, 1, 2),
+        "iron" to BinderTier("Iron Binder", "#C8CCD0", 2, 2, 3),
+        "gold" to BinderTier("Gold Binder", "#D4A838", 3, 3, 4),
+        "diamond" to BinderTier("Diamond Binder", "#4AD0D0", 4, 4, 5),
+        "netherite" to BinderTier("Netherite Binder", "#4A4048", 5, 5, 6),
+    )
+
+    var collection = Collection()
 
     var itemCards = ItemCards()
+
+    class BinderTier(
+        var name: String = "Binder",
+        var color: String = "#8A5A34",
+        /** 3x3 pages of Pokémon card pockets (1-20). */
+        var pages: Int = 1,
+        /** Trainer card slots (0-9). */
+        var trainerSlots: Int = 1,
+        /** Party item card slots (0-6): slot N affects party slot N. */
+        var itemSlots: Int = 2,
+    )
+
+    class Collection {
+        /** Each player's own collection. */
+        var personal = Section(true, 500)
+
+        /** Shared by an FTB Teams party team (needs FTB Teams; players not in a party only see their personal one). */
+        var team = Section(true, 2000)
+
+        class Section(var enabled: Boolean = true, var maxCards: Int = 500)
+    }
 
     class ItemCards {
         /** Whether item card battle effects apply in player-vs-player battles. Off by default to keep PvP fair. */
@@ -25,11 +58,6 @@ class ModConfig {
 
         /** Whether item card battle effects apply at all (EXP/EV/friendship/cosmetic effects are not affected). */
         var battleEffects = true
-    }
-
-    class Binder {
-        /** Trainer card slots in each binder (0-9). Cards left in slots beyond this are handed back when opened. */
-        var trainerSlots = 3
     }
 
     class Stacking {

@@ -2,12 +2,13 @@ package dev.pigalot.cobbleboosters.binder
 
 import dev.pigalot.cobbleboosters.card.PokemonCardItem
 import dev.pigalot.cobbleboosters.card.TrainerCardItem
-import dev.pigalot.cobbleboosters.config.ModConfig
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModMenus
 import io.netty.buffer.ByteBuf
+import net.minecraft.core.NonNullList
 import net.minecraft.network.codec.ByteBufCodecs
 import net.minecraft.network.codec.StreamCodec
+import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.Container
 import net.minecraft.world.SimpleContainer
 import net.minecraft.world.entity.player.Inventory
@@ -18,75 +19,129 @@ import net.minecraft.world.inventory.Slot
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.component.ItemContainerContents
 
-/** Sent to the client when a binder opens: which inventory slot holds it, and how many trainer slots there are. */
-data class BinderOpenData(val lockedSlot: Int, val trainerSlots: Int) {
+/** Sent to the client when a binder opens. */
+data class BinderOpenData(
+    val lockedSlot: Int,
+    val tier: String,
+    val pages: Int,
+    val trainerSlots: Int,
+    val itemSlots: Int,
+    /** Collection sections this player can use: personal enabled, team available (enabled + in a party team). */
+    val personal: Boolean,
+    val team: Boolean,
+    val teamName: String,
+) {
     companion object {
+        private val SIZES: StreamCodec<ByteBuf, List<Int>> = ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.list())
         val STREAM_CODEC: StreamCodec<ByteBuf, BinderOpenData> = StreamCodec.composite(
-            ByteBufCodecs.VAR_INT, BinderOpenData::lockedSlot,
-            ByteBufCodecs.VAR_INT, BinderOpenData::trainerSlots,
-            ::BinderOpenData,
-        )
+            SIZES, { listOf(it.lockedSlot, it.pages, it.trainerSlots, it.itemSlots) },
+            ByteBufCodecs.STRING_UTF8, BinderOpenData::tier,
+            ByteBufCodecs.BOOL, BinderOpenData::personal,
+            ByteBufCodecs.BOOL, BinderOpenData::team,
+            ByteBufCodecs.STRING_UTF8, BinderOpenData::teamName,
+        ) { s, tier, personal, team, teamName -> BinderOpenData(s[0], tier, s[1], s[2], s[3], personal, team, teamName) }
     }
 }
 
 /**
- * A 6x9 page of Pokémon card slots, a column of trainer card slots (config `binder.trainer_slots`), and the player
- * inventory. The binder being viewed is locked in place (it can't be picked up, swapped or quick-moved) so the menu
- * always writes back to the right stack.
+ * The binder screen's menu. A binder holds only *equipped* cards:
+ * - Pokémon cards in 3x3 pages (tier `pages`), shown two pages at a time like an open binder;
+ * - trainer cards (tier `trainer_slots`) in the left column;
+ * - item cards (tier `item_slots`) in the right column, slot N for party slot N.
+ * Spare cards live in the Collection tab (CollectionService) or in inventories.
  *
- * Storage layout in the binder item: indices 0-53 Pokémon cards, 54-62 trainer cards, 63-68 item cards (party 1-6).
- * Item cards sit in a column on the right; slot N applies to whoever is in party slot N.
+ * The binder being viewed is locked in place so the menu always writes back to the right stack.
+ *
+ * Storage layout in the binder item ([STORAGE] = 195 positions, under ItemContainerContents' 256 limit):
+ * 0-8 trainer cards, 9-14 item cards (party 1-6), 15-194 Pokémon card pockets (up to [MAX_PAGES] pages).
+ *
+ * Menu slots: 0-17 the open spread, 18-26 trainer, 27-32 party items, 33-41 the collection tab's binder strip
+ * (left page of the spread), 42-77 player inventory. Slots outside the tier or the current tab are inactive.
  */
 class BinderMenu private constructor(
     syncId: Int,
-    playerInventory: Inventory,
+    private val playerInventory: Inventory,
     private val container: Container,
-    private val lockedSlot: Int,
-    val trainerSlots: Int,
+    val data: BinderOpenData,
     private val binder: ItemStack?,
 ) : AbstractContainerMenu(ModMenus.BINDER, syncId) {
 
+    enum class Tab { BINDER, COLLECTION }
+
     companion object {
-        const val ROWS = 6
-        const val SIZE = ROWS * 9
+        const val MAX_PAGES = 20
         const val TRAINER_MAX = 9
-
-        /** Item card slots: one per party slot (1-6). */
         const val ITEM_SLOTS = 6
-        const val ITEM_START = SIZE + TRAINER_MAX
-        const val STORAGE = ITEM_START + ITEM_SLOTS
+        const val TRAINER_START = 0
+        const val ITEM_START = TRAINER_START + TRAINER_MAX
+        const val POCKET_START = ITEM_START + ITEM_SLOTS
+        const val STORAGE = POCKET_START + MAX_PAGES * 9
 
-        /** Trainer column position (left of the main grid, outside the vanilla background). */
-        const val TRAINER_X = -22
-        const val TRAINER_Y = 18
+        const val SPREAD_SLOTS = 18
+        const val MENU_TRAINER = SPREAD_SLOTS
+        const val MENU_ITEMS = MENU_TRAINER + TRAINER_MAX
+        const val MENU_STRIP = MENU_ITEMS + ITEM_SLOTS
+        const val PLAYER_START = MENU_STRIP + 9
 
-        /** Item card column position (right of the main grid). */
-        const val ITEM_X = 184
-        const val ITEM_Y = 18
+        // Menu buttons (clickMenuButton ids).
+        const val BUTTON_PREV = 0
+        const val BUTTON_NEXT = 1
+        const val BUTTON_TAB_BINDER = 2
+        const val BUTTON_TAB_COLLECTION = 3
+        const val BUTTON_SECTION_PERSONAL = 4
+        const val BUTTON_SECTION_TEAM = 5
 
-        fun server(syncId: Int, inventory: Inventory, binder: ItemStack, lockedSlot: Int): BinderMenu {
-            val trainerSlots = trainerSlotCount()
-            returnOverflow(inventory.player, binder, trainerSlots)
-            return BinderMenu(syncId, inventory, BinderContainer(binder), lockedSlot, trainerSlots, binder)
+        // Layout, in GUI pixels from the screen's top-left (shared with BinderScreen).
+        const val IMAGE_W = 336
+        const val IMAGE_H = 222
+        const val TRAINER_X = 10
+        const val SIDE_Y = 30
+        const val SIDE_STEP = 20
+        const val LEFT_PAGE_X = 40
+        const val RIGHT_PAGE_X = 132
+        const val PAGE_Y = 24
+        const val POCKET_X = 9
+        const val POCKET_Y = 14
+        const val POCKET_STEP = 23
+        const val PARTY_X = 224
+        const val INV_X = 40
+        const val INV_Y = 140
+        const val STRIP_X = 122
+        const val STRIP_Y = 117
+        const val STRIP_STEP = 19
+
+        fun server(syncId: Int, inventory: Inventory, binder: ItemStack, lockedSlot: Int, data: BinderOpenData): BinderMenu {
+            returnOverflow(inventory.player, binder, BinderTiers.of(binder))
+            return BinderMenu(syncId, inventory, BinderContainer(binder), data.copy(lockedSlot = lockedSlot), binder)
         }
 
         fun client(syncId: Int, inventory: Inventory, data: BinderOpenData) =
-            BinderMenu(syncId, inventory, SimpleContainer(STORAGE), data.lockedSlot, data.trainerSlots, null)
-
-        fun trainerSlotCount() = ModConfig.current.binder.trainerSlots.coerceIn(0, TRAINER_MAX)
+            BinderMenu(syncId, inventory, SimpleContainer(STORAGE), data, null)
 
         fun isCard(stack: ItemStack) = stack.item is PokemonCardItem && stack.has(ModComponents.CARD)
         fun isTrainerCard(stack: ItemStack) = stack.item is TrainerCardItem && stack.has(ModComponents.TRAINER_CARD)
         fun isItemCard(stack: ItemStack) = stack.item is TrainerCardItem && stack.has(ModComponents.ITEM_CARD)
+        fun isAnyCard(stack: ItemStack) = isCard(stack) || isTrainerCard(stack) || isItemCard(stack)
 
-        /** If the server lowered `trainer_slots`, hand cards in now-hidden trainer slots back to the player. */
-        private fun returnOverflow(player: Player, binder: ItemStack, trainerSlots: Int) {
-            val items = net.minecraft.core.NonNullList.withSize(STORAGE, ItemStack.EMPTY)
+        /** All binder positions as a list (empty stacks where nothing is stored). */
+        fun contents(binder: ItemStack): NonNullList<ItemStack> {
+            val items = NonNullList.withSize(STORAGE, ItemStack.EMPTY)
             binder.getOrDefault(ModComponents.BINDER_CONTENTS, ItemContainerContents.EMPTY).copyInto(items)
+            return items
+        }
+
+        /** Cards in positions the binder's tier doesn't have (after the config shrank a tier) go back to the player. */
+        private fun returnOverflow(player: Player, binder: ItemStack, tier: TierInfo) {
+            val items = contents(binder)
             var changed = false
-            for (i in SIZE + trainerSlots until ITEM_START) {
+            for (i in 0 until STORAGE) {
+                val inTier = when {
+                    i < ITEM_START -> i - TRAINER_START < tier.trainerSlots
+                    i < POCKET_START -> i - ITEM_START < tier.itemSlots
+                    else -> i - POCKET_START < tier.pockets
+                }
+                if (inTier || items[i].isEmpty) continue
                 val stack = items[i]
-                if (stack.isEmpty) continue
                 if (!player.inventory.add(stack.copy())) player.drop(stack.copy(), false)
                 items[i] = ItemStack.EMPTY
                 changed = true
@@ -95,65 +150,128 @@ class BinderMenu private constructor(
         }
     }
 
-    private val binderSlotCount = SIZE + trainerSlots + ITEM_SLOTS
+    var tab = Tab.BINDER
+        private set
 
-    /** Menu slot index of the first item card slot (party slot 1). */
-    val itemSlotsStart get() = SIZE + trainerSlots
+    /** Index of the open spread (two pages). */
+    var spread = 0
+        private set
+
+    val spreads get() = (data.pages + 1) / 2
+
+    /** Collection section the Collection tab shows: false = personal, true = team. */
+    var teamSection = !data.personal && data.team
+        private set
+
+    /** Server side: stores a card in the open collection section; returns what's left (empty if all stored). */
+    var collectionStore: ((ItemStack, Boolean) -> ItemStack)? = null
+
+    /** Server side: called after the binder's contents change (effect summary refresh). */
+    var onContentsChanged: (() -> Unit)? = null
 
     init {
         container.startOpen(playerInventory.player)
-        for (row in 0 until ROWS) for (col in 0 until 9) {
-            addSlot(FilteredSlot(container, col + row * 9, 8 + col * 18, 18 + row * 18, ::isCard))
+        for (i in 0 until SPREAD_SLOTS) {
+            val page = i / 9
+            val cell = i % 9
+            val x = (if (page == 0) LEFT_PAGE_X else RIGHT_PAGE_X) + POCKET_X + (cell % 3) * POCKET_STEP
+            val y = PAGE_Y + POCKET_Y + (cell / 3) * POCKET_STEP
+            addSlot(PocketSlot(i, x, y))
         }
-        for (i in 0 until trainerSlots) {
-            addSlot(FilteredSlot(container, SIZE + i, TRAINER_X, TRAINER_Y + i * 18, ::isTrainerCard))
+        for (i in 0 until TRAINER_MAX) {
+            addSlot(TieredSlot(TRAINER_START + i, TRAINER_X, SIDE_Y + i * SIDE_STEP, ::isTrainerCard) { tab == Tab.BINDER && i < data.trainerSlots })
         }
         for (i in 0 until ITEM_SLOTS) {
-            addSlot(FilteredSlot(container, ITEM_START + i, ITEM_X, ITEM_Y + i * 18, ::isItemCard))
+            addSlot(TieredSlot(ITEM_START + i, PARTY_X, SIDE_Y + i * SIDE_STEP, ::isItemCard) { tab == Tab.BINDER && i < data.itemSlots })
         }
-        val offset = (ROWS - 4) * 18
+        for (i in 0 until 9) {
+            addSlot(StripSlot(i, STRIP_X + i * STRIP_STEP, STRIP_Y))
+        }
         for (row in 0 until 3) for (col in 0 until 9) {
-            val index = col + row * 9 + 9
-            addSlot(playerSlot(playerInventory, index, 8 + col * 18, 103 + row * 18 + offset))
+            addSlot(playerSlot(col + row * 9 + 9, INV_X + col * 18, INV_Y + row * 18))
         }
-        for (col in 0 until 9) {
-            addSlot(playerSlot(playerInventory, col, 8 + col * 18, 161 + offset))
-        }
+        for (col in 0 until 9) addSlot(playerSlot(col, INV_X + col * 18, INV_Y + 58))
     }
 
-    /** Menu slot index of the first player inventory slot. */
-    val playerSlotsStart get() = binderSlotCount
+    private fun pocketIndex(spreadSlot: Int) = spread * SPREAD_SLOTS + spreadSlot
 
-    private fun playerSlot(inventory: Inventory, index: Int, x: Int, y: Int): Slot =
-        if (index == lockedSlot) LockedSlot(inventory, index, x, y) else Slot(inventory, index, x, y)
+    private fun playerSlot(index: Int, x: Int, y: Int): Slot =
+        if (index == data.lockedSlot) LockedSlot(playerInventory, index, x, y) else Slot(playerInventory, index, x, y)
+
+    override fun clickMenuButton(player: Player, id: Int): Boolean {
+        when (id) {
+            BUTTON_PREV -> if (spread > 0) spread-- else return false
+            BUTTON_NEXT -> if (spread < spreads - 1) spread++ else return false
+            BUTTON_TAB_BINDER -> tab = Tab.BINDER
+            BUTTON_TAB_COLLECTION -> if (data.personal || data.team) tab = Tab.COLLECTION else return false
+            BUTTON_SECTION_PERSONAL -> if (data.personal) teamSection = false else return false
+            BUTTON_SECTION_TEAM -> if (data.team) teamSection = true else return false
+            else -> return false
+        }
+        return true
+    }
 
     override fun clicked(slotId: Int, button: Int, clickType: ClickType, player: Player) {
         // Number keys / F swap the hovered slot with a hotbar or offhand slot: never move the open binder that way.
-        if (clickType == ClickType.SWAP && button == lockedSlot) return
+        if (clickType == ClickType.SWAP && button == data.lockedSlot) return
         super.clicked(slotId, button, clickType, player)
     }
 
     override fun quickMoveStack(player: Player, index: Int): ItemStack {
         val slot = slots.getOrNull(index) ?: return ItemStack.EMPTY
-        if (!slot.hasItem() || !slot.mayPickup(player)) return ItemStack.EMPTY
+        if (!slot.hasItem() || !slot.mayPickup(player) || !slot.isActive) return ItemStack.EMPTY
         val stack = slot.item
         val original = stack.copy()
-        val moved = when {
-            index < binderSlotCount -> moveItemStackTo(stack, binderSlotCount, slots.size, true)
-            isCard(stack) -> moveItemStackTo(stack, 0, SIZE, false)
-            isTrainerCard(stack) -> trainerSlots > 0 && moveItemStackTo(stack, SIZE, SIZE + trainerSlots, false)
-            isItemCard(stack) -> moveItemStackTo(stack, itemSlotsStart, binderSlotCount, false)
-            else -> false
+
+        if (index < PLAYER_START) {
+            // Out of the binder: into the open collection section on the Collection tab, else the inventory.
+            val store = collectionStore
+            if (tab == Tab.COLLECTION && store != null) {
+                val left = store(stack.copy(), teamSection)
+                if (left.count == stack.count) return ItemStack.EMPTY
+                slot.setByPlayer(left)
+                return original
+            }
+            if (!moveItemStackTo(stack, PLAYER_START, slots.size, true)) return ItemStack.EMPTY
+        } else {
+            val store = collectionStore
+            if (tab == Tab.COLLECTION && store != null && isAnyCard(stack)) {
+                val left = store(stack.copy(), teamSection)
+                if (left.count == stack.count) return ItemStack.EMPTY
+                slot.setByPlayer(left)
+                return original
+            }
+            if (!insertIntoBinder(stack)) return ItemStack.EMPTY
         }
-        if (!moved) return ItemStack.EMPTY
         if (stack.isEmpty) slot.setByPlayer(ItemStack.EMPTY) else slot.setChanged()
         return original
     }
 
+    /** Puts a card from the inventory into the first free binder position of its kind (any page). */
+    private fun insertIntoBinder(stack: ItemStack): Boolean {
+        val range = when {
+            isCard(stack) -> POCKET_START until POCKET_START + data.pages * 9
+            isTrainerCard(stack) -> TRAINER_START until TRAINER_START + data.trainerSlots
+            isItemCard(stack) -> ITEM_START until ITEM_START + data.itemSlots
+            else -> return false
+        }
+        val free = range.firstOrNull { container.getItem(it).isEmpty } ?: return false
+        container.setItem(free, stack.split(1))
+        container.setChanged()
+        return true
+    }
+
     override fun stillValid(player: Player): Boolean {
         if (binder == null) return true
-        val held = player.inventory.getItem(lockedSlot)
-        return held === binder && !player.isRemoved
+        return player.inventory.getItem(data.lockedSlot) === binder && !player.isRemoved
+    }
+
+    override fun broadcastChanges() {
+        super.broadcastChanges()
+        if (contentsDirty) {
+            contentsDirty = false
+            onContentsChanged?.invoke()
+        }
     }
 
     override fun removed(player: Player) {
@@ -161,9 +279,58 @@ class BinderMenu private constructor(
         container.stopOpen(player)
     }
 
-    private class FilteredSlot(container: Container, index: Int, x: Int, y: Int, private val accepts: (ItemStack) -> Boolean) :
+    private var contentsDirty = true
+
+    // ---- slots ---------------------------------------------------------------------------------------------------
+
+    /** A pocket of the open spread; which binder position it shows depends on [spread]. */
+    private inner class PocketSlot(private val spreadSlot: Int, x: Int, y: Int) : Slot(container, 0, x, y) {
+        private val pos get() = POCKET_START + pocketIndex(spreadSlot)
+        private val inTier get() = pocketIndex(spreadSlot) < data.pages * 9
+        override fun getItem(): ItemStack = if (inTier) container.getItem(pos) else ItemStack.EMPTY
+        override fun set(stack: ItemStack) {
+            if (!inTier) return
+            container.setItem(pos, stack)
+            setChanged()
+        }
+        override fun remove(amount: Int): ItemStack = if (inTier) container.removeItem(pos, amount) else ItemStack.EMPTY
+        override fun getContainerSlot() = pos
+        override fun mayPlace(stack: ItemStack) = inTier && isCard(stack)
+        override fun isActive() = tab == Tab.BINDER && inTier
+        override fun setChanged() {
+            container.setChanged()
+            contentsDirty = true
+        }
+    }
+
+    /** The Collection tab's strip: the left page of the open spread, so cards can be dragged between the two. */
+    private inner class StripSlot(private val cell: Int, x: Int, y: Int) : Slot(container, 0, x, y) {
+        private val pos get() = POCKET_START + pocketIndex(cell)
+        private val inTier get() = pocketIndex(cell) < data.pages * 9
+        override fun getItem(): ItemStack = if (inTier) container.getItem(pos) else ItemStack.EMPTY
+        override fun set(stack: ItemStack) {
+            if (!inTier) return
+            container.setItem(pos, stack)
+            setChanged()
+        }
+        override fun remove(amount: Int): ItemStack = if (inTier) container.removeItem(pos, amount) else ItemStack.EMPTY
+        override fun getContainerSlot() = pos
+        override fun mayPlace(stack: ItemStack) = inTier && isCard(stack)
+        override fun isActive() = tab == Tab.COLLECTION && inTier
+        override fun setChanged() {
+            container.setChanged()
+            contentsDirty = true
+        }
+    }
+
+    private inner class TieredSlot(index: Int, x: Int, y: Int, private val accepts: (ItemStack) -> Boolean, private val active: () -> Boolean) :
         Slot(container, index, x, y) {
-        override fun mayPlace(stack: ItemStack) = accepts(stack)
+        override fun mayPlace(stack: ItemStack) = active() && accepts(stack)
+        override fun isActive() = active()
+        override fun setChanged() {
+            super.setChanged()
+            contentsDirty = true
+        }
     }
 
     private class LockedSlot(inventory: Inventory, index: Int, x: Int, y: Int) : Slot(inventory, index, x, y) {
@@ -178,9 +345,9 @@ class BinderMenu private constructor(
         }
 
         override fun canPlaceItem(slot: Int, stack: ItemStack) = when {
-            slot < SIZE -> isCard(stack)
             slot < ITEM_START -> isTrainerCard(stack)
-            else -> isItemCard(stack)
+            slot < POCKET_START -> isItemCard(stack)
+            else -> isCard(stack)
         }
 
         override fun setChanged() {
@@ -188,4 +355,7 @@ class BinderMenu private constructor(
             binder.set(ModComponents.BINDER_CONTENTS, ItemContainerContents.fromItems(items))
         }
     }
+
+    /** The player who has this menu open (server side). */
+    val serverPlayer: ServerPlayer? get() = playerInventory.player as? ServerPlayer
 }

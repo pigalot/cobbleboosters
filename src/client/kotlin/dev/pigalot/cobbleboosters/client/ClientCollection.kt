@@ -1,0 +1,92 @@
+package dev.pigalot.cobbleboosters.client
+
+import dev.pigalot.cobbleboosters.card.CardEffect
+import dev.pigalot.cobbleboosters.collection.BinderSummaryPayload
+import dev.pigalot.cobbleboosters.collection.CollectionContentsPayload
+import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
+import dev.pigalot.cobbleboosters.registry.ModComponents
+import net.minecraft.world.item.ItemStack
+
+/** Latest collection contents and binder summary from the server, plus the Collection tab's filters. */
+object ClientCollection {
+    var contents = CollectionContentsPayload(emptyList(), emptyList(), "", listOf(0, 0))
+    var summary = BinderSummaryPayload(emptyList(), listOf(0, 0, 0, 0, 0, 0))
+
+    enum class Kind(val label: String) { ALL("All"), POKEMON("Pokémon"), TRAINER("Trainer"), ITEM("Item") }
+
+    enum class Sort(val label: String) { RARITY("Rarity"), NAME("Name"), NEWEST("Newest") }
+
+    /** "Has effect" filter: groups of effect types. */
+    enum class EffectGroup(val label: String, val types: Set<String>) {
+        ANY("Any", emptySet()),
+        CATCH("Catch rate", setOf("catch_rate")),
+        SHINY("Shiny", setOf("shiny_chance")),
+        EXP("EXP", setOf("experience", "pokemon_experience", "exp_share")),
+        LURE("Lures", setOf("spawn_lure")),
+        DROPS("Card drops", setOf("card_drop_chance", "card_drop_luck")),
+        POTIONS("Potions", setOf("mob_effect")),
+        STATS("Player stats", setOf("attribute")),
+        BATTLE("Battle", setOf("battle")),
+        TRAINING("Training", setOf("ev_gain", "friendship_gain")),
+        COSMETIC("Cosmetic", setOf("cosmetic")),
+    }
+
+    var search = ""
+    var kind = Kind.ALL
+    var minRarity = -1 // index into the rarity list, -1 = any
+    var effect = EffectGroup.ANY
+    var sort = Sort.RARITY
+    var page = 0
+
+    fun effectsOf(stack: ItemStack): List<CardEffect> =
+        stack.get(ModComponents.CARD)?.effects
+            ?: stack.get(ModComponents.TRAINER_CARD)?.effects
+            ?: stack.get(ModComponents.ITEM_CARD)?.effects
+            ?: emptyList()
+
+    private fun rarityOf(stack: ItemStack) =
+        stack.get(ModComponents.CARD)?.rarity ?: stack.get(ModComponents.TRAINER_CARD)?.rarity ?: stack.get(ModComponents.ITEM_CARD)?.rarity
+
+    fun rarityOrder(stack: ItemStack) = rarityOf(stack)?.let { CardDisplayRegistry.rarity(it)?.order } ?: -1
+
+    /** Entries of a section after filters and sort, with their index in the server list (for take requests). */
+    fun filtered(team: Boolean): List<Pair<Int, ItemStack>> {
+        val list = if (team) contents.team else contents.personal
+        val query = search.trim().lowercase()
+        val rarities = CardDisplayRegistry.current.rarities.sortedBy { it.order }
+        val minOrder = rarities.getOrNull(minRarity)?.order
+        val result = list.withIndex().filter { (_, stack) ->
+            val kindOk = when (kind) {
+                Kind.ALL -> true
+                Kind.POKEMON -> stack.has(ModComponents.CARD)
+                Kind.TRAINER -> stack.has(ModComponents.TRAINER_CARD)
+                Kind.ITEM -> stack.has(ModComponents.ITEM_CARD)
+            }
+            if (!kindOk) return@filter false
+            if (minOrder != null && rarityOrder(stack) < minOrder) return@filter false
+            val effects = effectsOf(stack)
+            if (effect != EffectGroup.ANY &&
+                effects.none { e -> CardDisplayRegistry.effect(e.effect)?.type?.path in effect.types }
+            ) return@filter false
+            if (query.isEmpty()) return@filter true
+            stack.hoverName.string.lowercase().contains(query) ||
+                effects.any { CardDisplayRegistry.effectLine(it.effect, it.value).string.lowercase().contains(query) }
+        }.map { it.index to it.value }
+        return when (sort) {
+            Sort.RARITY -> result.sortedWith(compareByDescending<Pair<Int, ItemStack>> { rarityOrder(it.second) }.thenBy { it.second.hoverName.string })
+            Sort.NAME -> result.sortedBy { it.second.hoverName.string }
+            Sort.NEWEST -> result.sortedByDescending { it.first }
+        }
+    }
+
+    fun nextRarity(): String {
+        val rarities = CardDisplayRegistry.current.rarities.sortedBy { it.order }
+        minRarity = if (minRarity + 1 >= rarities.size) -1 else minRarity + 1
+        return rarityLabel()
+    }
+
+    fun rarityLabel(): String {
+        val r = CardDisplayRegistry.current.rarities.sortedBy { it.order }.getOrNull(minRarity) ?: return "Any"
+        return CardDisplayRegistry.rarityName(r.id).string + "+"
+    }
+}

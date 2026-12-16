@@ -26,11 +26,11 @@ object PartyCardEffects {
     }
 
     fun forBinder(binder: ItemStack, data: CardDataSet = CardDataManager.data): Map<Int, Map<ResourceLocation, Double>> {
-        val contents = binder.get(ModComponents.BINDER_CONTENTS) ?: return emptyMap()
-        val items = NonNullList.withSize(BinderMenu.STORAGE, ItemStack.EMPTY)
-        contents.copyInto(items)
+        if (!binder.has(ModComponents.BINDER_CONTENTS)) return emptyMap()
+        val items = BinderMenu.contents(binder)
+        val slots = dev.pigalot.cobbleboosters.binder.BinderTiers.of(binder).itemSlots
         val result = mutableMapOf<Int, Map<ResourceLocation, Double>>()
-        for (slot in 0 until BinderMenu.ITEM_SLOTS) {
+        for (slot in 0 until slots) {
             val card = items[BinderMenu.ITEM_START + slot].get(ModComponents.ITEM_CARD) ?: continue
             val effects = linkedMapOf<ResourceLocation, Double>()
             for (e in card.effects) {

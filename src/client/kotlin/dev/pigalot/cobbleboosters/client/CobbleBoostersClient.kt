@@ -36,6 +36,18 @@ object CobbleBoostersClient : ClientModInitializer {
         }
 
         MenuScreens.register(ModMenus.BINDER, ::BinderScreen)
+        ClientPlayNetworking.registerGlobalReceiver(dev.pigalot.cobbleboosters.collection.CollectionContentsPayload.TYPE) { payload, _ ->
+            ClientCollection.contents = payload
+        }
+        ClientPlayNetworking.registerGlobalReceiver(dev.pigalot.cobbleboosters.collection.BinderSummaryPayload.TYPE) { payload, _ ->
+            ClientCollection.summary = payload
+        }
+        // Binder cover (layer 0) is tinted with its tier colour.
+        net.fabricmc.fabric.api.client.rendering.v1.ColorProviderRegistry.ITEM.register({ stack, layer ->
+            if (layer != 0) return@register -1
+            val tier = stack.get(ModComponents.BINDER_TIER) ?: "leather"
+            net.minecraft.util.FastColor.ARGB32.opaque(CardDisplayRegistry.binderTier(tier)?.color ?: 0x8A5A34)
+        }, ModItems.BINDER)
 
         ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(CardStyle)
         ModelArtBaker.register()

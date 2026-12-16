@@ -1,0 +1,13 @@
+{
+  "type": "cobbleboosters:binder_upgrade",
+  "from": "gold",
+  "to": "diamond",
+  "ingredients": [
+    {
+      "item": "minecraft:diamond"
+    },
+    {
+      "item": "minecraft:diamond"
+    }
+  ]
+}

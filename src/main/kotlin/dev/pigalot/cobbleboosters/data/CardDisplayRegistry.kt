@@ -25,13 +25,29 @@ data class RarityDisplay(val id: ResourceLocation, val order: Int, val color: In
     }
 }
 
-data class EffectDisplay(val id: ResourceLocation, val percent: Boolean, val active: Boolean) {
+data class EffectDisplay(val id: ResourceLocation, val percent: Boolean, val active: Boolean, val type: ResourceLocation = id) {
     companion object {
         val STREAM_CODEC: StreamCodec<ByteBuf, EffectDisplay> = StreamCodec.composite(
             ResourceLocation.STREAM_CODEC, EffectDisplay::id,
             ByteBufCodecs.BOOL, EffectDisplay::percent,
             ByteBufCodecs.BOOL, EffectDisplay::active,
+            ResourceLocation.STREAM_CODEC, EffectDisplay::type,
             ::EffectDisplay,
+        )
+    }
+}
+
+/** A binder tier as the client sees it (name, colour, sizes). */
+data class BinderTierDisplay(val id: String, val name: String, val color: Int, val pages: Int, val trainerSlots: Int, val itemSlots: Int) {
+    companion object {
+        val STREAM_CODEC: StreamCodec<ByteBuf, BinderTierDisplay> = StreamCodec.composite(
+            ByteBufCodecs.STRING_UTF8, BinderTierDisplay::id,
+            ByteBufCodecs.STRING_UTF8, BinderTierDisplay::name,
+            ByteBufCodecs.INT, BinderTierDisplay::color,
+            ByteBufCodecs.VAR_INT, BinderTierDisplay::pages,
+            ByteBufCodecs.VAR_INT, BinderTierDisplay::trainerSlots,
+            ByteBufCodecs.VAR_INT, BinderTierDisplay::itemSlots,
+            ::BinderTierDisplay,
         )
     }
 }
@@ -93,6 +109,7 @@ data class CardDisplaySyncPayload(
     val boosters: List<BoosterDisplay> = emptyList(),
     val trainers: List<TrainerDisplay> = emptyList(),
     val itemCards: List<TrainerDisplay> = emptyList(),
+    val binderTiers: List<BinderTierDisplay> = emptyList(),
 ) : CustomPacketPayload {
     override fun type() = TYPE
 
@@ -104,6 +121,7 @@ data class CardDisplaySyncPayload(
             BoosterDisplay.STREAM_CODEC.apply(ByteBufCodecs.list()), CardDisplaySyncPayload::boosters,
             TrainerDisplay.STREAM_CODEC.apply(ByteBufCodecs.list()), CardDisplaySyncPayload::trainers,
             TrainerDisplay.STREAM_CODEC.apply(ByteBufCodecs.list()), CardDisplaySyncPayload::itemCards,
+            BinderTierDisplay.STREAM_CODEC.apply(ByteBufCodecs.list()), CardDisplaySyncPayload::binderTiers,
             ::CardDisplaySyncPayload,
         )
     }
@@ -130,6 +148,9 @@ object CardDisplayRegistry {
     private var itemCards: Map<ResourceLocation, TrainerDisplay> = emptyMap()
 
     @Volatile
+    private var binderTiers: Map<String, BinderTierDisplay> = emptyMap()
+
+    @Volatile
     var current: CardDisplaySyncPayload = CardDisplaySyncPayload(emptyList(), emptyList())
         private set
 
@@ -139,12 +160,13 @@ object CardDisplayRegistry {
         val species = runCatching { dev.pigalot.cobbleboosters.booster.SpeciesCatalog.all }.getOrDefault(emptyList())
         return CardDisplaySyncPayload(
             set.rarities.map { RarityDisplay(it.id, it.order, it.color, it.symbol) },
-            set.effects.values.map { EffectDisplay(it.id, it.format == ValueFormat.PERCENT, EffectTypes.isActive(it.type)) },
+            set.effects.values.map { EffectDisplay(it.id, it.format == ValueFormat.PERCENT, EffectTypes.isActive(it.type), it.type) },
             set.boosters.values.map { b ->
                 BoosterDisplay(b.id, b.name ?: "", b.color, b.cardCount, opener.cover(b, species)?.toString() ?: "")
             },
             set.trainerCards.values.map(::customDisplay),
             set.itemCards.values.map(::customDisplay),
+            dev.pigalot.cobbleboosters.binder.BinderTiers.all().map { BinderTierDisplay(it.id, it.name, it.color, it.pages, it.trainerSlots, it.itemSlots) },
         )
     }
 
@@ -160,7 +182,12 @@ object CardDisplayRegistry {
         boosters = payload.boosters.associateBy { it.id }
         trainers = payload.trainers.associateBy { it.id }
         itemCards = payload.itemCards.associateBy { it.id }
+        binderTiers = payload.binderTiers.associateBy { it.id }
     }
+
+    fun binderTier(id: String) = binderTiers[id]
+
+    fun effect(id: ResourceLocation) = effects[id]
 
     fun trainer(id: ResourceLocation) = trainers[id]
 

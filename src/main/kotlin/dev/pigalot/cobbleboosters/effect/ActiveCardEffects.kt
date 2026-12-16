@@ -143,15 +143,18 @@ object ActiveCardEffects {
         return (0 until items.containerSize).map { items.getItem(it) }.firstOrNull { it.item is BinderItem }
     }
 
-    fun cards(binder: ItemStack): List<CardData> =
-        binder.get(ModComponents.BINDER_CONTENTS)?.nonEmptyItems()?.mapNotNull { it.get(ModComponents.CARD) } ?: emptyList()
+    /** Pokémon cards in the binder's pockets (only as many pages as its tier has). */
+    fun cards(binder: ItemStack): List<CardData> {
+        val items = BinderMenu.contents(binder)
+        val tier = dev.pigalot.cobbleboosters.binder.BinderTiers.of(binder)
+        return (0 until tier.pockets).mapNotNull { items[BinderMenu.POCKET_START + it].get(ModComponents.CARD) }
+    }
 
-    /** Trainer cards in the binder's active trainer slots (config `binder.trainer_slots`). */
+    /** Trainer cards in the binder's trainer slots (as many as its tier has). */
     fun trainerCards(binder: ItemStack): List<TrainerCardData> {
-        val contents = binder.get(ModComponents.BINDER_CONTENTS) ?: return emptyList()
-        val items = net.minecraft.core.NonNullList.withSize(BinderMenu.STORAGE, ItemStack.EMPTY)
-        contents.copyInto(items)
-        return (BinderMenu.SIZE until BinderMenu.SIZE + BinderMenu.trainerSlotCount()).mapNotNull { items[it].get(ModComponents.TRAINER_CARD) }
+        val items = BinderMenu.contents(binder)
+        val tier = dev.pigalot.cobbleboosters.binder.BinderTiers.of(binder)
+        return (0 until tier.trainerSlots).mapNotNull { items[BinderMenu.TRAINER_START + it].get(ModComponents.TRAINER_CARD) }
     }
 
     fun computeTotals(

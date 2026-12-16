@@ -1,0 +1,19 @@
+{
+  "type": "cobbleboosters:binder_upgrade",
+  "from": "leather",
+  "to": "iron",
+  "ingredients": [
+    {
+      "item": "minecraft:iron_ingot"
+    },
+    {
+      "item": "minecraft:iron_ingot"
+    },
+    {
+      "item": "minecraft:iron_ingot"
+    },
+    {
+      "item": "minecraft:iron_ingot"
+    }
+  ]
+}

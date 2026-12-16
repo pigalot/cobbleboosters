@@ -1,0 +1,19 @@
+{
+  "type": "cobbleboosters:binder_upgrade",
+  "from": "iron",
+  "to": "gold",
+  "ingredients": [
+    {
+      "item": "minecraft:gold_ingot"
+    },
+    {
+      "item": "minecraft:gold_ingot"
+    },
+    {
+      "item": "minecraft:gold_ingot"
+    },
+    {
+      "item": "minecraft:gold_ingot"
+    }
+  ]
+}

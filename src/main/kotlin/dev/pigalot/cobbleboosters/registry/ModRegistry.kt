@@ -50,6 +50,12 @@ object ModComponents {
         DataComponentType.builder<TrainerCardData>().persistent(TrainerCardData.CODEC).networkSynchronized(TrainerCardData.STREAM_CODEC).build(),
     )
 
+    /** A binder's tier id (config `binder_tiers`). */
+    val BINDER_TIER: DataComponentType<String> = Registry.register(
+        BuiltInRegistries.DATA_COMPONENT_TYPE, parseId("binder_tier"),
+        DataComponentType.builder<String>().persistent(com.mojang.serialization.Codec.STRING).networkSynchronized(ByteBufCodecs.STRING_UTF8).build(),
+    )
+
     /** Which booster definition a booster pack item opens. */
     val BOOSTER: DataComponentType<ResourceLocation> = Registry.register(
         BuiltInRegistries.DATA_COMPONENT_TYPE, parseId("booster"),
@@ -84,7 +90,8 @@ object ModItems {
         BuiltInRegistries.ITEM, parseId("binder"),
         BinderItem(
             Item.Properties().stacksTo(1).rarity(Rarity.UNCOMMON)
-                .component(ModComponents.BINDER_CONTENTS, ItemContainerContents.EMPTY),
+                .component(ModComponents.BINDER_CONTENTS, ItemContainerContents.EMPTY)
+                .component(ModComponents.BINDER_TIER, "leather"),
         ),
     )
 
@@ -94,7 +101,9 @@ object ModItems {
             .title(Component.translatable("itemGroup.cobbleboosters"))
             .icon { ItemStack(BINDER) }
             .displayItems { _, out ->
-                out.accept(BINDER)
+                // One binder per tier.
+                val tiers = CardDisplayRegistry.current.binderTiers.map { it.id }.ifEmpty { listOf("leather") }
+                tiers.forEach { tier -> out.accept(ItemStack(BINDER).also { it.set(ModComponents.BINDER_TIER, tier) }) }
                 // One pack per loaded booster (from the synced display data, so it works on clients too).
                 CardDisplayRegistry.current.boosters.sortedBy { it.id.toString() }.forEach { b ->
                     out.accept(BoosterPackItem.stack(b.id))
@@ -109,6 +118,13 @@ object ModItems {
             }
             .build(),
     )
+
+    fun init() = Unit
+}
+
+object ModRecipes {
+    val BINDER_UPGRADE: net.minecraft.world.item.crafting.RecipeSerializer<dev.pigalot.cobbleboosters.binder.BinderUpgradeRecipe> =
+        Registry.register(BuiltInRegistries.RECIPE_SERIALIZER, parseId("binder_upgrade"), dev.pigalot.cobbleboosters.binder.BinderUpgradeRecipe.Serializer)
 
     fun init() = Unit
 }

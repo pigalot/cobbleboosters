@@ -51,8 +51,24 @@ class CobbleBoostersGameTests : FabricGameTest {
             )
         }
 
-    private fun binder(vararg cards: ItemStack): ItemStack =
-        ItemStack(ModItems.BINDER).also { it.set(ModComponents.BINDER_CONTENTS, ItemContainerContents.fromItems(cards.toList())) }
+    /** A binder (top tier unless told otherwise) with these Pokémon cards in its first pockets. */
+    private fun binder(vararg cards: ItemStack, tier: String = "netherite"): ItemStack {
+        val items = MutableList(BinderMenu.STORAGE) { ItemStack.EMPTY }
+        cards.forEachIndexed { i, s -> items[BinderMenu.POCKET_START + i] = s }
+        return ItemStack(ModItems.BINDER).also {
+            it.set(ModComponents.BINDER_CONTENTS, ItemContainerContents.fromItems(items))
+            it.set(ModComponents.BINDER_TIER, tier)
+        }
+    }
+
+    /** Opens [book] (held in hotbar slot 0) the way BinderItem does, without the client. */
+    private fun openMenu(player: ServerPlayer, book: ItemStack, personal: Boolean = true, team: Boolean = false): BinderMenu {
+        val tier = dev.pigalot.cobbleboosters.binder.BinderTiers.of(book)
+        val data = dev.pigalot.cobbleboosters.binder.BinderOpenData(0, tier.id, tier.pages, tier.trainerSlots, tier.itemSlots, personal, team, "")
+        return BinderMenu.server(1, player.inventory, book, 0, data).also { menu ->
+            menu.collectionStore = { card, isTeam -> dev.pigalot.cobbleboosters.collection.CollectionService.store(player, card, isTeam) }
+        }
+    }
 
     private fun GameTestHelper.player(): ServerPlayer = makeMockServerPlayerInLevel()
 
@@ -251,10 +267,10 @@ class CobbleBoostersGameTests : FabricGameTest {
         player.inventory.selected = 0
         player.inventory.setItem(1, ItemStack(Items.DIRT))
         player.inventory.setItem(2, card("pikachu", "common", "luck" to 0.5))
-        val menu = BinderMenu.server(1, player.inventory, book, 0)
+        val menu = openMenu(player, book)
 
         // Slot layout: 0..53 Pokémon cards, then the trainer slots, then main inventory (27), then hotbar (9).
-        val hotbar = { i: Int -> menu.playerSlotsStart + 27 + i }
+        val hotbar = { i: Int -> BinderMenu.PLAYER_START + 27 + i }
         menu.quickMoveStack(player, hotbar(1))
         helper.check(player.inventory.getItem(1).`is`(Items.DIRT)) { "dirt must not move into the binder" }
         menu.quickMoveStack(player, hotbar(2))
@@ -328,18 +344,21 @@ class CobbleBoostersGameTests : FabricGameTest {
         )
 
     /** A binder with Pokémon cards in the page and trainer cards in the trainer slots. */
-    private fun binderWith(pokemon: List<ItemStack>, trainers: List<ItemStack>): ItemStack {
+    private fun binderWith(pokemon: List<ItemStack>, trainers: List<ItemStack>, tier: String = "netherite"): ItemStack {
         val items = MutableList(BinderMenu.STORAGE) { ItemStack.EMPTY }
-        pokemon.forEachIndexed { i, s -> items[i] = s }
-        trainers.forEachIndexed { i, s -> items[BinderMenu.SIZE + i] = s }
-        return ItemStack(ModItems.BINDER).also { it.set(ModComponents.BINDER_CONTENTS, ItemContainerContents.fromItems(items)) }
+        pokemon.forEachIndexed { i, s -> items[BinderMenu.POCKET_START + i] = s }
+        trainers.forEachIndexed { i, s -> items[BinderMenu.TRAINER_START + i] = s }
+        return ItemStack(ModItems.BINDER).also {
+            it.set(ModComponents.BINDER_CONTENTS, ItemContainerContents.fromItems(items))
+            it.set(ModComponents.BINDER_TIER, tier)
+        }
     }
 
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
     fun defaultTrainerCardsLoad(helper: GameTestHelper) {
         val ids = CardDataManager.data.trainerCards.keys.map { it.path }.toSet()
         helper.check(ids.containsAll(setOf("field_researcher", "ball_artisan", "card_collector", "star_gazer"))) { "trainer cards: $ids" }
-        helper.check(BinderMenu.trainerSlotCount() == 3) { "default trainer slots should be 3" }
+        helper.check(dev.pigalot.cobbleboosters.binder.BinderTiers.get("leather").trainerSlots == 1) { "leather binder should have 1 trainer slot" }
         helper.succeed()
     }
 
@@ -367,8 +386,8 @@ class CobbleBoostersGameTests : FabricGameTest {
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
     fun trainerCardsBeyondSlotCountDoNotCount(helper: GameTestHelper) {
         val player = helper.player()
-        // 4th trainer position is beyond the 3 configured slots.
-        wear(player, binderWith(emptyList(), listOf(ItemStack.EMPTY, ItemStack.EMPTY, ItemStack.EMPTY, trainer("ball_artisan", "catch_rate" to 0.08))))
+        // A leather binder has 1 trainer slot: a card in the 2nd trainer position doesn't count.
+        wear(player, binderWith(emptyList(), listOf(ItemStack.EMPTY, trainer("ball_artisan", "catch_rate" to 0.08)), tier = "leather"))
         ActiveCardEffects.update(player)
         helper.check(ActiveCardEffects.totals(player).isEmpty()) { "hidden trainer slot should not count: ${ActiveCardEffects.totals(player)}" }
         helper.succeed()
@@ -382,16 +401,16 @@ class CobbleBoostersGameTests : FabricGameTest {
         player.inventory.selected = 0
         player.inventory.setItem(1, trainer("trail_runner", "movement_speed" to 0.04))
         player.inventory.setItem(2, card("pikachu", "common", "luck" to 0.5))
-        val menu = BinderMenu.server(1, player.inventory, book, 0)
-        helper.check(menu.trainerSlots == 3) { "expected 3 trainer slots" }
-        val trainerSlot = menu.getSlot(BinderMenu.SIZE)
+        val menu = openMenu(player, book)
+        helper.check(menu.data.trainerSlots == 5) { "netherite binder should have 5 trainer slots" }
+        val trainerSlot = menu.getSlot(BinderMenu.MENU_TRAINER)
         helper.check(!trainerSlot.mayPlace(player.inventory.getItem(2))) { "Pokémon card must not fit a trainer slot" }
         helper.check(trainerSlot.mayPlace(player.inventory.getItem(1))) { "trainer card should fit a trainer slot" }
         helper.check(!menu.getSlot(0).mayPlace(player.inventory.getItem(1))) { "trainer card must not fit a Pokémon slot" }
 
-        val hotbar = { i: Int -> menu.playerSlotsStart + 27 + i }
+        val hotbar = { i: Int -> BinderMenu.PLAYER_START + 27 + i }
         menu.quickMoveStack(player, hotbar(1))
-        helper.check(player.inventory.getItem(1).isEmpty && menu.getSlot(BinderMenu.SIZE).hasItem()) { "shift-click should move the trainer card to a trainer slot" }
+        helper.check(player.inventory.getItem(1).isEmpty && menu.getSlot(BinderMenu.MENU_TRAINER).hasItem()) { "shift-click should move the trainer card to a trainer slot" }
         menu.quickMoveStack(player, hotbar(2))
         helper.check(menu.getSlot(0).hasItem()) { "shift-click should move the Pokémon card to the page" }
         helper.succeed()
@@ -422,7 +441,132 @@ class CobbleBoostersGameTests : FabricGameTest {
     private fun binderWithItems(vararg items: ItemStack?): ItemStack {
         val all = MutableList(BinderMenu.STORAGE) { ItemStack.EMPTY }
         items.forEachIndexed { i, s -> if (s != null) all[BinderMenu.ITEM_START + i] = s }
-        return ItemStack(ModItems.BINDER).also { it.set(ModComponents.BINDER_CONTENTS, ItemContainerContents.fromItems(all)) }
+        return ItemStack(ModItems.BINDER).also {
+            it.set(ModComponents.BINDER_CONTENTS, ItemContainerContents.fromItems(all))
+            it.set(ModComponents.BINDER_TIER, "netherite")
+        }
+    }
+
+    // ---- binder tiers and collection --------------------------------------------------------------------------------
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun tierLimitsWhatCounts(helper: GameTestHelper) {
+        val player = helper.player()
+        // 12 different cards in a leather binder (1 page = 9 pockets): only the first 9 count.
+        val cards = (1..12).map { card("mon$it", "common", "luck" to 0.1) }.toTypedArray()
+        wear(player, binder(*cards, tier = "leather"))
+        ActiveCardEffects.update(player)
+        helper.near(0.9, ActiveCardEffects.totals(player)[parseId("luck")] ?: 0.0, "leather binder counts 9 cards")
+        wear(player, binder(*cards, tier = "iron"))
+        ActiveCardEffects.update(player)
+        helper.near(1.2, ActiveCardEffects.totals(player)[parseId("luck")] ?: 0.0, "iron binder counts all 12")
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun binderPagesAndOverflow(helper: GameTestHelper) {
+        val player = helper.player()
+        player.inventory.clearContent()
+        // Cards beyond a leather binder's 9 pockets (e.g. after a tier was made smaller) come back when it is opened.
+        val book = binder(*(1..11).map { card("mon$it", "common", "luck" to 0.1) }.toTypedArray(), tier = "leather")
+        player.inventory.setItem(0, book)
+        player.inventory.selected = 0
+        val menu = openMenu(player, book)
+        val returned = (1 until player.inventory.containerSize).count { player.inventory.getItem(it).has(ModComponents.CARD) }
+        helper.check(returned == 2) { "2 overflow cards should be handed back, got $returned" }
+        helper.check(menu.spreads == 1 && !menu.getSlot(9).isActive) { "leather: one page, right page pockets inactive" }
+
+        val big = binder(tier = "netherite")
+        player.inventory.setItem(0, big)
+        val m2 = openMenu(player, big)
+        helper.check(m2.spreads == 3) { "netherite (5 pages) should have 3 spreads, got ${m2.spreads}" }
+        m2.clickMenuButton(player, BinderMenu.BUTTON_NEXT)
+        m2.getSlot(0).set(card("pikachu", "common", "luck" to 0.5))
+        val stored = BinderMenu.contents(big)[BinderMenu.POCKET_START + 18]
+        helper.check(stored.has(ModComponents.CARD)) { "pocket 0 of spread 2 should be binder pocket 18" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun upgradeRecipeKeepsCards(helper: GameTestHelper) {
+        val book = binder(card("pikachu", "rare", "luck" to 0.5), tier = "leather")
+        val recipe = helper.level.recipeManager.byKey(parseId("binder_iron")).orElseThrow { AssertionError("binder_iron recipe missing") }.value() as dev.pigalot.cobbleboosters.binder.BinderUpgradeRecipe
+        val grid = listOf(book) + List(4) { ItemStack(Items.IRON_INGOT) }
+        val input = net.minecraft.world.item.crafting.CraftingInput.of(3, 2, grid + List(6 - grid.size) { ItemStack.EMPTY })
+        helper.check(recipe.matches(input, helper.level)) { "leather binder + 4 iron should match the iron upgrade" }
+        val out = recipe.assemble(input, helper.level.registryAccess())
+        helper.check(out.get(ModComponents.BINDER_TIER) == "iron") { "result should be an iron binder" }
+        helper.check(BinderMenu.contents(out)[BinderMenu.POCKET_START].has(ModComponents.CARD)) { "cards must survive the upgrade" }
+        val wrongTier = net.minecraft.world.item.crafting.CraftingInput.of(3, 2, listOf(binder(tier = "gold")) + List(4) { ItemStack(Items.IRON_INGOT) } + ItemStack.EMPTY)
+        helper.check(!recipe.matches(wrongTier, helper.level)) { "a gold binder must not match the leather->iron upgrade" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun collectionStoresTakesAndRespectsLimits(helper: GameTestHelper) {
+        val player = helper.player()
+        player.inventory.clearContent()
+        val book = binder()
+        player.inventory.setItem(0, book)
+        player.inventory.selected = 0
+        val menu = openMenu(player, book)
+        player.containerMenu = menu
+        val service = dev.pigalot.cobbleboosters.collection.CollectionService
+        val store = dev.pigalot.cobbleboosters.collection.CollectionStore.get(helper.level.server)
+        store.list(player.uuid, false).clear()
+
+        val limits = ModConfig.current.collection.personal
+        val saved = limits.maxCards
+        limits.maxCards = 3
+        try {
+            for (i in 1..5) player.inventory.setItem(i, card("mon$i", "common", "luck" to 0.1))
+            service.handle(player, dev.pigalot.cobbleboosters.collection.CollectionActionPayload(2, false, -1, ItemStack.EMPTY))
+            helper.check(store.list(player.uuid, false).size == 3) { "deposit should stop at the 3-card limit" }
+            val left = (1..5).count { player.inventory.getItem(it).has(ModComponents.CARD) }
+            helper.check(left == 2) { "2 cards should stay in the inventory, $left did" }
+
+            val first = store.list(player.uuid, false)[0].copy()
+            service.handle(player, dev.pigalot.cobbleboosters.collection.CollectionActionPayload(0, false, 0, first))
+            helper.check(ItemStack.isSameItemSameComponents(menu.carried, first)) { "taken card should be on the cursor" }
+            helper.check(store.list(player.uuid, false).size == 2) { "collection should have 2 left" }
+
+            // Shift-click from inventory on the Collection tab stores it.
+            menu.clickMenuButton(player, BinderMenu.BUTTON_TAB_COLLECTION)
+            val slot = (BinderMenu.PLAYER_START until menu.slots.size).first { menu.getSlot(it).item.has(ModComponents.CARD) }
+            menu.quickMoveStack(player, slot)
+            helper.check(store.list(player.uuid, false).size == 3) { "shift-click should store the card" }
+        } finally {
+            limits.maxCards = saved
+            store.list(player.uuid, false).clear()
+        }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun teamCollectionIsShared(helper: GameTestHelper) {
+        val a = helper.player()
+        val b = helper.player()
+        val teamId = java.util.UUID.randomUUID()
+        val members = setOf(a.uuid, b.uuid)
+        val lookup = dev.pigalot.cobbleboosters.collection.TeamLookup
+        lookup.override = { uuid -> if (uuid in members) dev.pigalot.cobbleboosters.collection.TeamRef(teamId, "Snowball Squad", members) else null }
+        try {
+            val service = dev.pigalot.cobbleboosters.collection.CollectionService
+            val left = service.store(a, card("pikachu", "rare", "luck" to 0.5), team = true)
+            helper.check(left.isEmpty) { "storing in the team section should succeed" }
+            val store = dev.pigalot.cobbleboosters.collection.CollectionStore.get(helper.level.server)
+            helper.check(store.list(teamId, true).size == 1) { "team list should hold the card" }
+            // B sees the same list; personal lists stay separate.
+            helper.check(service.teamFor(b)?.id == teamId) { "B should be in the same team" }
+            helper.check(store.list(b.uuid, false).isEmpty()) { "B's personal list should be empty" }
+            ModConfig.current.collection.team.enabled = false
+            helper.check(service.teamFor(a) == null) { "team disabled in config: no team section" }
+            helper.check(!service.store(a, card("eevee", "rare", "luck" to 0.5), team = true).isEmpty) { "team disabled: nothing stored" }
+        } finally {
+            ModConfig.current.collection.team.enabled = true
+            lookup.override = null
+        }
+        helper.succeed()
     }
 
     private fun GameTestHelper.partyWith(player: ServerPlayer, vararg props: String): List<com.cobblemon.mod.common.pokemon.Pokemon> {
@@ -441,11 +585,11 @@ class CobbleBoostersGameTests : FabricGameTest {
         val book = binder()
         player.inventory.setItem(0, book)
         player.inventory.selected = 0
-        val menu = BinderMenu.server(1, player.inventory, book, 0)
-        val partySlot = menu.getSlot(menu.itemSlotsStart)
+        val menu = openMenu(player, book)
+        val partySlot = menu.getSlot(BinderMenu.MENU_ITEMS)
         helper.check(partySlot.mayPlace(itemCard("strength_band", "battle_atk" to 0.1))) { "item card should fit a party slot" }
         helper.check(!partySlot.mayPlace(trainer("trail_runner", "movement_speed" to 0.04))) { "trainer card must not fit a party slot" }
-        helper.check(!menu.getSlot(BinderMenu.SIZE).mayPlace(itemCard("strength_band", "battle_atk" to 0.1))) { "item card must not fit a trainer slot" }
+        helper.check(!menu.getSlot(BinderMenu.MENU_TRAINER).mayPlace(itemCard("strength_band", "battle_atk" to 0.1))) { "item card must not fit a trainer slot" }
         helper.succeed()
     }
 

@@ -1,0 +1,10 @@
+{
+  "type": "cobbleboosters:binder_upgrade",
+  "from": "diamond",
+  "to": "netherite",
+  "ingredients": [
+    {
+      "item": "minecraft:netherite_ingot"
+    }
+  ]
+}

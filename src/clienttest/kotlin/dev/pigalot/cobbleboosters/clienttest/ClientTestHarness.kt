@@ -108,6 +108,24 @@ object ClientTestHarness : ClientModInitializer {
         return PokemonCardItem.create(s, rarity = r) ?: throw IllegalStateException("could not roll $species")
     }
 
+    /** Presses a binder menu button the way the screen does. */
+    private fun menuButton(mc: Minecraft, id: Int) {
+        val menu = (mc.screen as AbstractContainerScreen<*>).menu
+        if (menu.clickMenuButton(mc.player!!, id)) mc.gameMode!!.handleInventoryButtonClick(menu.containerId, id)
+    }
+
+    /** A binder of [tier] holding these cards in the right storage positions. */
+    private fun binderStack(tier: String, pokemon: List<ItemStack>, trainers: List<ItemStack> = emptyList(), items: List<ItemStack> = emptyList()): ItemStack {
+        val all = MutableList(dev.pigalot.cobbleboosters.binder.BinderMenu.STORAGE) { ItemStack.EMPTY }
+        pokemon.forEachIndexed { i, s -> all[dev.pigalot.cobbleboosters.binder.BinderMenu.POCKET_START + i] = s }
+        trainers.forEachIndexed { i, s -> all[dev.pigalot.cobbleboosters.binder.BinderMenu.TRAINER_START + i] = s }
+        items.forEachIndexed { i, s -> all[dev.pigalot.cobbleboosters.binder.BinderMenu.ITEM_START + i] = s }
+        return ItemStack(ModItems.BINDER).also {
+            it.set(ModComponents.BINDER_CONTENTS, ItemContainerContents.fromItems(all))
+            it.set(ModComponents.BINDER_TIER, tier)
+        }
+    }
+
     /** Moves the mouse to a menu slot so the screen draws its tooltip. */
     private fun hover(mc: Minecraft, screen: AbstractContainerScreen<*>, slotIndex: Int) {
         val slot = screen.menu.slots[slotIndex]
@@ -171,14 +189,25 @@ object ClientTestHarness : ClientModInitializer {
                     card("squirtle", "uncommon"), card("gengar", "ultra_rare"), card("eevee", "double_rare"),
                 )
                 cards.forEachIndexed { i, c -> player.inventory.setItem(i, c) }
-                val worn = ItemStack(ModItems.BINDER)
-                worn.set(
-                    ModComponents.BINDER_CONTENTS,
-                    ItemContainerContents.fromItems(cards.map { it.copy() } + listOf(card("onix", "rare"), card("lapras", "special_illustration_rare"))),
-                )
+                val worn = binderStack("gold", cards.map { it.copy() } + listOf(card("onix", "rare"), card("lapras", "special_illustration_rare")))
                 AccessoriesCapability.get(player)!!.containers[ActiveCardEffects.SLOT]!!.accessories.setItem(0, worn)
-                val held = ItemStack(ModItems.BINDER)
-                held.set(ModComponents.BINDER_CONTENTS, ItemContainerContents.fromItems(cards.map { it.copy() }))
+                // Held binder: Gold (3 pages) with a page and a half of cards, trainers and party items, to show it all.
+                val more = listOf("bulbasaur", "charmander", "jigglypuff", "psyduck", "snorlax", "dragonite", "lapras", "onix", "vulpix", "glaceon")
+                    .map { card(it, listOf("common", "uncommon", "rare", "double_rare").random()) }
+                val trainers = listOf("card_collector", "field_researcher").map {
+                    dev.pigalot.cobbleboosters.card.TrainerCardItem.create(dev.pigalot.cobbleboosters.data.parseId(it))!!
+                }
+                val itemCards = listOf("snowfall_charm", "swift_scarf", "strength_band").map {
+                    dev.pigalot.cobbleboosters.card.TrainerCardItem.create(dev.pigalot.cobbleboosters.data.parseId(it), dev.pigalot.cobbleboosters.card.CustomCardKind.ITEM)!!
+                }
+                val held = binderStack("gold", cards.map { it.copy() } + more, trainers, itemCards)
+                // Collection: 30 personal cards, and a stand-in FTB party team (FTB Teams isn't in the dev client).
+                val team = dev.pigalot.cobbleboosters.collection.TeamRef(java.util.UUID.nameUUIDFromBytes("cbtest".toByteArray()), "Snowball Squad", setOf(player.uuid))
+                dev.pigalot.cobbleboosters.collection.TeamLookup.override = { if (it == player.uuid) team else null }
+                val names = listOf("pikachu", "charizard", "growlithe", "vulpix", "magikarp", "eevee", "gengar", "abra", "machop", "geodude",
+                    "ponyta", "slowpoke", "magnemite", "seel", "shellder", "gastly", "onix", "drowzee", "krabby", "voltorb")
+                for (n in names + names.take(10)) dev.pigalot.cobbleboosters.collection.CollectionService.store(player, card(n, listOf("common", "uncommon", "rare", "ultra_rare").random()), false)
+                for (n in names.take(8)) dev.pigalot.cobbleboosters.collection.CollectionService.store(player, card(n, "rare"), true)
                 player.inventory.setItem(8, held)
                 player.inventory.selected = 8
                 ActiveCardEffects.update(player)
@@ -207,7 +236,22 @@ object ClientTestHarness : ClientModInitializer {
         step("binder screen", 10) { mc -> shot(mc, "04_binder"); true }
         step("hover card in binder", 5) { mc -> hover(mc, mc.screen as AbstractContainerScreen<*>, 2); true }
         step("binder card tooltip", 5) { mc -> shot(mc, "05_binder_card_tooltip"); true }
-        step("close binder", 5) { mc -> mc.player!!.closeContainer(); true }
+        step("next spread", 5) { mc -> menuButton(mc, dev.pigalot.cobbleboosters.binder.BinderMenu.BUTTON_NEXT); true }
+        step("binder spread 2", 10) { mc -> hover(mc, mc.screen as AbstractContainerScreen<*>, 70); shot(mc, "05b_binder_spread2"); true }
+        step("collection tab", 5) { mc -> menuButton(mc, dev.pigalot.cobbleboosters.binder.BinderMenu.BUTTON_TAB_COLLECTION); true }
+        step("collection personal", 15) { mc -> shot(mc, "05c_collection_personal"); true }
+        step("collection team", 5) { mc -> menuButton(mc, dev.pigalot.cobbleboosters.binder.BinderMenu.BUTTON_SECTION_TEAM); true }
+        step("collection team shot", 15) { mc -> shot(mc, "05d_collection_team"); true }
+        step("collection filter", 5) { mc ->
+            dev.pigalot.cobbleboosters.client.ClientCollection.effect = dev.pigalot.cobbleboosters.client.ClientCollection.EffectGroup.CATCH
+            true
+        }
+        step("collection filter shot", 5) { mc -> shot(mc, "05e_collection_filtered"); true }
+        step("close binder", 5) { mc ->
+            dev.pigalot.cobbleboosters.client.ClientCollection.effect = dev.pigalot.cobbleboosters.client.ClientCollection.EffectGroup.ANY
+            mc.player!!.closeContainer()
+            true
+        }
 
         step("effects command", 5) { mc -> mc.player!!.connection.sendCommand("cobbleboosters effects"); true }
         step("chat", 20) { mc -> shot(mc, "06_effects_chat"); true }
@@ -288,10 +332,7 @@ object ClientTestHarness : ClientModInitializer {
                 player.inventory.clearContent()
                 val ids = listOf("field_researcher", "card_collector", "star_gazer", "sweet_scent")
                 val trainers = ids.map { dev.pigalot.cobbleboosters.card.TrainerCardItem.create(dev.pigalot.cobbleboosters.data.parseId(it))!! }
-                val items = MutableList(dev.pigalot.cobbleboosters.binder.BinderMenu.STORAGE) { ItemStack.EMPTY }
-                listOf(card("pikachu", "common"), card("charizard", "rare"), card("snorlax", "uncommon")).forEachIndexed { i, c -> items[i] = c }
-                trainers.take(3).forEachIndexed { i, t -> items[dev.pigalot.cobbleboosters.binder.BinderMenu.SIZE + i] = t }
-                val book = ItemStack(ModItems.BINDER).also { it.set(ModComponents.BINDER_CONTENTS, ItemContainerContents.fromItems(items)) }
+                val book = binderStack("gold", listOf(card("pikachu", "common"), card("charizard", "rare"), card("snorlax", "uncommon")), trainers.take(3))
                 player.inventory.setItem(0, book)
                 player.inventory.setItem(1, trainers[3])
                 player.inventory.setItem(2, dev.pigalot.cobbleboosters.booster.BoosterPackItem.stack(dev.pigalot.cobbleboosters.data.parseId("trainer")))
@@ -303,7 +344,7 @@ object ClientTestHarness : ClientModInitializer {
         }
         step("wait for trainer binder", 0) { mc -> mc.screen is AbstractContainerScreen<*> }
         step("binder with trainer column", 20) { mc -> shot(mc, "15_binder_trainer_column"); true }
-        step("hover trainer in binder", 5) { mc -> hover(mc, mc.screen as AbstractContainerScreen<*>, dev.pigalot.cobbleboosters.binder.BinderMenu.SIZE + 1); true }
+        step("hover trainer in binder", 5) { mc -> hover(mc, mc.screen as AbstractContainerScreen<*>, dev.pigalot.cobbleboosters.binder.BinderMenu.MENU_TRAINER + 1); true }
         step("trainer card preview", 10) { mc -> shot(mc, "16_trainer_card_preview"); true }
         step("close trainer binder", 5) { mc -> mc.player!!.closeContainer(); true }
         step("open trainer booster", 10) { mc ->
@@ -323,11 +364,7 @@ object ClientTestHarness : ClientModInitializer {
                 player.inventory.clearContent()
                 val kind = dev.pigalot.cobbleboosters.card.CustomCardKind.ITEM
                 fun item(id: String) = dev.pigalot.cobbleboosters.card.TrainerCardItem.create(dev.pigalot.cobbleboosters.data.parseId(id), kind)!!
-                val all = MutableList(dev.pigalot.cobbleboosters.binder.BinderMenu.STORAGE) { ItemStack.EMPTY }
-                listOf("snowfall_charm", "spotlight", "strength_band", "snack_pouch").forEachIndexed { i, id ->
-                    all[dev.pigalot.cobbleboosters.binder.BinderMenu.ITEM_START + i] = item(id)
-                }
-                val book = ItemStack(ModItems.BINDER).also { it.set(ModComponents.BINDER_CONTENTS, ItemContainerContents.fromItems(all)) }
+                val book = binderStack("netherite", emptyList(), emptyList(), listOf("snowfall_charm", "spotlight", "strength_band", "snack_pouch").map(::item))
                 // Wear a copy (effects) and hold one (to open the screen).
                 AccessoriesCapability.get(player)!!.containers[ActiveCardEffects.SLOT]!!.accessories.setItem(0, book.copy())
                 player.inventory.setItem(0, book)
@@ -346,7 +383,7 @@ object ClientTestHarness : ClientModInitializer {
         step("binder party column", 20) { mc -> shot(mc, "18_binder_party_column"); true }
         step("hover item card", 5) { mc ->
             val screen = mc.screen as AbstractContainerScreen<*>
-            hover(mc, screen, (screen.menu as dev.pigalot.cobbleboosters.binder.BinderMenu).itemSlotsStart + 3)
+            hover(mc, screen, dev.pigalot.cobbleboosters.binder.BinderMenu.MENU_ITEMS + 3)
             true
         }
         step("item card preview", 10) { mc -> shot(mc, "19_item_card_preview"); true }

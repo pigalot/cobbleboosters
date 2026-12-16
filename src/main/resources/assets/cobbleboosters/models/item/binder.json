@@ -1,6 +1,7 @@
 {
   "parent": "minecraft:item/generated",
   "textures": {
-    "layer0": "cobbleboosters:item/binder"
+    "layer0": "cobbleboosters:item/binder",
+    "layer1": "cobbleboosters:item/binder_details"
   }
 }

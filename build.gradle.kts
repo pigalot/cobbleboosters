@@ -77,6 +77,12 @@ repositories {
     maven("https://maven.wispforest.io/releases/") {
         content { includeGroupByRegex("io\\.wispforest.*") }
     }
+    maven("https://maven.ftb.dev/releases/") {
+        content { includeGroup("dev.ftb.mods") }
+    }
+    maven("https://maven.architectury.dev/") {
+        content { includeGroup("dev.architectury") }
+    }
 }
 
 val serverRunIcu: Configuration by configurations.creating {
@@ -96,6 +102,9 @@ dependencies {
 
     // Item card battle effects talk to Cobblemon's GraalJS Showdown (bundled in Cobblemon at runtime).
     compileOnly("org.graalvm.sdk:graal-sdk:22.3.0")
+
+    // FTB Teams (shared team collection) is used through reflection only: its jars need a newer Loom than this
+    // project's, so it can't be a compile dependency. See collection/TeamLookup.kt.
 
     // The binder is worn in an Accessories slot.
     modImplementation("io.wispforest:accessories-fabric:${property("accessories_version")}")
