@@ -64,7 +64,8 @@ data class BinderOpenData(
  * - item cards (tier `item_slots`) in the right column, slot N for party slot N.
  * Spare cards live in the Collection tab (CollectionService) or in inventories.
  *
- * The binder being viewed is locked in place so the menu always writes back to the right stack.
+ * The binder being viewed is locked in place so the menu always writes back to the right stack. A worn binder (opened
+ * with the open-binder key) has no inventory slot to lock; the menu closes if it is taken off.
  *
  * Storage layout in the binder item ([STORAGE] = 195 positions, under ItemContainerContents' 256 limit):
  * 0-8 trainer cards, 9-14 item cards (party 1-6), 15-194 Pokémon card pockets (up to [MAX_PAGES] pages).
@@ -77,8 +78,7 @@ class BinderMenu private constructor(
     private val playerInventory: Inventory,
     private val container: Container,
     val data: BinderOpenData,
-    private val binder: ItemStack?,
-    /** Server side cabinet menus: still in reach of the block. */
+    /** Server side: the binder is still where it was opened from, or the cabinet is still in reach. */
     private val validator: ((Player) -> Boolean)? = null,
 ) : AbstractContainerMenu(ModMenus.BINDER, syncId) {
 
@@ -127,17 +127,25 @@ class BinderMenu private constructor(
         const val STRIP_Y = 117
         const val STRIP_STEP = 19
 
-        fun server(syncId: Int, inventory: Inventory, binder: ItemStack, lockedSlot: Int, data: BinderOpenData): BinderMenu {
+        /** [holds]: the player still has [binder] where it was opened from (by default, inventory slot [lockedSlot]). */
+        fun server(
+            syncId: Int,
+            inventory: Inventory,
+            binder: ItemStack,
+            lockedSlot: Int,
+            data: BinderOpenData,
+            holds: (Player) -> Boolean = { p -> !p.isRemoved && p.inventory.getItem(lockedSlot) === binder },
+        ): BinderMenu {
             returnOverflow(inventory.player, binder, BinderTiers.of(binder))
-            return BinderMenu(syncId, inventory, BinderContainer(binder), data.copy(lockedSlot = lockedSlot), binder)
+            return BinderMenu(syncId, inventory, BinderContainer(binder), data.copy(lockedSlot = lockedSlot), holds)
         }
 
         /** The Card Cabinet: the collection with no binder (pages and side slots are all off). */
         fun cabinet(syncId: Int, inventory: Inventory, data: BinderOpenData, validator: (Player) -> Boolean): BinderMenu =
-            BinderMenu(syncId, inventory, SimpleContainer(STORAGE), data, null, validator)
+            BinderMenu(syncId, inventory, SimpleContainer(STORAGE), data, validator)
 
         fun client(syncId: Int, inventory: Inventory, data: BinderOpenData) =
-            BinderMenu(syncId, inventory, SimpleContainer(STORAGE), data, null)
+            BinderMenu(syncId, inventory, SimpleContainer(STORAGE), data)
 
         fun isCard(stack: ItemStack) = stack.item is PokemonCardItem && stack.has(ModComponents.CARD)
         fun isTrainerCard(stack: ItemStack) = stack.item is TrainerCardItem && stack.has(ModComponents.TRAINER_CARD)
@@ -291,11 +299,7 @@ class BinderMenu private constructor(
         return true
     }
 
-    override fun stillValid(player: Player): Boolean {
-        validator?.let { return it(player) }
-        if (binder == null) return true
-        return player.inventory.getItem(data.lockedSlot) === binder && !player.isRemoved
-    }
+    override fun stillValid(player: Player): Boolean = validator?.invoke(player) ?: true
 
     override fun broadcastChanges() {
         super.broadcastChanges()

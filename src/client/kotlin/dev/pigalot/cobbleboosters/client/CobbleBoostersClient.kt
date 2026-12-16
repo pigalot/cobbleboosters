@@ -49,6 +49,7 @@ object CobbleBoostersClient : ClientModInitializer {
 
         MenuScreens.register(ModMenus.BINDER, ::BinderScreen)
         MenuScreens.register(ModMenus.WORKBENCH, ::WorkbenchScreen)
+        BinderKey.register()
         ClientPlayNetworking.registerGlobalReceiver(dev.pigalot.cobbleboosters.economy.EconomySyncPayload.TYPE) { payload, context ->
             // In single player the integrated server already holds the same data; only replace it on remote servers.
             if (context.client().singleplayerServer == null) {

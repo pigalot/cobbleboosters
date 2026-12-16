@@ -50,6 +50,8 @@ object ClientTestHarness : ClientModInitializer {
     override fun onInitializeClient() {
         if (System.getProperty("cobbleboosters.clienttest") != "true") return
         LOG.info("Client test harness active")
+        // The window opens without focus (NoFocusWindowMixin), so the game must not pause for that.
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STARTED.register { it.options.pauseOnLostFocus = false }
         script()
         ClientTickEvents.END_CLIENT_TICK.register(::tick)
     }
@@ -667,7 +669,8 @@ object ClientTestHarness : ClientModInitializer {
                     player,
                     dev.pigalot.cobbleboosters.economy.WorkbenchOpenData(dev.pigalot.cobbleboosters.economy.WorkbenchOpenData.ALL, -1, true),
                     net.minecraft.network.chat.Component.translatable("block.cobbleboosters.card_workbench"),
-                ) { true }
+                    { true },
+                )
             }
             true
         }

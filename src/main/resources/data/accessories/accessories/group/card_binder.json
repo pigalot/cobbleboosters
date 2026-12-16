@@ -4,5 +4,5 @@
   "slots": [
     "card_binder"
   ],
-  "icon": "cobbleboosters:gui/slot/card_binder"
+  "icon": "cobbleboosters:gui/group/card_binder"
 }

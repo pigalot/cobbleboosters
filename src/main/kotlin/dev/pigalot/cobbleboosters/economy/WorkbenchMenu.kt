@@ -19,7 +19,7 @@ import net.minecraft.world.item.ItemStack
  * Sent when a Workbench (block) or binder Workshop opens.
  * @property actions tabs this menu allows: dust, craft, merge, trade_up, grade, apply.
  * @property lockedSlot inventory slot of the binder for a Workshop (can't be moved), -1 for the block.
- * @property workbench true for the block (binder add-ons can only be applied there).
+ * @property workbench true for the block. In a Workshop, add-ons go on the Workshop's own binder, not the target slot.
  */
 data class WorkbenchOpenData(val actions: List<String>, val lockedSlot: Int, val workbench: Boolean) {
     companion object {
@@ -44,8 +44,14 @@ data class WorkbenchOpenData(val actions: List<String>, val lockedSlot: Int, val
  * 15-50 player inventory. Items left in the grid, target and tool go back to the player when the menu closes.
  * Actions are menu buttons (see the BUTTON_ constants); specific crafts come as [WorkbenchCraftPayload].
  */
-class WorkbenchMenu(syncId: Int, private val playerInventory: Inventory, val data: WorkbenchOpenData, private val validator: (Player) -> Boolean = { true }) :
-    AbstractContainerMenu(ModMenus.WORKBENCH, syncId) {
+class WorkbenchMenu(
+    syncId: Int,
+    private val playerInventory: Inventory,
+    val data: WorkbenchOpenData,
+    private val validator: (Player) -> Boolean = { true },
+    /** Server side Workshop: its binder. Add-ons on the Apply tab go on it, since it can't be put in the target slot. */
+    private val binder: ItemStack? = null,
+) : AbstractContainerMenu(ModMenus.WORKBENCH, syncId) {
 
     enum class Tab(val action: String) { DUST("dust"), CRAFT("craft"), MERGE("merge"), TRADE("trade_up"), GRADE("grade"), APPLY("apply") }
 
@@ -68,6 +74,7 @@ class WorkbenchMenu(syncId: Int, private val playerInventory: Inventory, val dat
         const val BUTTON_WITHDRAW = 18
         const val BUTTON_AUTO_DUST = 19
         const val BUTTON_LOCK = 20
+        const val BUTTON_BACK = 21
 
         // Layout (shared with WorkbenchScreen).
         const val IMAGE_W = 256
@@ -125,6 +132,9 @@ class WorkbenchMenu(syncId: Int, private val playerInventory: Inventory, val dat
 
     fun allowed(t: Tab) = t.action in data.actions
 
+    /** Server side Workshop: reopens its binder (the back button). */
+    var backToBinder: (() -> Unit)? = null
+
     val grid: List<ItemStack> get() = (0 until GRID).map { container.getItem(it) }
     val target: ItemStack get() = container.getItem(TARGET)
     val tool: ItemStack get() = container.getItem(TOOL)
@@ -134,6 +144,11 @@ class WorkbenchMenu(syncId: Int, private val playerInventory: Inventory, val dat
             val t = Tab.entries[id - BUTTON_TAB]
             if (!allowed(t)) return false
             tab = t
+            return true
+        }
+        if (id == BUTTON_BACK) {
+            if (data.workbench) return false
+            if (player is ServerPlayer) backToBinder?.invoke()
             return true
         }
         val server = player as? ServerPlayer ?: return true
@@ -184,8 +199,11 @@ class WorkbenchMenu(syncId: Int, private val playerInventory: Inventory, val dat
             }
             BUTTON_APPLY -> when {
                 !allowed(Tab.APPLY) -> Outcome.Fail("disabled")
-                tool.`is`(ModItems.BINDER_ADDON) ->
-                    if (!data.workbench) Outcome.Fail("addon.workbench_only") else EconomyService.applyAddon(target, tool)
+                tool.`is`(ModItems.BINDER_ADDON) -> when {
+                    data.workbench -> EconomyService.applyAddon(target, tool)
+                    binder != null -> EconomyService.applyAddon(binder, tool)
+                    else -> Outcome.Fail("addon.workbench_only")
+                }
                 else -> EconomyService.applyMeta(server, target, tool)
             }
             BUTTON_LOCK -> EconomyService.toggleLock(target).let { r ->

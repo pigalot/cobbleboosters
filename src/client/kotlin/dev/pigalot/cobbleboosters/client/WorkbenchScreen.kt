@@ -118,6 +118,7 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
 
     // ---- clickable areas (relative) ------------------------------------------------------------------------------
 
+    private val backButton = intArrayOf(IMAGE_W - 82, 22, 76, 11)
     private val actionMain = intArrayOf(128, 88, 76, 14)
     private val actionSecond = intArrayOf(128, 104, 76, 14)
     private val actionThird = intArrayOf(128, 120, 76, 12)
@@ -245,6 +246,7 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
             Tab.GRADE -> gradeBg(g, mx, my)
             Tab.APPLY -> applyBg(g, mx, my)
         }
+        if (!menu.data.workbench) button(g, backButton, "◀ Back to binder", 0, mx, my)
     }
 
     private fun gridCards() = (0 until WorkbenchMenu.GRID).map { menu.slots[it].item }.filter { !it.isEmpty }
@@ -388,7 +390,10 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
     }
 
     private fun applyBg(g: GuiGraphics, mx: Double, my: Double) {
-        val ready = !menu.slots[WorkbenchMenu.TARGET].item.isEmpty && !menu.slots[WorkbenchMenu.TOOL].item.isEmpty
+        val tool = menu.slots[WorkbenchMenu.TOOL].item
+        // In a Workshop an add-on goes on the Workshop's own binder, so it needs nothing in the target slot.
+        val forThisBinder = !menu.data.workbench && tool.`is`(dev.pigalot.cobbleboosters.registry.ModItems.BINDER_ADDON)
+        val ready = !tool.isEmpty && (forThisBinder || !menu.slots[WorkbenchMenu.TARGET].item.isEmpty)
         button(g, actionMain, "Apply", if (ready) 0 else 2, mx, my)
         button(g, actionThird, "Lock / unlock", if (!menu.slots[WorkbenchMenu.TARGET].item.isEmpty) 0 else 2, mx, my)
     }
@@ -399,7 +404,7 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
         small(g, Component.translatable("container.inventory"), INV_X, INV_Y - 9, Theme.TEXT_DIM)
         val w = ClientWallet.wallet
         small(g, "✦ ${dust(w.dust)} dust", 8, 23, Theme.DUST, 0.85f)
-        small(g, title, IMAGE_W - 8 - (font.width(title) * 0.75f).toInt(), 23, Theme.TEXT_DIM)
+        if (menu.data.workbench) small(g, title, IMAGE_W - 8 - (font.width(title) * 0.75f).toInt(), 23, Theme.TEXT_DIM)
         when (tab) {
             Tab.DUST -> {
                 small(g, "Cards and dust items here are dusted.", GRID_X, 38, Theme.TEXT_DIM, 0.65f)
@@ -444,7 +449,7 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
                 small(g, "A failed upgrade keeps the grade.", 14, 120, Theme.TEXT_DIM, 0.6f)
             }
             Tab.APPLY -> {
-                small(g, "Card / binder", TARGET_X - 6, TARGET_Y - 10, Theme.TEXT_DIM, 0.65f)
+                small(g, if (menu.data.workbench) "Card / binder" else "Card", TARGET_X - 6, TARGET_Y - 10, Theme.TEXT_DIM, 0.65f)
                 small(g, "+", TARGET_X + 30, TARGET_Y + 4, Theme.TEXT)
                 small(g, "Meta card / add-on", TOOL_X - 14, TOOL_Y - 10, Theme.TEXT_DIM, 0.65f)
                 applyPreview(g)
@@ -476,7 +481,7 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
         }
         tool.get(ModComponents.BINDER_ADDON)?.let { id ->
             small(g, dev.pigalot.cobbleboosters.economy.BinderAddonItem.name(id), 128, 42, Theme.TEXT, 0.7f)
-            if (!menu.data.workbench) small(g, "Only at a Card Workbench", 128, 54, Theme.BAD, 0.6f)
+            if (!menu.data.workbench) small(g, "Goes on this binder", 128, 54, Theme.TEXT_DIM, 0.6f)
         }
     }
 
@@ -501,6 +506,10 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
     }
 
     override fun mouseClicked(mx: Double, my: Double, button: Int): Boolean {
+        if (!menu.data.workbench && inside(mx, my, backButton)) {
+            press(WorkbenchMenu.BUTTON_BACK)
+            return true
+        }
         for (t in Tab.entries) {
             if (inside(mx, my, tabRect(t))) {
                 if (enabled(t)) press(WorkbenchMenu.BUTTON_TAB + t.ordinal)

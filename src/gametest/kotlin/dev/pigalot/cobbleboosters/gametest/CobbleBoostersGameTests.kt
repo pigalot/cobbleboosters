@@ -8,6 +8,7 @@ import com.cobblemon.mod.common.api.pokemon.PokemonProperties
 import com.cobblemon.mod.common.api.pokemon.experience.SidemodExperienceSource
 import com.cobblemon.mod.common.entity.pokeball.EmptyPokeBallEntity
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity
+import dev.pigalot.cobbleboosters.binder.BinderItem
 import dev.pigalot.cobbleboosters.binder.BinderMenu
 import dev.pigalot.cobbleboosters.card.CardData
 import dev.pigalot.cobbleboosters.card.CardEffect
@@ -312,6 +313,32 @@ class CobbleBoostersGameTests : FabricGameTest {
             player.closeContainer()
         }
         wear(player, null)
+        helper.succeed()
+    }
+
+    // The open-binder key: opens the worn binder, edits go to the worn stack, and the menu closes when it is taken off.
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun openBinderKeyOpensTheWornBinder(helper: GameTestHelper) {
+        val player = helper.player()
+        wear(player, null)
+        helper.check(!BinderItem.openWorn(player)) { "nothing worn, nothing to open" }
+        helper.check(player.containerMenu === player.inventoryMenu) { "no menu without a worn binder" }
+
+        val worn = binder(tier = "leather")
+        wear(player, worn)
+        helper.check(BinderItem.openWorn(player)) { "the worn binder should open" }
+        val menu = player.containerMenu as? BinderMenu ?: throw AssertionError("menu is ${player.containerMenu}")
+        helper.check(menu.data.lockedSlot == BinderItem.WORN) { "no inventory slot is locked, got ${menu.data.lockedSlot}" }
+        helper.check(menu.stillValid(player)) { "menu valid while the binder is worn" }
+
+        player.inventory.setItem(0, card("pikachu", "common", "luck" to 0.5))
+        menu.quickMoveStack(player, BinderMenu.PLAYER_START + 27)
+        val saved = worn.get(ModComponents.BINDER_CONTENTS)?.nonEmptyItems()?.count() ?: 0
+        helper.check(saved == 1) { "the card should be saved to the worn binder, has $saved" }
+
+        wear(player, null)
+        helper.check(!menu.stillValid(player)) { "menu must close once the binder is taken off" }
+        player.closeContainer()
         helper.succeed()
     }
 

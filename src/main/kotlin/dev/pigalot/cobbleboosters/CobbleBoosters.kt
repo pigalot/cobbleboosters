@@ -40,6 +40,7 @@ object CobbleBoosters : ModInitializer {
         dev.pigalot.cobbleboosters.registry.ModRecipes.init()
         dev.pigalot.cobbleboosters.collection.CollectionService.register()
         dev.pigalot.cobbleboosters.economy.EconomyService.register()
+        dev.pigalot.cobbleboosters.binder.OpenBinderPayload.register()
 
         ResourceManagerHelper.get(PackType.SERVER_DATA).registerReloadListener(CardDataManager)
 

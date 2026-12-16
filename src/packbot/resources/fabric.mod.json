@@ -10,6 +10,7 @@
       { "adapter": "kotlin", "value": "dev.pigalot.cobbleboosters.packbot.PackBot" }
     ]
   },
+  "mixins": ["cobbleboosters_packbot.mixins.json"],
   "depends": {
     "cobbleboosters": "*"
   }

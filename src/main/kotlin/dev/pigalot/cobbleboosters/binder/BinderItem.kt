@@ -5,6 +5,7 @@ import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.economy.EconomyService
 import dev.pigalot.cobbleboosters.economy.WorkbenchOpenData
 import dev.pigalot.cobbleboosters.economy.Workbenches
+import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerFactory
 import net.minecraft.ChatFormatting
@@ -70,7 +71,26 @@ class BinderItem(properties: Properties) : Item(properties) {
                 EconomyService.unlocks(stack).let { u -> WorkbenchOpenData.ALL.filter { it in u } }
             }
 
+        /** Opens the binder worn in the Card Binder accessory slot (the open-binder key). False if none is worn. */
+        fun openWorn(player: ServerPlayer): Boolean {
+            val binder = ActiveCardEffects.wornBinder(player) ?: return false
+            open(player, binder, WORN)
+            return true
+        }
+
+        /** [open]'s slot for a binder worn in the accessory slot rather than held in the inventory. */
+        const val WORN = -1
+
+        /**
+         * Opens [stack], which is in inventory slot [slot] or, with [WORN], in the accessory slot. The menu (and its
+         * Workshop) closes as soon as that stack is no longer there.
+         */
         fun open(player: ServerPlayer, stack: ItemStack, slot: Int) {
+            val holds: (Player) -> Boolean = if (slot == WORN) {
+                { p -> !p.isRemoved && ActiveCardEffects.wornBinder(p) === stack }
+            } else {
+                { p -> !p.isRemoved && p.inventory.getItem(slot) === stack }
+            }
             val tier = BinderTiers.of(stack)
             val team = CollectionService.teamFor(player)
             val config = dev.pigalot.cobbleboosters.config.ModConfig.current.collection
@@ -86,12 +106,13 @@ class BinderItem(properties: Properties) : Item(properties) {
                 override fun getScreenOpeningData(player: ServerPlayer) = data
                 override fun getDisplayName(): Component = stack.hoverName
                 override fun createMenu(syncId: Int, inventory: Inventory, p: Player): AbstractContainerMenu {
-                    val menu = BinderMenu.server(syncId, inventory, stack, slot, data)
+                    val menu = BinderMenu.server(syncId, inventory, stack, slot, data, holds)
                     menu.collectionStore = { card, isTeam -> CollectionService.store(player, card, isTeam) }
                     menu.onContentsChanged = { CollectionService.sendSummary(player, stack) }
                     menu.openWorkshop = {
-                        Workbenches.open(player, WorkbenchOpenData(workshopActions, slot, workbench = false), stack.hoverName) { p ->
-                            p.inventory.getItem(slot) === stack && !p.isRemoved
+                        Workbenches.open(player, WorkbenchOpenData(workshopActions, slot, workbench = false), stack.hoverName, holds, binder = stack) {
+                            // Reopened fresh, so tabs a newly fitted add-on unlocks show up.
+                            if (holds(player)) open(player, stack, slot)
                         }
                     }
                     return menu

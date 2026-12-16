@@ -200,14 +200,28 @@ class EconomyGameTests : FabricGameTest {
     }
 
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
-    fun addonsGoOnBindersAtTheWorkbenchOnly(helper: GameTestHelper) {
+    fun addonsGoOnTheTargetAtTheWorkbenchAndOnTheOpenBinderInAWorkshop(helper: GameTestHelper) {
         val player = helper.player()
-        val binder = ItemStack(ModItems.BINDER).also { it.set(ModComponents.BINDER_TIER, "leather") }
-        val workshop = workbench(player, block = false)
-        workshop.put(WorkbenchMenu.TARGET, binder)
+        // A Workshop fits add-ons to its own binder (it is locked in place, so it can't go in the target slot), and
+        // never to a different binder put in the target slot.
+        val own = ItemStack(ModItems.BINDER).also { it.set(ModComponents.BINDER_TIER, "leather") }
+        val other = ItemStack(ModItems.BINDER).also { it.set(ModComponents.BINDER_TIER, "leather") }
+        val workshop = WorkbenchMenu(1, player.inventory, WorkbenchOpenData(WorkbenchOpenData.ALL, 0, false), { true }, own)
+        workshop.put(WorkbenchMenu.TARGET, other)
         workshop.put(WorkbenchMenu.TOOL, BinderAddonItem.stack(parseId("collection_link")))
         workshop.press(player, WorkbenchMenu.BUTTON_APPLY)
-        helper.check(binder.getOrDefault(ModComponents.BINDER_ADDONS, emptyList()).isEmpty()) { "the Workshop can't apply add-ons" }
+        helper.check(own.get(ModComponents.BINDER_ADDONS) == listOf(parseId("collection_link"))) { "the Workshop fits the add-on to its binder" }
+        helper.check(other.getOrDefault(ModComponents.BINDER_ADDONS, emptyList()).isEmpty()) { "not to the binder in the target slot" }
+        helper.check(workshop.item(WorkbenchMenu.TOOL).isEmpty) { "the add-on is used up" }
+
+        // A Workshop menu that doesn't know its binder (never the case in play) refuses.
+        val unknown = workbench(player, block = false)
+        unknown.put(WorkbenchMenu.TARGET, other)
+        unknown.put(WorkbenchMenu.TOOL, BinderAddonItem.stack(parseId("collection_link")))
+        unknown.press(player, WorkbenchMenu.BUTTON_APPLY)
+        helper.check(other.getOrDefault(ModComponents.BINDER_ADDONS, emptyList()).isEmpty()) { "no binder, no add-on" }
+
+        val binder = ItemStack(ModItems.BINDER).also { it.set(ModComponents.BINDER_TIER, "leather") }
 
         val menu = workbench(player)
         menu.put(WorkbenchMenu.TARGET, binder)
@@ -224,6 +238,17 @@ class EconomyGameTests : FabricGameTest {
 
         helper.check(EconomyService.unlocks(binder) == setOf("collection", "merge", "trade_up")) { "unlocks ${EconomyService.unlocks(binder)}" }
         helper.check(BinderItem.workshopActions(binder) == listOf("merge", "trade_up")) { "workshop ${BinderItem.workshopActions(binder)}" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun workshopBackButtonReturnsToTheBinder(helper: GameTestHelper) {
+        val player = helper.player()
+        var back = 0
+        val workshop = workbench(player, block = false).also { it.backToBinder = { back++ } }
+        helper.check(workshop.press(player, WorkbenchMenu.BUTTON_BACK) && back == 1) { "Workshop back button reopens the binder" }
+        val block = workbench(player).also { it.backToBinder = { back++ } }
+        helper.check(!block.press(player, WorkbenchMenu.BUTTON_BACK) && back == 1) { "the Workbench block has no binder to go back to" }
         helper.succeed()
     }
 

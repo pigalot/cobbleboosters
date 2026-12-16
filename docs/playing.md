@@ -26,7 +26,9 @@ Craft a binder from a book, leather and string. Use it to open it, and put cards
 - **Trainer cards** go in the column on the left.
 - **Item cards** go in the party column on the right. Slot 1 boosts the first Pokémon in your party, slot 2 the second, and so on. If you reorder your party, the boost follows the slot.
 
-The cards only count while the binder is worn in the **Card Binder** accessory slot. To put it on, open the Accessories screen and place the binder in that slot. Right-clicking a binder always opens it; it never puts it on. To change the cards, take the binder off, open it, then put it back on. The box in the bottom right of the binder screen shows the totals the binder gives.
+The cards only count while the binder is worn in the **Card Binder** accessory slot. To put it on, open the Accessories screen and place the binder in that slot. Right-clicking a binder always opens it; it never puts it on.
+
+To open the binder you are wearing, use the **Open worn binder** key. It has no key by default: set one in Options, Controls, Key Binds, under CobbleBoosters. Changes you make take effect straight away. The box in the bottom right of the binder screen shows the totals the binder gives.
 
 Only one card per Pokémon species counts: the rarest, then the one with the most effects. The same goes for trainer cards. Most effects have a cap, so stacking the same effect stops helping after a point.
 
@@ -77,6 +79,8 @@ Some cards come with a finish: Holo, Reverse Holo, Cosmos Holo, Etched or Gold. 
 
 Add-ons are fitted to a binder on the Workbench's Apply tab: binder on the left, add-on on the right. They let the binder do some of the Workbench's jobs from its **Workshop** button.
 
+A binder whose Workshop has the Apply tab (the Loupe) can also fit add-ons to itself: put the add-on on the right and press Apply. The binder you have open is the one that gets it. Reopen the binder to use what the new add-on unlocks.
+
 | Add-on | Gives the binder | Needs at least |
 |---|---|---|
 | Collection Link | the Collection tab | any binder |
@@ -85,4 +89,4 @@ Add-ons are fitted to a binder on the Workbench's Apply tab: binder on the left,
 | Loupe | grading and meta cards | Gold |
 | Craft Kit | crafting with dust | Diamond |
 
-Fitting add-ons can only be done at the Workbench block. A binder keeps its add-ons when you upgrade it.
+A binder keeps its add-ons when you upgrade it.

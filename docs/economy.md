@@ -6,8 +6,8 @@ Every action can be turned off, either in `economy/default.json` or per binder w
 
 ## Where each action is available
 
-- **Card Workbench block:** every action that `economy/default.json` turns on. Binder add-ons can only be fitted here.
-- **A binder's Workshop:** the actions its add-ons unlock. The server setting `collection.workshop_without_addons` gives every binder all of them.
+- **Card Workbench block:** every action that `economy/default.json` turns on. Add-ons put in the Apply tab go on the binder in the target slot.
+- **A binder's Workshop:** the actions its add-ons unlock. The server setting `collection.workshop_without_addons` gives every binder all of them. With the Apply tab, add-ons go on that binder itself.
 - **Card Cabinet block:** the collection only.
 
 Dust is a balance per player, saved with the world. The Card Dust item (`cobbleboosters:card_dust`) is dust in item form, worth `dust.item_value` each, so it can be traded, sold in shops or given as a quest reward.

@@ -29,12 +29,23 @@ import net.minecraft.world.phys.BlockHitResult
 
 /** Opening the Workbench menu (block or binder Workshop) and the Card Cabinet. */
 object Workbenches {
-    fun open(player: ServerPlayer, data: WorkbenchOpenData, title: Component, validator: (Player) -> Boolean) {
+    /**
+     * [binder]: for a Workshop, the binder it belongs to (add-ons on its Apply tab go on this binder), and [back]
+     * reopens it.
+     */
+    fun open(
+        player: ServerPlayer,
+        data: WorkbenchOpenData,
+        title: Component,
+        validator: (Player) -> Boolean,
+        binder: ItemStack? = null,
+        back: (() -> Unit)? = null,
+    ) {
         player.openMenu(object : ExtendedScreenHandlerFactory<WorkbenchOpenData> {
             override fun getScreenOpeningData(player: ServerPlayer) = data
             override fun getDisplayName() = title
             override fun createMenu(syncId: Int, inventory: Inventory, p: Player): AbstractContainerMenu =
-                WorkbenchMenu(syncId, inventory, data, validator)
+                WorkbenchMenu(syncId, inventory, data, validator, binder).also { it.backToBinder = back }
         })
         EconomyService.sendWallet(player)
         CollectionService.sync(player)
