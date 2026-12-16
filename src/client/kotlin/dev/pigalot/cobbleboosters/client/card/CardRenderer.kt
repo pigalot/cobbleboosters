@@ -1,42 +1,30 @@
 package dev.pigalot.cobbleboosters.client.card
 
 import com.cobblemon.mod.common.api.pokemon.PokemonSpecies
-import com.cobblemon.mod.common.client.render.item.PokemonItemRenderer
-import com.cobblemon.mod.common.item.PokemonItem
 import com.mojang.blaze3d.vertex.PoseStack
-import com.mojang.math.Axis
 import dev.pigalot.cobbleboosters.card.CardData
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
-import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.renderer.MultiBufferSource
 import net.minecraft.client.renderer.RenderType
-import net.minecraft.client.renderer.texture.OverlayTexture
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
-import net.minecraft.world.item.ItemDisplayContext
-import net.minecraft.world.item.ItemStack
 
 /**
  * Draws a card face in *card pixel space*: origin top-left, x right, y down, [CardStyle.width] x [CardStyle.height].
  * Callers set up the pose so that space lands where they want (item renderer, tooltip preview, ...).
  *
- * Layers, back to front: background (type) -> art (override image or Cobblemon 3D model) -> frame (rarity) -> text.
+ * Layers, back to front: background (type) -> art (override image, or the Cobblemon model baked to an image by
+ * [ModelArtBaker]) -> frame (rarity) -> text. All layers are flat pictures in the card plane.
  * A `card_full` override replaces background, art and frame with one image.
  */
 object CardRenderer {
-    private val modelRenderer by lazy { PokemonItemRenderer() }
-    private val modelStacks = HashMap<Pair<ResourceLocation, Set<String>>, ItemStack>()
-
     private const val Z_BACK = -1f
     private const val Z_BACKGROUND = 0f
-    private const val Z_ART = 0.2f
-    // Cobblemon's GUI item transform puts the model ~1.75 model units in front of its origin; after the 0.05 depth
-    // squash that is ~3.5 card pixels for a 40 px model, so the frame sits well above it and clips any overflow.
-    private const val Z_MODEL = 1f
-    private const val Z_FRAME = 8f
-    private const val Z_TEXT = 8.5f
+    private const val Z_ART = 0.5f
+    private const val Z_FRAME = 1f
+    private const val Z_TEXT = 1.5f
 
     fun render(
         card: CardData,
@@ -64,7 +52,11 @@ object CardRenderer {
         if (image != null) {
             quad(pose, buffers, image, art.x, art.y, art.w, art.h, Z_ART, 0xFFFFFF, light)
         } else if (drawModel && species != null) {
-            renderModel(card.species, pose, buffers, light, gui)
+            // Baked off-screen image of the 3D model (null for a frame or two while it is being baked).
+            ModelArtBaker.art(card.species)?.let { baked ->
+                // Render-target images are stored bottom-up, so flip v.
+                quad(pose, buffers, baked, art.x, art.y, art.w, art.h, Z_ART, 0xFFFFFF, light, flipV = true)
+            }
         }
 
         val (frame, tintFrame) = style.frame(card.rarity)
@@ -117,38 +109,18 @@ object CardRenderer {
         pose.popPose()
     }
 
-    private fun renderModel(speciesId: ResourceLocation, pose: PoseStack, buffers: MultiBufferSource, light: Int, gui: Boolean) {
-        val species = PokemonSpecies.getByIdentifier(speciesId) ?: return
-        val view = CardStyle.modelView(speciesId)
-        val stack = modelStacks.getOrPut(speciesId to view.aspects) { PokemonItem.from(species, view.aspects) }
-        val art = CardStyle.art
-        val size = art.h * CardStyle.modelScale * view.scale
-
-        pose.pushPose()
-        // Unit cube (y up) of the Pokémon item -> a size x size square, bottom-centred in the art window.
-        pose.translate(art.x + art.w / 2 - size / 2 + view.offsetX, art.y + art.h + view.offsetY, Z_MODEL)
-        // Thin in z: Cobblemon's GUI transform pushes the model far along z, which only looks right head-on.
-        pose.scale(size, -size, size * 0.05f)
-        if (view.rotationY != 0f) {
-            pose.translate(0.5f, 0f, 0.5f)
-            pose.mulPose(Axis.YP.rotationDegrees(view.rotationY))
-            pose.translate(-0.5f, 0f, -0.5f)
-        }
-        modelRenderer.render(stack, if (gui) ItemDisplayContext.GUI else ItemDisplayContext.GUI, pose, buffers, light, OverlayTexture.NO_OVERLAY)
-        pose.popPose()
-    }
-
     /** A textured, tinted, double-sided quad in card pixel space. */
     private fun quad(
         pose: PoseStack, buffers: MultiBufferSource, texture: ResourceLocation,
-        x: Float, y: Float, w: Float, h: Float, z: Float, rgb: Int, light: Int, mirrored: Boolean = false,
+        x: Float, y: Float, w: Float, h: Float, z: Float, rgb: Int, light: Int, mirrored: Boolean = false, flipV: Boolean = false,
     ) {
         val consumer = buffers.getBuffer(RenderType.text(texture))
         val m = pose.last().pose()
         val color = rgb or (0xFF shl 24)
         fun v(px: Float, py: Float, u: Float, vv: Float) {
             // The back is seen from behind, so flip it horizontally to read the right way round.
-            consumer.addVertex(m, px, py, z).setColor(color).setUv(if (mirrored) 1f - u else u, vv).setLight(light)
+            consumer.addVertex(m, px, py, z).setColor(color)
+                .setUv(if (mirrored) 1f - u else u, if (flipV) 1f - vv else vv).setLight(light)
         }
         // front
         v(x, y + h, 0f, 1f); v(x + w, y + h, 1f, 1f); v(x + w, y, 1f, 0f); v(x, y, 0f, 0f)

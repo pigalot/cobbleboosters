@@ -4,6 +4,7 @@ import dev.pigalot.cobbleboosters.card.CardTooltipData
 import dev.pigalot.cobbleboosters.client.card.CardItemRenderer
 import dev.pigalot.cobbleboosters.client.card.CardPreviewTooltip
 import dev.pigalot.cobbleboosters.client.card.CardStyle
+import dev.pigalot.cobbleboosters.client.card.ModelArtBaker
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.data.CardDisplaySyncPayload
 import dev.pigalot.cobbleboosters.registry.ModComponents
@@ -32,6 +33,7 @@ object CobbleBoostersClient : ClientModInitializer {
         MenuScreens.register(ModMenus.BINDER, ::BinderScreen)
 
         ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(CardStyle)
+        ModelArtBaker.register()
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.POKEMON_CARD, CardItemRenderer)
 
         TooltipComponentCallback.EVENT.register { data -> if (data is CardTooltipData) CardPreviewTooltip(data.card) else null }

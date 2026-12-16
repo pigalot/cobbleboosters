@@ -1,0 +1,149 @@
+package dev.pigalot.cobbleboosters.client.card
+
+import com.cobblemon.mod.common.api.pokemon.PokemonSpecies
+import com.cobblemon.mod.common.client.render.item.PokemonItemRenderer
+import com.cobblemon.mod.common.item.PokemonItem
+import com.mojang.blaze3d.pipeline.TextureTarget
+import com.mojang.blaze3d.systems.RenderSystem
+import com.mojang.blaze3d.vertex.ByteBufferBuilder
+import com.mojang.blaze3d.vertex.PoseStack
+import com.mojang.blaze3d.vertex.VertexSorting
+import com.mojang.math.Axis
+import dev.pigalot.cobbleboosters.CobbleBoosters
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
+import net.minecraft.client.Minecraft
+import net.minecraft.client.renderer.LightTexture
+import net.minecraft.client.renderer.MultiBufferSource
+import net.minecraft.client.renderer.texture.AbstractTexture
+import net.minecraft.client.renderer.texture.OverlayTexture
+import net.minecraft.resources.ResourceLocation
+import net.minecraft.server.packs.resources.ResourceManager
+import net.minecraft.world.item.ItemDisplayContext
+import org.joml.Matrix4f
+
+/**
+ * Renders each species' Cobblemon model once into an off-screen image (transparent background, framed for the
+ * card's art window) and hands out that image as a texture. Cards then draw the art as a flat picture: it sits in
+ * the card surface, is clipped to the window, lit the same everywhere, and is cheap to draw in big binders.
+ *
+ * Baking happens on the client tick (never mid-frame), a few per tick. Until an image is ready, [art] returns null.
+ * Images are dropped on resource reload and when the cache is full (least recently used first).
+ */
+object ModelArtBaker {
+    /** Bake resolution per card pixel of the art window. 52x40 window -> 208x160 image. */
+    private const val PIXELS_PER_CARD_PIXEL = 4
+    private const val MAX_CACHED = 256
+    private const val BAKES_PER_TICK = 6
+
+    private data class Key(val species: ResourceLocation, val view: ModelView, val w: Int, val h: Int)
+
+    private class Baked(val id: ResourceLocation, val target: TextureTarget)
+
+    private val cache = object : LinkedHashMap<Key, Baked>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, Baked>): Boolean {
+            if (size <= MAX_CACHED) return false
+            release(eldest.value)
+            return true
+        }
+    }
+    private val queue = LinkedHashSet<Key>()
+    private val renderer by lazy { PokemonItemRenderer() }
+    private val buffers by lazy { MultiBufferSource.immediate(ByteBufferBuilder(1 shl 20)) }
+    private var counter = 0
+
+    fun register() {
+        ClientTickEvents.END_CLIENT_TICK.register { bakeQueued() }
+    }
+
+    /** The baked art for [species], or null while it is still queued. */
+    fun art(species: ResourceLocation): ResourceLocation? {
+        val art = CardStyle.art
+        val key = Key(species, CardStyle.modelView(species), (art.w * PIXELS_PER_CARD_PIXEL).toInt(), (art.h * PIXELS_PER_CARD_PIXEL).toInt())
+        cache[key]?.let { return it.id }
+        queue += key
+        return null
+    }
+
+    fun clear(@Suppress("UNUSED_PARAMETER") manager: ResourceManager? = null) {
+        RenderSystem.recordRenderCall {
+            cache.values.forEach(::release)
+            cache.clear()
+            queue.clear()
+        }
+    }
+
+    private fun release(baked: Baked) {
+        Minecraft.getInstance().textureManager.release(baked.id)
+        baked.target.destroyBuffers()
+    }
+
+    private fun bakeQueued() {
+        if (queue.isEmpty()) return
+        val iterator = queue.iterator()
+        var done = 0
+        while (iterator.hasNext() && done < BAKES_PER_TICK) {
+            val key = iterator.next()
+            iterator.remove()
+            if (key in cache) continue
+            try {
+                bake(key)?.let { cache[key] = it }
+            } catch (e: Exception) {
+                CobbleBoosters.LOGGER.error("Could not bake card art for {}", key.species, e)
+            }
+            done++
+        }
+    }
+
+    private fun bake(key: Key): Baked? {
+        val species = PokemonSpecies.getByIdentifier(key.species) ?: return null
+        val mc = Minecraft.getInstance()
+        val (w, h) = key.w to key.h
+
+        val target = TextureTarget(w, h, true, Minecraft.ON_OSX)
+        target.setClearColor(0f, 0f, 0f, 0f)
+        target.clear(Minecraft.ON_OSX)
+        target.bindWrite(true)
+
+        val oldProjection = RenderSystem.getProjectionMatrix()
+        val oldSorting = RenderSystem.getVertexSorting()
+        RenderSystem.setProjectionMatrix(Matrix4f().setOrtho(0f, w.toFloat(), h.toFloat(), 0f, -3000f, 3000f), VertexSorting.ORTHOGRAPHIC_Z)
+        val modelView = RenderSystem.getModelViewStack()
+        modelView.pushMatrix()
+        modelView.identity()
+        RenderSystem.applyModelViewMatrix()
+
+        try {
+            val view = key.view
+            val size = h * CardStyle.modelScale * view.scale
+            val scale = w / CardStyle.art.w // image pixels per card pixel
+            val pose = PoseStack()
+            // Same framing as the art window: a size x size unit cube, bottom-centred.
+            pose.translate(w / 2f - size / 2f + view.offsetX * scale, h + view.offsetY * scale, 0f)
+            pose.scale(size, -size, size)
+            if (view.rotationY != 0f) {
+                pose.translate(0.5f, 0f, 0.5f)
+                pose.mulPose(Axis.YP.rotationDegrees(view.rotationY))
+                pose.translate(-0.5f, 0f, -0.5f)
+            }
+            val stack = PokemonItem.from(species, view.aspects)
+            renderer.render(stack, ItemDisplayContext.GUI, pose, buffers, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY)
+            buffers.endBatch()
+        } finally {
+            modelView.popMatrix()
+            RenderSystem.applyModelViewMatrix()
+            RenderSystem.setProjectionMatrix(oldProjection, oldSorting)
+            mc.mainRenderTarget.bindWrite(true)
+        }
+
+        val id = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "card_art_baked/${counter++}")
+        mc.textureManager.register(id, TargetTexture(target))
+        return Baked(id, target)
+    }
+
+    /** Exposes a render target's colour buffer as a normal texture. */
+    private class TargetTexture(private val target: TextureTarget) : AbstractTexture() {
+        override fun load(manager: ResourceManager) = Unit
+        override fun getId(): Int = target.colorTextureId
+        override fun releaseId() = Unit // the target owns the GL texture; destroyed in release()
+    }
+}

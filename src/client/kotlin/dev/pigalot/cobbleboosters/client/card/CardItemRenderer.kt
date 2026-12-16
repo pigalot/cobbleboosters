@@ -20,7 +20,7 @@ object CardItemRenderer : BuiltinItemRendererRegistry.DynamicItemRenderer {
         // Card stands upright in the cube's middle plane, full height, centred horizontally.
         val scale = 1f / style.height
         pose.translate((1f - style.width * scale) / 2f, 1f, 0.5f)
-        // Squash depth so the layers (and the 3D model) read as one thin card in the world.
+        // Thin layers: one card's worth of depth in the world.
         pose.scale(scale, -scale, scale * 0.1f)
         val gui = mode == ItemDisplayContext.GUI
         CardRenderer.render(card, pose, buffers, light, gui, drawModel = !gui || ClientConfig.current.modelsInInventory)

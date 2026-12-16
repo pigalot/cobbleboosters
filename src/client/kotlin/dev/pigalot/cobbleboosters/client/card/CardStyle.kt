@@ -60,6 +60,7 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
         this.manager = manager
         exists.clear()
         views.clear()
+        ModelArtBaker.clear()
         reset()
         manager.getResource(STYLE_FILE).ifPresent { res ->
             try {
