@@ -1,0 +1,50 @@
+{
+  "selector": {
+    "type": "ground"
+  },
+  "entries": [
+    {
+      "effect": "catch_rate_ground",
+      "weight": 10,
+      "base": [
+        0.02,
+        0.04
+      ]
+    },
+    {
+      "effect": "mining_speed",
+      "weight": 10,
+      "base": [
+        0.03,
+        0.06
+      ]
+    },
+    {
+      "effect": "step_height",
+      "weight": 2,
+      "values": {
+        "ultra_rare": 0.5,
+        "special_illustration_rare": 0.5,
+        "hyper_rare": 0.5
+      }
+    },
+    {
+      "effect": "spawn_lure_ground",
+      "weight": 5,
+      "base": [
+        0.03,
+        0.06
+      ],
+      "min_rarity": "rare"
+    },
+    {
+      "effect": "potion_haste",
+      "weight": 2,
+      "base": [
+        0.25,
+        0.4
+      ],
+      "min_rarity": "ultra_rare"
+    }
+  ]
+}

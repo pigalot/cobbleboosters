@@ -1,0 +1,6 @@
+{
+  "type": "cobbleboosters:mob_effect",
+  "effect": "minecraft:invisibility",
+  "format": "flat",
+  "cap": 1
+}

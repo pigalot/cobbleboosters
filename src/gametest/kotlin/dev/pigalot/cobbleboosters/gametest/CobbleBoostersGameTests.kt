@@ -1,0 +1,283 @@
+package dev.pigalot.cobbleboosters.gametest
+
+import com.cobblemon.mod.common.api.events.CobblemonEvents
+import com.cobblemon.mod.common.api.events.pokeball.PokemonCatchRateEvent
+import com.cobblemon.mod.common.api.events.pokemon.ExperienceGainedEvent
+import com.cobblemon.mod.common.api.events.pokemon.ShinyChanceCalculationEvent
+import com.cobblemon.mod.common.api.pokemon.PokemonProperties
+import com.cobblemon.mod.common.api.pokemon.experience.SidemodExperienceSource
+import com.cobblemon.mod.common.entity.pokeball.EmptyPokeBallEntity
+import com.cobblemon.mod.common.entity.pokemon.PokemonEntity
+import dev.pigalot.cobbleboosters.binder.BinderMenu
+import dev.pigalot.cobbleboosters.card.CardData
+import dev.pigalot.cobbleboosters.card.CardEffect
+import dev.pigalot.cobbleboosters.config.ModConfig
+import dev.pigalot.cobbleboosters.data.CardDataManager
+import dev.pigalot.cobbleboosters.data.parseId
+import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
+import dev.pigalot.cobbleboosters.effect.SpawnLure
+import dev.pigalot.cobbleboosters.registry.ModComponents
+import dev.pigalot.cobbleboosters.registry.ModItems
+import io.wispforest.accessories.api.AccessoriesCapability
+import net.fabricmc.fabric.api.gametest.v1.FabricGameTest
+import net.minecraft.core.registries.BuiltInRegistries
+import net.minecraft.gametest.framework.GameTest
+import net.minecraft.gametest.framework.GameTestHelper
+import net.minecraft.resources.ResourceLocation
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.effect.MobEffects
+import net.minecraft.world.entity.ai.attributes.Attributes
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.Items
+import net.minecraft.world.item.component.ItemContainerContents
+import kotlin.math.abs
+
+/**
+ * Server-side checks of CobbleBoosters in a real (headless) game. Run with `gradlew runGametest`.
+ * Each test builds cards by hand with known values so results are exact.
+ */
+class CobbleBoostersGameTests : FabricGameTest {
+
+    // ---- helpers ---------------------------------------------------------------------------------
+
+    private fun card(species: String, rarity: String, vararg effects: Pair<String, Double>): ItemStack =
+        ItemStack(ModItems.POKEMON_CARD).also {
+            it.set(
+                ModComponents.CARD,
+                CardData(
+                    ResourceLocation.parse("cobblemon:$species"), parseId(rarity),
+                    effects.map { (id, v) -> CardEffect(parseId(id), v) },
+                ),
+            )
+        }
+
+    private fun binder(vararg cards: ItemStack): ItemStack =
+        ItemStack(ModItems.BINDER).also { it.set(ModComponents.BINDER_CONTENTS, ItemContainerContents.fromItems(cards.toList())) }
+
+    private fun GameTestHelper.player(): ServerPlayer = makeMockServerPlayerInLevel()
+
+    private fun wear(player: ServerPlayer, binder: ItemStack?) {
+        val container = AccessoriesCapability.get(player)?.containers?.get(ActiveCardEffects.SLOT)
+            ?: throw AssertionError("player has no '${ActiveCardEffects.SLOT}' accessory slot")
+        container.accessories.setItem(0, binder ?: ItemStack.EMPTY)
+    }
+
+    private fun GameTestHelper.check(condition: Boolean, message: () -> String) {
+        if (!condition) fail(message())
+    }
+
+    private fun GameTestHelper.near(expected: Double, actual: Double, what: String) =
+        check(abs(expected - actual) < 1e-6) { "$what: expected $expected, got $actual" }
+
+    // ---- data ------------------------------------------------------------------------------------
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun dataLoads(helper: GameTestHelper) {
+        val data = CardDataManager.data
+        helper.check(data.rarities.size == 8) { "expected 8 rarities, got ${data.rarities.size}" }
+        helper.check(data.effects.size >= 79) { "expected at least 79 effects, got ${data.effects.size}" }
+        helper.check(data.pools.size == 20) { "expected 20 pools, got ${data.pools.size}" }
+        helper.succeed()
+    }
+
+    // ---- binder slot -----------------------------------------------------------------------------
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun wornBinderAppliesAttributes(helper: GameTestHelper) {
+        val player = helper.player()
+        val baseHealth = player.getAttributeValue(Attributes.MAX_HEALTH)
+        wear(player, binder(card("bulbasaur", "common", "max_health" to 2.0)))
+        ActiveCardEffects.update(player)
+        helper.near(baseHealth + 2.0, player.getAttributeValue(Attributes.MAX_HEALTH), "max health while worn")
+
+        wear(player, null)
+        ActiveCardEffects.update(player)
+        helper.near(baseHealth, player.getAttributeValue(Attributes.MAX_HEALTH), "max health after removing binder")
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun binderInInventoryDoesNothing(helper: GameTestHelper) {
+        val player = helper.player()
+        player.inventory.add(binder(card("bulbasaur", "common", "max_health" to 2.0)))
+        ActiveCardEffects.update(player)
+        helper.check(ActiveCardEffects.totals(player).isEmpty()) { "inventory binder should not count: ${ActiveCardEffects.totals(player)}" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun onlyBestCardPerSpeciesCounts(helper: GameTestHelper) {
+        val player = helper.player()
+        wear(
+            player,
+            binder(
+                card("charmander", "common", "luck" to 0.5),
+                card("charmander", "rare", "luck" to 1.0),
+                card("vulpix", "common", "luck" to 0.25),
+            ),
+        )
+        ActiveCardEffects.update(player)
+        helper.near(1.25, ActiveCardEffects.totals(player)[parseId("luck")] ?: 0.0, "luck total")
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun effectStackingSettingsApply(helper: GameTestHelper) {
+        // movement_speed data: max_cards 5, falloff 0.85, cap 0.25
+        val player = helper.player()
+        wear(player, binder(*(1..7).map { card("mon$it", "common", "movement_speed" to 0.02) }.toTypedArray()))
+        ActiveCardEffects.update(player)
+        val expected = (0 until 5).sumOf { 0.02 * Math.pow(0.85, it.toDouble()) }
+        helper.near(expected, ActiveCardEffects.totals(player)[parseId("movement_speed")] ?: 0.0, "movement speed total")
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun potionEffectLevels(helper: GameTestHelper) {
+        val player = helper.player()
+        // 0.6 + 0.6 = 1.2 -> level I (amplifier 0); a single 0.6 card is below level I.
+        wear(player, binder(card("zubat", "ultra_rare", "potion_night_vision" to 0.6), card("gastly", "ultra_rare", "potion_night_vision" to 0.6)))
+        ActiveCardEffects.update(player)
+        val effect = player.getEffect(MobEffects.NIGHT_VISION)
+        helper.check(effect != null && effect.amplifier == 0 && effect.isAmbient) { "expected ambient Night Vision I, got $effect" }
+
+        wear(player, binder(card("zubat", "ultra_rare", "potion_night_vision" to 0.6)))
+        ActiveCardEffects.update(player)
+        helper.check(player.getEffect(MobEffects.NIGHT_VISION) == null) { "0.6 levels should not give Night Vision" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun ownStrongerPotionIsKept(helper: GameTestHelper) {
+        val player = helper.player()
+        player.addEffect(net.minecraft.world.effect.MobEffectInstance(MobEffects.MOVEMENT_SPEED, 6000, 1))
+        wear(player, binder(card("pikachu", "hyper_rare", "potion_speed" to 1.0)))
+        ActiveCardEffects.update(player)
+        val effect = player.getEffect(MobEffects.MOVEMENT_SPEED)
+        helper.check(effect != null && effect.amplifier == 1 && !effect.isAmbient) { "player's own Speed II should stay, got $effect" }
+        wear(player, null)
+        ActiveCardEffects.update(player)
+        helper.check(player.getEffect(MobEffects.MOVEMENT_SPEED)?.amplifier == 1) { "removing the binder must not remove the player's potion" }
+        helper.succeed()
+    }
+
+    // ---- Cobblemon hooks ------------------------------------------------------------------------
+
+    private fun GameTestHelper.pokemon(props: String): PokemonEntity {
+        val entity = PokemonProperties.parse(props).createEntity(level)
+        entity.moveTo(absoluteVec(net.minecraft.world.phys.Vec3(1.5, 2.0, 1.5)))
+        return entity
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun catchRateBonusByType(helper: GameTestHelper) {
+        val player = helper.player()
+        wear(player, binder(card("charmander", "common", "catch_rate_fire" to 0.5), card("eevee", "common", "catch_rate" to 0.1)))
+        ActiveCardEffects.update(player)
+        val ball = EmptyPokeBallEntity(helper.level)
+
+        val fire = PokemonCatchRateEvent(player, ball, helper.pokemon("charmander"), 100f)
+        CobblemonEvents.POKEMON_CATCH_RATE.post(fire)
+        helper.near(160.0, fire.catchRate.toDouble(), "fire Pokémon catch rate (x1.6)")
+
+        val water = PokemonCatchRateEvent(player, ball, helper.pokemon("squirtle"), 100f)
+        CobblemonEvents.POKEMON_CATCH_RATE.post(water)
+        helper.near(110.0, water.catchRate.toDouble(), "water Pokémon catch rate (x1.1, untyped bonus only)")
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun shinyChanceBonus(helper: GameTestHelper) {
+        val player = helper.player()
+        wear(player, binder(card("mewtwo", "hyper_rare", "shiny_chance" to 1.0)))
+        ActiveCardEffects.update(player)
+        val event = ShinyChanceCalculationEvent(8192f, PokemonProperties.parse("pikachu").create())
+        CobblemonEvents.SHINY_CHANCE_CALCULATION.post(event)
+        helper.near(4096.0, event.calculate(player).toDouble(), "shiny rate 1 in N with +100%")
+        helper.near(8192.0, event.calculate(null).toDouble(), "shiny rate with no player")
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun experienceBonus(helper: GameTestHelper) {
+        val player = helper.player()
+        wear(player, binder(card("chansey", "rare", "experience" to 0.25)))
+        ActiveCardEffects.update(player)
+        val pokemon = PokemonProperties.parse("pikachu level=5").create()
+        com.cobblemon.mod.common.Cobblemon.storage.getParty(player).add(pokemon)
+        helper.check(pokemon.getOwnerPlayer() == player) { "test Pokémon is not owned by the test player" }
+        val event = ExperienceGainedEvent.Pre(pokemon, SidemodExperienceSource("cobbleboosters_test"), 100)
+        CobblemonEvents.EXPERIENCE_GAINED_EVENT_PRE.post(event)
+        helper.check(event.experience == 125) { "expected 125 EXP, got ${event.experience}" }
+        helper.succeed()
+    }
+
+    // ---- spawn lure ------------------------------------------------------------------------------
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE, timeoutTicks = 400)
+    fun spawnLureRespectsMaxAndCooldown(helper: GameTestHelper) {
+        val config = ModConfig.current.spawnLure
+        val saved = listOf(config.maxActive, config.cooldownSeconds)
+        config.maxActive = 2
+        config.cooldownSeconds = 1
+        val player = helper.player()
+        player.moveTo(helper.absoluteVec(net.minecraft.world.phys.Vec3(1.5, 2.0, 1.5)))
+        wear(player, binder(card("snorlax", "hyper_rare", "spawn_lure" to 1.0)))
+        ActiveCardEffects.update(player)
+
+        val start = helper.level.server.tickCount
+        // Same tick twice: the second call is inside the cooldown and must not spawn.
+        SpawnLure.tick(player, start)
+        SpawnLure.tick(player, start)
+        val afterFirst = SpawnLure.activeCount(player)
+        // Many later attempts: never more than max_active alive.
+        for (i in 1..10) SpawnLure.tick(player, start + i * 20)
+        val afterMany = SpawnLure.activeCount(player)
+        config.maxActive = saved[0]
+        config.cooldownSeconds = saved[1]
+
+        helper.check(afterFirst <= 1) { "cooldown ignored: $afterFirst spawned on one tick" }
+        helper.check(afterMany in 1..2) { "expected 1-2 lured Pokémon (max_active 2), got $afterMany" }
+        helper.succeed()
+    }
+
+    // ---- binder menu -----------------------------------------------------------------------------
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun binderMenuOnlyTakesCardsAndSaves(helper: GameTestHelper) {
+        val player = helper.player()
+        val book = binder()
+        player.inventory.setItem(0, book)
+        player.inventory.selected = 0
+        player.inventory.setItem(1, ItemStack(Items.DIRT))
+        player.inventory.setItem(2, card("pikachu", "common", "luck" to 0.5))
+        val menu = BinderMenu.server(1, player.inventory, book, 0)
+
+        // Slot layout: 0..53 binder, 54..80 main inventory (inventory 9..35), 81..89 hotbar (inventory 0..8).
+        val hotbar = { i: Int -> BinderMenu.SIZE + 27 + i }
+        menu.quickMoveStack(player, hotbar(1))
+        helper.check(player.inventory.getItem(1).`is`(Items.DIRT)) { "dirt must not move into the binder" }
+        menu.quickMoveStack(player, hotbar(2))
+        helper.check(player.inventory.getItem(2).isEmpty) { "card should move into the binder" }
+        helper.check(!menu.getSlot(hotbar(0)).mayPickup(player)) { "the open binder must be locked" }
+
+        val saved = book.get(ModComponents.BINDER_CONTENTS)?.nonEmptyItems()?.count() ?: 0
+        helper.check(saved == 1) { "binder should have saved 1 card, has $saved" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun rolledCardsAreValid(helper: GameTestHelper) {
+        val species = com.cobblemon.mod.common.api.pokemon.PokemonSpecies.getByName("mewtwo")!!
+        repeat(50) {
+            val stack = dev.pigalot.cobbleboosters.card.PokemonCardItem.create(species) ?: throw AssertionError("no card rolled")
+            val data = stack.get(ModComponents.CARD)!!
+            val rarity = CardDataManager.data.raritiesById.getValue(data.rarity)
+            helper.check(rarity.order >= 2) { "legendary rolled below Rare: ${data.rarity}" }
+            helper.check(data.effects.size <= rarity.effectRolls) { "too many effects on $data" }
+            helper.check(data.effects.map { it.effect }.toSet().size == data.effects.size) { "duplicate effects on $data" }
+        }
+        helper.check(BuiltInRegistries.ITEM.getKey(ModItems.BINDER) == parseId("binder")) { "binder id" }
+        helper.succeed()
+    }
+}

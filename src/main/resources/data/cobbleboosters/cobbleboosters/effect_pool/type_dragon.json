@@ -1,0 +1,49 @@
+{
+  "selector": {
+    "type": "dragon"
+  },
+  "entries": [
+    {
+      "effect": "catch_rate_dragon",
+      "weight": 10,
+      "base": [
+        0.02,
+        0.04
+      ]
+    },
+    {
+      "effect": "max_health",
+      "weight": 6,
+      "base": [
+        0.5,
+        1.0
+      ]
+    },
+    {
+      "effect": "attack_damage",
+      "weight": 6,
+      "base": [
+        0.02,
+        0.04
+      ]
+    },
+    {
+      "effect": "spawn_lure_dragon",
+      "weight": 5,
+      "base": [
+        0.03,
+        0.06
+      ],
+      "min_rarity": "rare"
+    },
+    {
+      "effect": "potion_strength",
+      "weight": 2,
+      "base": [
+        0.25,
+        0.4
+      ],
+      "min_rarity": "ultra_rare"
+    }
+  ]
+}

@@ -1,0 +1,165 @@
+package dev.pigalot.cobbleboosters.command
+
+import com.cobblemon.mod.common.api.pokemon.PokemonSpecies
+import com.cobblemon.mod.common.pokemon.Species
+import com.mojang.brigadier.CommandDispatcher
+import com.mojang.brigadier.arguments.IntegerArgumentType
+import com.mojang.brigadier.context.CommandContext
+import com.mojang.brigadier.exceptions.DynamicCommandExceptionType
+import com.mojang.brigadier.suggestion.SuggestionProvider
+import dev.pigalot.cobbleboosters.card.PokemonCardItem
+import dev.pigalot.cobbleboosters.data.CardDataManager
+import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
+import dev.pigalot.cobbleboosters.data.Rarity
+import dev.pigalot.cobbleboosters.config.ModConfig
+import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
+import dev.pigalot.cobbleboosters.effect.SpawnLure
+import net.minecraft.commands.CommandSourceStack
+import net.minecraft.commands.Commands.argument
+import net.minecraft.commands.Commands.literal
+import net.minecraft.commands.SharedSuggestionProvider
+import net.minecraft.commands.arguments.EntityArgument
+import net.minecraft.commands.arguments.ResourceLocationArgument
+import net.minecraft.network.chat.Component
+import net.minecraft.resources.ResourceLocation
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.item.ItemStack
+
+/**
+ * `/cobbleboosters` admin and data-authoring commands (op level 2):
+ * - `give <players> <species> [rarity]` — a freshly rolled card
+ * - `random <players> [count]` — cards for random species
+ * - `effects [player]` — the player's active binder totals
+ * - `pools <species>` — what a species can roll, per rarity (for editing data)
+ */
+object CardCommands {
+    private val UNKNOWN_SPECIES = DynamicCommandExceptionType { Component.translatable("commands.cobbleboosters.unknown_species", it) }
+    private val UNKNOWN_RARITY = DynamicCommandExceptionType { Component.translatable("commands.cobbleboosters.unknown_rarity", it) }
+
+    private val SPECIES_SUGGESTIONS = SuggestionProvider<CommandSourceStack> { _, builder ->
+        SharedSuggestionProvider.suggestResource(PokemonSpecies.implemented.map { it.resourceIdentifier }, builder)
+    }
+    private val RARITY_SUGGESTIONS = SuggestionProvider<CommandSourceStack> { _, builder ->
+        SharedSuggestionProvider.suggestResource(CardDataManager.data.rarities.map { it.id }, builder)
+    }
+
+    fun register(dispatcher: CommandDispatcher<CommandSourceStack>) {
+        dispatcher.register(
+            literal("cobbleboosters").requires { it.hasPermission(2) }
+                .then(
+                    literal("give").then(
+                        argument("targets", EntityArgument.players()).then(
+                            argument("species", ResourceLocationArgument.id()).suggests(SPECIES_SUGGESTIONS)
+                                .executes { give(it, null) }
+                                .then(
+                                    argument("rarity", ResourceLocationArgument.id()).suggests(RARITY_SUGGESTIONS)
+                                        .executes { give(it, rarity(it)) },
+                                ),
+                        ),
+                    ),
+                )
+                .then(
+                    literal("random").then(
+                        argument("targets", EntityArgument.players())
+                            .executes { random(it, 1) }
+                            .then(
+                                argument("count", IntegerArgumentType.integer(1, 64))
+                                    .executes { random(it, IntegerArgumentType.getInteger(it, "count")) },
+                            ),
+                    ),
+                )
+                .then(
+                    literal("effects")
+                        .executes { effects(it, it.source.playerOrException) }
+                        .then(argument("target", EntityArgument.player()).executes { effects(it, EntityArgument.getPlayer(it, "target")) }),
+                )
+                .then(
+                    literal("pools").then(
+                        argument("species", ResourceLocationArgument.id()).suggests(SPECIES_SUGGESTIONS).executes(::pools),
+                    ),
+                ),
+        )
+    }
+
+    private fun species(ctx: CommandContext<CommandSourceStack>): Species {
+        val raw = ResourceLocationArgument.getId(ctx, "species")
+        val id = if (raw.namespace == ResourceLocation.DEFAULT_NAMESPACE) ResourceLocation.fromNamespaceAndPath("cobblemon", raw.path) else raw
+        return PokemonSpecies.getByIdentifier(id) ?: throw UNKNOWN_SPECIES.create(id.toString())
+    }
+
+    private fun rarity(ctx: CommandContext<CommandSourceStack>): Rarity {
+        val raw = ResourceLocationArgument.getId(ctx, "rarity")
+        val id = if (raw.namespace == ResourceLocation.DEFAULT_NAMESPACE) ResourceLocation.fromNamespaceAndPath("cobbleboosters", raw.path) else raw
+        return CardDataManager.data.raritiesById[id] ?: throw UNKNOWN_RARITY.create(id.toString())
+    }
+
+    private fun give(ctx: CommandContext<CommandSourceStack>, rarity: Rarity?): Int {
+        val species = species(ctx)
+        val targets = EntityArgument.getPlayers(ctx, "targets")
+        for (player in targets) {
+            val card = PokemonCardItem.create(species, rarity = rarity) ?: return noData(ctx)
+            giveTo(player, card)
+        }
+        ctx.source.sendSuccess({ Component.translatable("commands.cobbleboosters.give", species.translatedName, targets.size) }, true)
+        return targets.size
+    }
+
+    private fun random(ctx: CommandContext<CommandSourceStack>, count: Int): Int {
+        val targets = EntityArgument.getPlayers(ctx, "targets")
+        for (player in targets) repeat(count) {
+            val card = PokemonCardItem.create(PokemonSpecies.random()) ?: return noData(ctx)
+            giveTo(player, card)
+        }
+        ctx.source.sendSuccess({ Component.translatable("commands.cobbleboosters.random", count, targets.size) }, true)
+        return count * targets.size
+    }
+
+    private fun effects(ctx: CommandContext<CommandSourceStack>, player: ServerPlayer): Int {
+        ActiveCardEffects.update(player)
+        val totals = ActiveCardEffects.totals(player)
+        if (totals.isEmpty()) {
+            ctx.source.sendSuccess({ Component.translatable("commands.cobbleboosters.effects.none", player.displayName) }, false)
+            return 0
+        }
+        ctx.source.sendSuccess({ Component.translatable("commands.cobbleboosters.effects.header", player.displayName) }, false)
+        for ((id, value) in totals) {
+            ctx.source.sendSuccess({ Component.literal("  ").append(CardDisplayRegistry.effectLine(id, value)) }, false)
+        }
+        val lured = SpawnLure.activeCount(player)
+        if (lured > 0) {
+            ctx.source.sendSuccess({ Component.translatable("commands.cobbleboosters.effects.lured", lured, ModConfig.current.spawnLure.maxActive) }, false)
+        }
+        return totals.size
+    }
+
+    private fun pools(ctx: CommandContext<CommandSourceStack>): Int {
+        val species = species(ctx)
+        val info = PokemonCardItem.speciesInfo(species)
+        val roller = CardDataManager.roller
+        val src = ctx.source
+        src.sendSuccess({ Component.literal("${info.id} types=${info.types} labels=${info.labels} egg_groups=${info.eggGroups}") }, false)
+        val pools = CardDataManager.data.pools.filter { it.selector.test(info) }.map { it.id }
+        src.sendSuccess({ Component.literal("Matching pools: $pools") }, false)
+        for (rarity in roller.allowedRarities(info)) {
+            val options = roller.candidates(info, rarity.id).joinToString { (e, r) ->
+                "${e.effect.path} ${fmt(r.start)}..${fmt(r.endInclusive)} (w${e.weight})"
+            }
+            src.sendSuccess({
+                CardDisplayRegistry.rarityName(rarity.id).withStyle { it.withColor(rarity.color) }
+                    .append(Component.literal(" x${rarity.effectRolls}: ${options.ifEmpty { "-" }}"))
+            }, false)
+        }
+        return 1
+    }
+
+    private fun fmt(v: Double) = "%.3f".format(java.util.Locale.ROOT, v).trimEnd('0').trimEnd('.')
+
+    private fun giveTo(player: ServerPlayer, stack: ItemStack) {
+        if (!player.inventory.add(stack)) player.drop(stack, false)
+    }
+
+    private fun noData(ctx: CommandContext<CommandSourceStack>): Int {
+        ctx.source.sendFailure(Component.translatable("commands.cobbleboosters.no_data"))
+        return 0
+    }
+}

@@ -1,0 +1,9 @@
+{
+  "type": "cobbleboosters:spawn_lure",
+  "format": "percent",
+  "cap": 0.5,
+  "stacking": {
+    "max_cards": 3,
+    "falloff": 0.75
+  }
+}

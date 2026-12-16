@@ -1,0 +1,49 @@
+{
+  "selector": {
+    "type": "fire"
+  },
+  "entries": [
+    {
+      "effect": "catch_rate_fire",
+      "weight": 10,
+      "base": [
+        0.02,
+        0.04
+      ]
+    },
+    {
+      "effect": "attack_damage",
+      "weight": 8,
+      "base": [
+        0.02,
+        0.04
+      ]
+    },
+    {
+      "effect": "burning_time",
+      "weight": 10,
+      "base": [
+        -0.05,
+        -0.1
+      ]
+    },
+    {
+      "effect": "spawn_lure_fire",
+      "weight": 5,
+      "base": [
+        0.03,
+        0.06
+      ],
+      "min_rarity": "rare"
+    },
+    {
+      "effect": "potion_fire_resistance",
+      "weight": 2,
+      "base": [
+        0.25,
+        0.4
+      ],
+      "min_rarity": "ultra_rare"
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "type": "cobbleboosters:mob_effect",
+  "effect": "minecraft:regeneration",
+  "format": "flat",
+  "cap": 1
+}

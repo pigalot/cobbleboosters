@@ -1,0 +1,132 @@
+package dev.pigalot.cobbleboosters.effect
+
+import com.cobblemon.mod.common.Cobblemon
+import com.cobblemon.mod.common.api.pokemon.PokemonSpecies
+import com.cobblemon.mod.common.api.spawning.CobblemonSpawnPools
+import com.cobblemon.mod.common.api.spawning.CobblemonSpawnRules
+import com.cobblemon.mod.common.api.spawning.SpawnCause
+import com.cobblemon.mod.common.api.spawning.detail.EntitySpawnResult
+import com.cobblemon.mod.common.api.spawning.detail.PokemonHerdSpawnDetail
+import com.cobblemon.mod.common.api.spawning.detail.PokemonSpawnDetail
+import com.cobblemon.mod.common.api.spawning.detail.SpawnDetail
+import com.cobblemon.mod.common.api.spawning.influence.SpawningInfluence
+import com.cobblemon.mod.common.api.spawning.position.SpawnablePosition
+import com.cobblemon.mod.common.api.spawning.position.calculators.SpawnablePositionCalculator
+import com.cobblemon.mod.common.api.spawning.rules.SpawnRule
+import com.cobblemon.mod.common.api.spawning.spawner.FixedAreaSpawner
+import com.cobblemon.mod.common.entity.pokemon.PokemonEntity
+import com.cobblemon.mod.common.util.asIdentifierDefaultingNamespace
+import dev.pigalot.cobbleboosters.CobbleBoosters
+import dev.pigalot.cobbleboosters.config.ModConfig
+import dev.pigalot.cobbleboosters.data.CardDataManager
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
+import net.minecraft.core.BlockPos
+import net.minecraft.server.level.ServerLevel
+import net.minecraft.server.level.ServerPlayer
+import java.util.UUID
+import java.util.WeakHashMap
+import kotlin.random.Random
+
+/**
+ * The `spawn_lure` effect: every `cooldown_seconds` (config) each player with lure effects gets one attempt.
+ * The chance is the sum of their lure totals (max 100%). On success one wild Pokémon is spawned near them through
+ * Cobblemon's own spawner, the same way a Poké Snack does it (world spawn pool, spawn rules, Poké Snack buckets),
+ * limited to the chosen lure's type if it has one. A player never has more than `max_active` lured Pokémon alive.
+ */
+object SpawnLure {
+    private class State(var nextAttemptTick: Int = 0, val lured: MutableSet<UUID> = mutableSetOf())
+
+    private val states = WeakHashMap<ServerPlayer, State>()
+
+    fun register() {
+        ServerTickEvents.END_SERVER_TICK.register { server ->
+            if (server.tickCount % 20 != 0) return@register
+            for (player in server.playerList.players) {
+                try {
+                    tick(player, server.tickCount)
+                } catch (e: Exception) {
+                    CobbleBoosters.LOGGER.error("Spawn lure failed for {}", player.scoreboardName, e)
+                }
+            }
+        }
+    }
+
+    /** Lured Pokémon of this player still alive and wild (caught or fainted ones stop counting). */
+    fun activeCount(player: ServerPlayer): Int = states[player]?.let { prune(player, it) } ?: 0
+
+    private fun prune(player: ServerPlayer, state: State): Int {
+        val level = player.serverLevel()
+        state.lured.removeIf { uuid ->
+            val entity = level.getEntity(uuid) as? PokemonEntity
+            entity == null || !entity.isAlive || !entity.pokemon.isWild()
+        }
+        return state.lured.size
+    }
+
+    /** One lure check for [player] at server tick [now]. Public so game tests can drive it directly. */
+    fun tick(player: ServerPlayer, now: Int) {
+        val config = ModConfig.current.spawnLure
+        val state = states.getOrPut(player) { State() }
+        if (now < state.nextAttemptTick) return
+
+        val effects = CardDataManager.data.effects
+        val lures = ActiveCardEffects.totals(player).mapNotNull { (id, value) ->
+            val def = effects[id]?.takeIf { it.type == EffectTypes.SPAWN_LURE } ?: return@mapNotNull null
+            if (value > 0) def.elementalType to value else null
+        }
+        if (lures.isEmpty()) return
+
+        state.nextAttemptTick = now + config.cooldownSeconds.coerceAtLeast(1) * 20
+        if (player.isSpectator || prune(player, state) >= config.maxActive) return
+
+        val chance = lures.sumOf { it.second }.coerceAtMost(1.0)
+        if (Random.nextDouble() >= chance) return
+
+        // Pick which lure fired, weighted by its value. null type = any Pokémon.
+        var pick = Random.nextDouble() * lures.sumOf { it.second }
+        val type = lures.first { (_, v) -> pick -= v; pick < 0 }.first
+
+        spawnFor(player, type, config)?.let { state.lured += it }
+    }
+
+    private fun spawnFor(player: ServerPlayer, type: String?, config: ModConfig.SpawnLure): UUID? {
+        val level = player.serverLevel()
+        val radius = config.radius.coerceIn(4, 48)
+        val spawner = FixedAreaSpawner(
+            name = "cobbleboosters_lure_${player.stringUUID}",
+            spawnPool = CobblemonSpawnPools.WORLD_SPAWN_POOL,
+            buckets = Cobblemon.bestSpawner.config.pokeSnackBuckets,
+            world = level,
+            position = player.blockPosition(),
+            horizontalRadius = radius,
+            verticalRadius = minOf(radius, 8),
+            maxPokemonPerChunk = Cobblemon.config.pokeSnackPokemonPerChunk,
+        )
+        spawner.influences += LureInfluence(type, player.blockPosition(), config.minDistance)
+        spawner.influences += CobblemonSpawnRules.rules.values.filter(SpawnRule::enabled).flatMap(SpawnRule::components)
+
+        val cause = SpawnCause(spawner = spawner, entity = player)
+        val action = spawner.calculateSpawnActionsForArea(spawner.getZoneInput(cause), 1).firstOrNull() ?: return null
+        val result = action.complete() as? EntitySpawnResult ?: return null
+        val entity = result.entities.firstOrNull() as? PokemonEntity ?: return null
+        entity.addTag("cobbleboosters_lured")
+        return entity.uuid
+    }
+
+    /** Keeps lured spawns to single (non-herd) Pokémon of the lure's type, not right on top of the player. */
+    private class LureInfluence(private val type: String?, private val center: BlockPos, minDistance: Int) : SpawningInfluence {
+        private val minDistanceSq = minDistance.toDouble() * minDistance
+
+        override fun affectSpawnable(detail: SpawnDetail, spawnablePosition: SpawnablePosition): Boolean {
+            if (detail !is PokemonSpawnDetail || detail is PokemonHerdSpawnDetail) return false
+            if (type == null) return true
+            val speciesName = detail.pokemon.species ?: return false
+            val species = PokemonSpecies.getByIdentifier(speciesName.asIdentifierDefaultingNamespace()) ?: return false
+            val form = detail.pokemon.form?.let { name -> species.forms.firstOrNull { it.formOnlyShowdownId() == name } }
+            return (form?.types ?: species.types).any { it.showdownId == type }
+        }
+
+        override fun isAllowedPosition(world: ServerLevel, pos: BlockPos, spawnablePositionCalculator: SpawnablePositionCalculator<*, *>): Boolean =
+            pos.distSqr(center) >= minDistanceSq
+    }
+}

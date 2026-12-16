@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "cobbleboosters:item/card_base",
+    "layer1": "cobbleboosters:item/card_frame"
+  }
+}

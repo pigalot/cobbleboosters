@@ -1,0 +1,49 @@
+{
+  "selector": {
+    "type": "electric"
+  },
+  "entries": [
+    {
+      "effect": "catch_rate_electric",
+      "weight": 10,
+      "base": [
+        0.02,
+        0.04
+      ]
+    },
+    {
+      "effect": "movement_speed",
+      "weight": 10,
+      "base": [
+        0.01,
+        0.02
+      ]
+    },
+    {
+      "effect": "attack_speed",
+      "weight": 6,
+      "base": [
+        0.02,
+        0.04
+      ]
+    },
+    {
+      "effect": "spawn_lure_electric",
+      "weight": 5,
+      "base": [
+        0.03,
+        0.06
+      ],
+      "min_rarity": "rare"
+    },
+    {
+      "effect": "potion_speed",
+      "weight": 2,
+      "base": [
+        0.25,
+        0.4
+      ],
+      "min_rarity": "ultra_rare"
+    }
+  ]
+}

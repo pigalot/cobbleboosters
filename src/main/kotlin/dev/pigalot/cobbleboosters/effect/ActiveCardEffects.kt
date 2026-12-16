@@ -1,0 +1,169 @@
+package dev.pigalot.cobbleboosters.effect
+
+import dev.pigalot.cobbleboosters.binder.BinderItem
+import dev.pigalot.cobbleboosters.card.CardData
+import dev.pigalot.cobbleboosters.config.ModConfig
+import dev.pigalot.cobbleboosters.data.CardDataManager
+import dev.pigalot.cobbleboosters.data.CardDataSet
+import dev.pigalot.cobbleboosters.data.EffectDefinition
+import dev.pigalot.cobbleboosters.registry.ModComponents
+import io.wispforest.accessories.api.AccessoriesCapability
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
+import net.minecraft.core.Holder
+import net.minecraft.resources.ResourceLocation
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.effect.MobEffect
+import net.minecraft.world.effect.MobEffectInstance
+import net.minecraft.world.entity.ai.attributes.Attribute
+import net.minecraft.world.entity.ai.attributes.AttributeModifier
+import net.minecraft.world.entity.player.Player
+import net.minecraft.world.item.ItemStack
+import java.util.WeakHashMap
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.pow
+import kotlin.math.sign
+
+/**
+ * Works out which card effects each player has from their worn binder and applies them.
+ *
+ * - Only a binder worn in the Accessories `card_binder` slot counts.
+ * - One card per species: the best card of each species counts (highest rarity, then most effects).
+ * - Stacking per effect: values sorted best first, only the first `max_cards` count, each further card is
+ *   weighted by `falloff`^n, and the total is limited by `cap` (see [stack]).
+ *
+ * Checked once a second per player. Attribute modifiers and potion effects are only touched when totals change
+ * (potion effects are also refreshed before they run out). Other effect types are read through [sum] by hooks.
+ */
+object ActiveCardEffects {
+    const val SLOT = "card_binder"
+    private const val INTERVAL_TICKS = 20
+    private const val EFFECT_DURATION = 400
+    private const val EFFECT_REFRESH_BELOW = 260
+
+    private class State(
+        val totals: Map<ResourceLocation, Double>,
+        val modifiers: List<Pair<Holder<Attribute>, ResourceLocation>>,
+        val mobEffects: Map<Holder<MobEffect>, Int>,
+    )
+
+    private val states = WeakHashMap<ServerPlayer, State>()
+
+    fun register() {
+        ServerTickEvents.END_SERVER_TICK.register { server ->
+            if (server.tickCount % INTERVAL_TICKS == 0) {
+                server.playerList.players.forEach(::update)
+            }
+        }
+    }
+
+    fun totals(player: ServerPlayer): Map<ResourceLocation, Double> = states[player]?.totals ?: emptyMap()
+
+    /** Sum of the player's totals for effects of [type] whose definition passes [filter]. For hooks. */
+    fun sum(player: ServerPlayer, type: ResourceLocation, filter: (EffectDefinition) -> Boolean = { true }): Double {
+        val totals = states[player]?.totals ?: return 0.0
+        val effects = CardDataManager.data.effects
+        return totals.entries.sumOf { (id, value) ->
+            val def = effects[id] ?: return@sumOf 0.0
+            if (def.type == type && filter(def)) value else 0.0
+        }
+    }
+
+    /** Matches effects with no `elemental_type`, or one of [types]. */
+    fun typeFilter(types: Collection<String>): (EffectDefinition) -> Boolean = { def ->
+        val t = def.elementalType
+        t == null || t in types
+    }
+
+    /** Forces every player's effects to be rebuilt on the next check (after /reload). */
+    fun invalidateAll() {
+        states.entries.forEach { it.setValue(State(emptyMap(), it.value.modifiers, it.value.mobEffects)) }
+    }
+
+    fun update(player: ServerPlayer) {
+        val data = CardDataManager.data
+        val totals = wornBinder(player)?.let { computeTotals(cards(it), data, ModConfig.current.stacking) } ?: emptyMap()
+        val old = states[player]
+        if (old != null && old.totals == totals) {
+            refreshMobEffects(player, old.mobEffects)
+            return
+        }
+
+        old?.modifiers?.forEach { (attribute, id) -> player.getAttribute(attribute)?.removeModifier(id) }
+        old?.mobEffects?.forEach { (effect, amplifier) -> removeOurEffect(player, effect, amplifier) }
+
+        val modifiers = mutableListOf<Pair<Holder<Attribute>, ResourceLocation>>()
+        val mobEffects = mutableMapOf<Holder<MobEffect>, Int>()
+        for ((effectId, value) in totals) {
+            val def = data.effects[effectId] ?: continue
+            when (def.type) {
+                EffectTypes.ATTRIBUTE -> {
+                    val binding = runCatching { AttributeBinding.of(def) }.getOrNull() ?: continue
+                    val instance = player.getAttribute(binding.attribute) ?: continue
+                    val modifierId = ResourceLocation.fromNamespaceAndPath("cobbleboosters", "card/${effectId.namespace}/${effectId.path}")
+                    instance.addOrUpdateTransientModifier(AttributeModifier(modifierId, value, binding.operation))
+                    modifiers += binding.attribute to modifierId
+                }
+                EffectTypes.MOB_EFFECT -> {
+                    val effect = runCatching { EffectTypes.mobEffect(def) }.getOrNull() ?: continue
+                    val level = floor(value + 1e-9).toInt()
+                    if (level >= 1) mobEffects.merge(effect, level - 1, ::maxOf)
+                }
+            }
+        }
+        refreshMobEffects(player, mobEffects)
+        if (player.health > player.maxHealth) player.health = player.maxHealth
+        states[player] = State(totals, modifiers, mobEffects)
+    }
+
+    /** (Re)applies our potion effects unless the player has a stronger or longer one of their own. */
+    private fun refreshMobEffects(player: ServerPlayer, effects: Map<Holder<MobEffect>, Int>) {
+        for ((effect, amplifier) in effects) {
+            val existing = player.getEffect(effect)
+            val ours = existing == null || (existing.isAmbient && existing.amplifier == amplifier)
+            if (existing != null && !ours) continue
+            if (existing != null && existing.duration > EFFECT_REFRESH_BELOW) continue
+            player.addEffect(MobEffectInstance(effect, EFFECT_DURATION, amplifier, true, false, true))
+        }
+    }
+
+    private fun removeOurEffect(player: ServerPlayer, effect: Holder<MobEffect>, amplifier: Int) {
+        val existing = player.getEffect(effect) ?: return
+        if (existing.isAmbient && existing.amplifier == amplifier && existing.duration <= EFFECT_DURATION) {
+            player.removeEffect(effect)
+        }
+    }
+
+    /** The binder in the player's Accessories `card_binder` slot, if any. */
+    fun wornBinder(player: Player): ItemStack? {
+        val container = AccessoriesCapability.get(player)?.containers?.get(SLOT) ?: return null
+        val items = container.accessories
+        return (0 until items.containerSize).map { items.getItem(it) }.firstOrNull { it.item is BinderItem }
+    }
+
+    fun cards(binder: ItemStack): List<CardData> =
+        binder.get(ModComponents.BINDER_CONTENTS)?.nonEmptyItems()?.mapNotNull { it.get(ModComponents.CARD) } ?: emptyList()
+
+    fun computeTotals(cards: List<CardData>, data: CardDataSet, defaults: ModConfig.Stacking): Map<ResourceLocation, Double> {
+        val best = cards.groupBy { it.species }.values.map { same ->
+            same.maxWith(compareBy<CardData>({ data.raritiesById[it.rarity]?.order ?: -1 }, { it.effects.size }))
+        }
+        val values = linkedMapOf<ResourceLocation, MutableList<Double>>()
+        for (card in best) for (effect in card.effects) {
+            if (effect.effect !in data.effects) continue
+            values.getOrPut(effect.effect) { mutableListOf() } += effect.value
+        }
+        return values.mapValues { (id, list) ->
+            val def = data.effects.getValue(id)
+            stack(list, def.maxCards ?: defaults.maxCards, def.falloff ?: defaults.falloff, def.cap)
+        }
+    }
+
+    /** Best values first; keep [maxCards] (0 = all); weight the n-th by falloff^n; then cap by absolute value. */
+    fun stack(values: List<Double>, maxCards: Int, falloff: Double, cap: Double?): Double {
+        val sorted = values.sortedByDescending { abs(it) }
+        val counted = if (maxCards > 0) sorted.take(maxCards) else sorted
+        val sum = counted.withIndex().sumOf { (i, v) -> v * falloff.pow(i) }
+        return if (cap != null && abs(sum) > cap) cap * sign(sum) else sum
+    }
+}

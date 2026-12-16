@@ -1,0 +1,162 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+// Based on the official Cobblemon MDK (fabric-kotlin), bumped to the pack's versions.
+plugins {
+    id("java")
+    id("dev.architectury.loom") version("1.11-SNAPSHOT")
+    id("architectury-plugin") version("3.4-SNAPSHOT")
+    kotlin("jvm") version("2.5.0")
+}
+
+group = property("mod_group") as String
+version = property("mod_version") as String
+base.archivesName.set(property("mod_id") as String)
+
+architectury {
+    platformSetupLoomIde()
+    fabric()
+}
+
+loom {
+    silentMojangMappingsLicense()
+    // Client-only code lives in src/client so it can never leak into server code.
+    splitEnvironmentSourceSets()
+}
+
+// Test-only code. These source sets are never part of the mod jar (the jar is built from main + client only).
+// - gametest: Fabric GameTest suite, run headless with `gradlew runGametest`.
+// - clienttest: scripted client that builds a world, opens screens and takes screenshots (`gradlew runClientTest`).
+val gametest: SourceSet = sourceSets.create("gametest") {
+    compileClasspath += sourceSets.main.get().compileClasspath + sourceSets.main.get().output
+    runtimeClasspath += sourceSets.main.get().runtimeClasspath + sourceSets.main.get().output
+}
+val clienttest: SourceSet = sourceSets.create("clienttest") {
+    val client = sourceSets.getByName("client")
+    compileClasspath += client.compileClasspath + client.output + sourceSets.main.get().output
+    runtimeClasspath += client.runtimeClasspath + client.output + sourceSets.main.get().output
+}
+
+loom {
+    mods {
+        register("cobbleboosters") {
+            sourceSet(sourceSets.main.get())
+            sourceSet(sourceSets.getByName("client"))
+        }
+        register("cobbleboosters_gametest") {
+            sourceSet(gametest)
+        }
+        register("cobbleboosters_clienttest") {
+            sourceSet(clienttest)
+        }
+    }
+    runs {
+        create("gametest") {
+            server()
+            name("Game Test")
+            vmArg("-Dfabric-api.gametest")
+            vmArg("-Dfabric-api.gametest.report-file=${layout.buildDirectory.get().asFile}/gametest/report.xml")
+            runDir("build/gametest")
+            source(gametest)
+        }
+        create("clientTest") {
+            client()
+            name("Client Test")
+            vmArg("-Dcobbleboosters.clienttest=true")
+            programArgs("--width", "1280", "--height", "720")
+            runDir("build/clienttest")
+            source(clienttest)
+        }
+    }
+}
+
+repositories {
+    mavenCentral()
+    maven("https://artefacts.cobblemon.com/releases/") {
+        content { includeGroup("com.cobblemon") }
+    }
+    maven("https://maven.wispforest.io/releases/") {
+        content { includeGroupByRegex("io\\.wispforest.*") }
+    }
+}
+
+val serverRunIcu: Configuration by configurations.creating {
+    isTransitive = false
+}
+
+dependencies {
+    minecraft("net.minecraft:minecraft:${property("minecraft_version")}")
+    mappings(loom.officialMojangMappings())
+    modImplementation("net.fabricmc:fabric-loader:${property("loader_version")}")
+
+    modImplementation("net.fabricmc.fabric-api:fabric-api:${property("fabric_api_version")}")
+    modImplementation("net.fabricmc:fabric-language-kotlin:${property("fabric_kotlin_version")}")
+
+    modCompileOnly("com.cobblemon:mod:${property("cobblemon_version")}") { isTransitive = false }
+    modImplementation("com.cobblemon:fabric:${property("cobblemon_version")}")
+
+    // The binder is worn in an Accessories slot.
+    modImplementation("io.wispforest:accessories-fabric:${property("accessories_version")}")
+
+    // Cobblemon's Showdown battle engine needs these at runtime in the dev environment.
+    modRuntimeOnly("org.graalvm.js:js:22.3.0")
+    modRuntimeOnly("org.graalvm.sdk:graal-sdk:22.3.0")
+    modRuntimeOnly("org.graalvm.regex:regex:22.3.0")
+    modRuntimeOnly("org.graalvm.truffle:truffle-api:22.3.0")
+    modRuntimeOnly("com.ibm.icu:icu4j:71.1")
+    // icu4j gets merged with Minecraft's client-only icu4j 73.2, which Loom leaves off the server run,
+    // so Showdown fails there with NoClassDefFoundError com/ibm/icu/text/DateFormat. Add it back explicitly.
+    serverRunIcu("com.ibm.icu:icu4j:71.1")
+
+    testImplementation("org.junit.jupiter:junit-jupiter-api:5.10.0")
+    testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine:5.10.0")
+}
+
+tasks {
+    // Forward console input so server commands can be piped in for scripted checks.
+    named<JavaExec>("runServer") {
+        standardInput = System.`in`
+        classpath(serverRunIcu)
+    }
+    named<JavaExec>("runGametest") {
+        classpath(serverRunIcu)
+        // owo-lib asks for the EULA on the console when eula.txt is missing, which hangs an unattended run.
+        doFirst {
+            val dir = file("build/gametest")
+            dir.mkdirs()
+            dir.resolve("eula.txt").writeText("eula=true\n")
+        }
+    }
+
+    test {
+        useJUnitPlatform()
+    }
+
+    processResources {
+        val props = mapOf(
+            "version" to project.version,
+            "loader_version" to project.property("loader_version"),
+            "fabric_kotlin_version" to project.property("fabric_kotlin_version"),
+        )
+        inputs.properties(props)
+        filesMatching("fabric.mod.json") {
+            expand(props)
+        }
+    }
+
+    java {
+        withSourcesJar()
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
+    }
+
+    compileJava {
+        options.release = 21
+        options.encoding = "UTF-8"
+    }
+
+    compileKotlin {
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_21)
+        }
+    }
+}

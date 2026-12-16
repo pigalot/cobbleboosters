@@ -1,0 +1,7 @@
+{
+  "type": "cobbleboosters:attribute",
+  "attribute": "minecraft:generic.attack_speed",
+  "operation": "add_multiplied_base",
+  "format": "percent",
+  "cap": 0.3
+}

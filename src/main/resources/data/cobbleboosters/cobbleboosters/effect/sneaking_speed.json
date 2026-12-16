@@ -1,0 +1,7 @@
+{
+  "type": "cobbleboosters:attribute",
+  "attribute": "minecraft:player.sneaking_speed",
+  "operation": "add_value",
+  "format": "percent",
+  "cap": 0.4
+}

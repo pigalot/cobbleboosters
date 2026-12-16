@@ -1,0 +1,11 @@
+{
+  "type": "cobbleboosters:attribute",
+  "attribute": "minecraft:generic.movement_speed",
+  "operation": "add_multiplied_base",
+  "format": "percent",
+  "cap": 0.25,
+  "stacking": {
+    "max_cards": 5,
+    "falloff": 0.85
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "type": "cobbleboosters:attribute",
+  "attribute": "minecraft:player.submerged_mining_speed",
+  "operation": "add_multiplied_base",
+  "format": "percent",
+  "cap": 2.0
+}

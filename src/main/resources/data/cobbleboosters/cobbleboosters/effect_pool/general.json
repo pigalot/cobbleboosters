@@ -1,0 +1,24 @@
+{
+  "selector": {
+    "always": true
+  },
+  "entries": [
+    {
+      "effect": "catch_rate",
+      "weight": 4,
+      "base": [
+        0.01,
+        0.02
+      ]
+    },
+    {
+      "effect": "experience",
+      "weight": 3,
+      "base": [
+        0.02,
+        0.04
+      ],
+      "min_rarity": "rare"
+    }
+  ]
+}

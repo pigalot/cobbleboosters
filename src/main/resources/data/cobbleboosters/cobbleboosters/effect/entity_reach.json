@@ -1,0 +1,7 @@
+{
+  "type": "cobbleboosters:attribute",
+  "attribute": "minecraft:player.entity_interaction_range",
+  "operation": "add_value",
+  "format": "flat",
+  "cap": 1.5
+}

@@ -1,0 +1,10 @@
+{
+  "_comment": "Legendary and mythical Pokémon are never below Rare.",
+  "selector": {
+    "label": [
+      "legendary",
+      "mythical"
+    ]
+  },
+  "min_rarity": "rare"
+}

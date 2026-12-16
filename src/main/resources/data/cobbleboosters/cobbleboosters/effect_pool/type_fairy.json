@@ -1,0 +1,49 @@
+{
+  "selector": {
+    "type": "fairy"
+  },
+  "entries": [
+    {
+      "effect": "catch_rate_fairy",
+      "weight": 10,
+      "base": [
+        0.02,
+        0.04
+      ]
+    },
+    {
+      "effect": "luck",
+      "weight": 10,
+      "base": [
+        0.25,
+        0.5
+      ]
+    },
+    {
+      "effect": "max_health",
+      "weight": 6,
+      "base": [
+        0.5,
+        1.0
+      ]
+    },
+    {
+      "effect": "spawn_lure_fairy",
+      "weight": 5,
+      "base": [
+        0.03,
+        0.06
+      ],
+      "min_rarity": "rare"
+    },
+    {
+      "effect": "potion_luck",
+      "weight": 2,
+      "base": [
+        0.25,
+        0.4
+      ],
+      "min_rarity": "ultra_rare"
+    }
+  ]
+}

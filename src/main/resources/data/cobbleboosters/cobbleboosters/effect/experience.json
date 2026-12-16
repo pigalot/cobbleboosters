@@ -1,0 +1,5 @@
+{
+  "type": "cobbleboosters:experience",
+  "format": "percent",
+  "cap": 0.5
+}

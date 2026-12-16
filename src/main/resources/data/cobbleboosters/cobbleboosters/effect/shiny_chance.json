@@ -1,0 +1,5 @@
+{
+  "type": "cobbleboosters:shiny_chance",
+  "format": "percent",
+  "cap": 1.0
+}

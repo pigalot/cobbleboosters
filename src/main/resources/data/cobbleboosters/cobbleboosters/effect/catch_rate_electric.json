@@ -1,0 +1,6 @@
+{
+  "type": "cobbleboosters:catch_rate",
+  "elemental_type": "electric",
+  "format": "percent",
+  "cap": 0.5
+}

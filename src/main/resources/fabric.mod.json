@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "cobbleboosters",
+  "version": "${version}",
+  "name": "CobbleBoosters",
+  "description": "Collectible Cobblemon cards with data-driven buffs, kept in a binder. Not affiliated with Cobblemon, The Pokémon Company, Nintendo or Game Freak.",
+  "authors": ["Alex"],
+  "license": "All-Rights-Reserved",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      { "adapter": "kotlin", "value": "dev.pigalot.cobbleboosters.CobbleBoosters" }
+    ],
+    "client": [
+      { "adapter": "kotlin", "value": "dev.pigalot.cobbleboosters.client.CobbleBoostersClient" }
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "minecraft": "1.21.1",
+    "java": ">=21",
+    "fabric-api": "*",
+    "fabric-language-kotlin": ">=${fabric_kotlin_version}",
+    "cobblemon": ">=1.8.4 <1.9",
+    "accessories": ">=1.1.0-beta.54"
+  }
+}

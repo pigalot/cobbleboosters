@@ -1,0 +1,6 @@
+{
+  "type": "cobbleboosters:mob_effect",
+  "effect": "minecraft:health_boost",
+  "format": "flat",
+  "cap": 2
+}

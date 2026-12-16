@@ -1,0 +1,49 @@
+{
+  "selector": {
+    "type": "rock"
+  },
+  "entries": [
+    {
+      "effect": "catch_rate_rock",
+      "weight": 10,
+      "base": [
+        0.02,
+        0.04
+      ]
+    },
+    {
+      "effect": "armor",
+      "weight": 10,
+      "base": [
+        0.5,
+        1.0
+      ]
+    },
+    {
+      "effect": "knockback_resistance",
+      "weight": 6,
+      "base": [
+        0.03,
+        0.05
+      ]
+    },
+    {
+      "effect": "spawn_lure_rock",
+      "weight": 5,
+      "base": [
+        0.03,
+        0.06
+      ],
+      "min_rarity": "rare"
+    },
+    {
+      "effect": "potion_resistance",
+      "weight": 2,
+      "base": [
+        0.25,
+        0.4
+      ],
+      "min_rarity": "ultra_rare"
+    }
+  ]
+}

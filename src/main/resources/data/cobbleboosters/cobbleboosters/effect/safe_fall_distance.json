@@ -1,0 +1,7 @@
+{
+  "type": "cobbleboosters:attribute",
+  "attribute": "minecraft:generic.safe_fall_distance",
+  "operation": "add_value",
+  "format": "flat",
+  "cap": 6
+}

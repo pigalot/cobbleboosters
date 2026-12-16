@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "amount": 1,
+  "operation": "set",
+  "order": 1000,
+  "icon": "cobbleboosters:gui/slot/card_binder",
+  "validators": [
+    "accessories:tag"
+  ]
+}

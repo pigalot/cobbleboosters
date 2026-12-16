@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "cobbleboosters_clienttest",
+  "version": "1.0.0",
+  "name": "CobbleBoosters client test harness",
+  "description": "Test-only. Never shipped. Does nothing unless -Dcobbleboosters.clienttest=true.",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      { "adapter": "kotlin", "value": "dev.pigalot.cobbleboosters.clienttest.ClientTestHarness" }
+    ]
+  },
+  "depends": {
+    "cobbleboosters": "*"
+  }
+}

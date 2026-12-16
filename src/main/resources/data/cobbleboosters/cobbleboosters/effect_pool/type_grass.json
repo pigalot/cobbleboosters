@@ -1,0 +1,49 @@
+{
+  "selector": {
+    "type": "grass"
+  },
+  "entries": [
+    {
+      "effect": "catch_rate_grass",
+      "weight": 10,
+      "base": [
+        0.02,
+        0.04
+      ]
+    },
+    {
+      "effect": "movement_efficiency",
+      "weight": 8,
+      "base": [
+        0.05,
+        0.1
+      ]
+    },
+    {
+      "effect": "max_health",
+      "weight": 6,
+      "base": [
+        0.5,
+        1.0
+      ]
+    },
+    {
+      "effect": "spawn_lure_grass",
+      "weight": 5,
+      "base": [
+        0.03,
+        0.06
+      ],
+      "min_rarity": "rare"
+    },
+    {
+      "effect": "potion_regeneration",
+      "weight": 2,
+      "base": [
+        0.25,
+        0.4
+      ],
+      "min_rarity": "ultra_rare"
+    }
+  ]
+}

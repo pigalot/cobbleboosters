@@ -1,0 +1,231 @@
+package dev.pigalot.cobbleboosters.data
+
+import com.google.gson.JsonElement
+import com.google.gson.JsonObject
+import dev.pigalot.cobbleboosters.CobbleBoosters
+import dev.pigalot.cobbleboosters.data.SpeciesSelector.Companion.selector
+import net.minecraft.resources.ResourceLocation
+
+/** Parses an id; a bare name gets the `cobbleboosters` namespace. */
+fun parseId(s: String): ResourceLocation =
+    if (':' in s) ResourceLocation.parse(s) else ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, s)
+
+/**
+ * A card rarity, loaded from `data/<ns>/cobbleboosters/rarity/<name>.json`.
+ *
+ * @property order rank, lowest first. Gating and `min_rarity` compare this.
+ * @property weight relative chance when a card's rarity is rolled. 0 = never rolled (command only).
+ * @property effectRolls how many effects a card of this rarity rolls.
+ * @property effectScale multiplier applied to pool entries that use `base` ranges.
+ */
+data class Rarity(
+    val id: ResourceLocation,
+    val order: Int,
+    val weight: Int,
+    val effectRolls: Int,
+    val effectScale: Double,
+    val color: Int,
+    val symbol: String,
+) {
+    companion object {
+        fun parse(id: ResourceLocation, o: JsonObject) = Rarity(
+            id = id,
+            order = o.get("order")?.asInt ?: throw IllegalArgumentException("missing \"order\""),
+            weight = o.get("weight")?.asInt ?: 0,
+            effectRolls = o.get("effect_rolls")?.asInt ?: 1,
+            effectScale = o.get("effect_scale")?.asDouble ?: 1.0,
+            color = o.get("color")?.asString?.let(::parseColor) ?: 0xFFFFFF,
+            symbol = o.get("symbol")?.asString ?: "",
+        )
+
+        private fun parseColor(s: String): Int = s.removePrefix("#").toInt(16)
+    }
+}
+
+enum class ValueFormat { PERCENT, FLAT }
+
+/**
+ * An effect a card can carry, loaded from `data/<ns>/cobbleboosters/effect/<name>.json`.
+ *
+ * `type` picks the handler (see EffectTypes). `params` is the whole JSON object, read by that handler.
+ * `cap` limits the total from all cards in a binder (by absolute value).
+ */
+data class EffectDefinition(
+    val id: ResourceLocation,
+    val type: ResourceLocation,
+    val cap: Double?,
+    val format: ValueFormat,
+    val params: JsonObject,
+    /** How many cards count (null = config default, 0 = no limit). */
+    val maxCards: Int? = null,
+    /** Weight of each further card (null = config default). */
+    val falloff: Double? = null,
+) {
+    /** Optional `elemental_type` parameter shared by the Cobblemon effect types. */
+    val elementalType: String? get() = params.get("elemental_type")?.asString?.lowercase()
+
+    companion object {
+        fun parse(id: ResourceLocation, o: JsonObject): EffectDefinition {
+            val stacking = o.getAsJsonObject("stacking")
+            val falloff = stacking?.get("falloff")?.asDouble
+            require(falloff == null || falloff in 0.0..1.0) { "stacking.falloff must be between 0 and 1" }
+            return EffectDefinition(
+                id = id,
+                type = parseId(o.get("type")?.asString ?: throw IllegalArgumentException("missing \"type\"")),
+                cap = o.get("cap")?.asDouble,
+                format = o.get("format")?.asString?.let { ValueFormat.valueOf(it.uppercase()) } ?: ValueFormat.FLAT,
+                params = o,
+                maxCards = stacking?.get("max_cards")?.asInt,
+                falloff = falloff,
+            )
+        }
+    }
+}
+
+/** Limits which rarities a species can roll. File: `data/<ns>/cobbleboosters/species_rule/<name>.json`. */
+data class SpeciesRule(
+    val id: ResourceLocation,
+    val selector: SpeciesSelector,
+    val minRarity: ResourceLocation?,
+    val maxRarity: ResourceLocation?,
+) {
+    companion object {
+        fun parse(id: ResourceLocation, o: JsonObject) = SpeciesRule(
+            id = id,
+            selector = o.selector(),
+            minRarity = o.get("min_rarity")?.asString?.let(::parseId),
+            maxRarity = o.get("max_rarity")?.asString?.let(::parseId),
+        )
+    }
+}
+
+/** One effect a pool can give, with its value range for each rarity that allows it. */
+data class PoolEntry(
+    val effect: ResourceLocation,
+    val weight: Int,
+    val ranges: Map<ResourceLocation, ClosedFloatingPointRange<Double>>,
+)
+
+/** A pool of effects for the species its selector matches. File: `data/<ns>/cobbleboosters/effect_pool/<name>.json`. */
+data class EffectPool(
+    val id: ResourceLocation,
+    val selector: SpeciesSelector,
+    val entries: List<PoolEntry>,
+)
+
+/** Everything loaded from data, cross-checked. Immutable; replaced as a whole on /reload. */
+class CardDataSet(
+    rarities: List<Rarity>,
+    val effects: Map<ResourceLocation, EffectDefinition>,
+    val pools: List<EffectPool>,
+    val rules: List<SpeciesRule>,
+) {
+    val rarities: List<Rarity> = rarities.sortedBy { it.order }
+    val raritiesById: Map<ResourceLocation, Rarity> = this.rarities.associateBy { it.id }
+
+    companion object {
+        val EMPTY = CardDataSet(emptyList(), emptyMap(), emptyList(), emptyList())
+
+        /**
+         * Builds a data set from raw JSON keyed by file id. Bad files are skipped and reported in [errors],
+         * so one typo doesn't take the whole system down.
+         */
+        fun build(
+            rarityJson: Map<ResourceLocation, JsonElement>,
+            effectJson: Map<ResourceLocation, JsonElement>,
+            poolJson: Map<ResourceLocation, JsonElement>,
+            ruleJson: Map<ResourceLocation, JsonElement>,
+            validateEffect: (EffectDefinition) -> String? = { null },
+            errors: MutableList<String> = mutableListOf(),
+        ): CardDataSet {
+            fun <T> each(kind: String, map: Map<ResourceLocation, JsonElement>, f: (ResourceLocation, JsonObject) -> T?): List<T> =
+                map.mapNotNull { (id, json) ->
+                    try {
+                        f(id, json.asJsonObject)
+                    } catch (e: Exception) {
+                        errors += "$kind $id: ${e.message}"
+                        null
+                    }
+                }
+
+            val rarities = each("rarity", rarityJson, Rarity::parse)
+            val rarityIds = rarities.map { it.id }.toSet()
+            val sorted = rarities.sortedBy { it.order }
+
+            val effects = each("effect", effectJson) { id, o ->
+                val def = EffectDefinition.parse(id, o)
+                validateEffect(def)?.let { throw IllegalArgumentException(it) }
+                def
+            }.associateBy { it.id }
+
+            val rules = each("species_rule", ruleJson) { id, o ->
+                val rule = SpeciesRule.parse(id, o)
+                listOfNotNull(rule.minRarity, rule.maxRarity).forEach {
+                    require(it in rarityIds) { "unknown rarity $it" }
+                }
+                rule
+            }
+
+            val pools = each("effect_pool", poolJson) { id, o ->
+                val selector = o.selector()
+                val entries = o.getAsJsonArray("entries")?.mapIndexedNotNull { i, el ->
+                    try {
+                        parseEntry(el.asJsonObject, sorted, effects)
+                    } catch (e: Exception) {
+                        errors += "effect_pool $id entry $i: ${e.message}"
+                        null
+                    }
+                } ?: throw IllegalArgumentException("missing \"entries\"")
+                EffectPool(id, selector, entries)
+            }
+
+            return CardDataSet(rarities, effects, pools, rules)
+        }
+
+        /**
+         * An entry either lists `values` per rarity explicitly (`{"common": [0.01, 0.02], ...}`, rarities
+         * left out can't roll it), or gives a `base` range scaled by each rarity's `effect_scale`, limited
+         * by optional `min_rarity` / `max_rarity`.
+         */
+        private fun parseEntry(
+            o: JsonObject,
+            rarities: List<Rarity>,
+            effects: Map<ResourceLocation, EffectDefinition>,
+        ): PoolEntry {
+            val effect = parseId(o.get("effect")?.asString ?: throw IllegalArgumentException("missing \"effect\""))
+            require(effect in effects) { "unknown effect $effect" }
+            val weight = o.get("weight")?.asInt ?: 1
+            val byId = rarities.associateBy { it.id }
+
+            val ranges = linkedMapOf<ResourceLocation, ClosedFloatingPointRange<Double>>()
+            val explicit = o.getAsJsonObject("values")
+            if (explicit != null) {
+                for ((key, value) in explicit.entrySet()) {
+                    val rid = parseId(key)
+                    require(rid in byId) { "unknown rarity $rid" }
+                    ranges[rid] = range(value)
+                }
+            } else {
+                val base = range(o.get("base") ?: throw IllegalArgumentException("needs \"values\" or \"base\""))
+                val min = o.get("min_rarity")?.asString?.let { byId[parseId(it)] ?: throw IllegalArgumentException("unknown rarity $it") }
+                val max = o.get("max_rarity")?.asString?.let { byId[parseId(it)] ?: throw IllegalArgumentException("unknown rarity $it") }
+                for (r in rarities) {
+                    if (min != null && r.order < min.order) continue
+                    if (max != null && r.order > max.order) continue
+                    val a = base.start * r.effectScale
+                    val b = base.endInclusive * r.effectScale
+                    ranges[r.id] = minOf(a, b)..maxOf(a, b)
+                }
+            }
+            return PoolEntry(effect, weight, ranges)
+        }
+
+        /** `0.05` (fixed) or `[0.02, 0.05]`. */
+        private fun range(el: JsonElement): ClosedFloatingPointRange<Double> =
+            if (el.isJsonArray) {
+                val a = el.asJsonArray[0].asDouble
+                val b = el.asJsonArray[1].asDouble
+                minOf(a, b)..maxOf(a, b)
+            } else el.asDouble..el.asDouble
+    }
+}

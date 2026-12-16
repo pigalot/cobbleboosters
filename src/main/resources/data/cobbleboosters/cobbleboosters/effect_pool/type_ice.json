@@ -1,0 +1,49 @@
+{
+  "selector": {
+    "type": "ice"
+  },
+  "entries": [
+    {
+      "effect": "catch_rate_ice",
+      "weight": 10,
+      "base": [
+        0.02,
+        0.04
+      ]
+    },
+    {
+      "effect": "armor_toughness",
+      "weight": 6,
+      "base": [
+        0.25,
+        0.5
+      ]
+    },
+    {
+      "effect": "knockback_resistance",
+      "weight": 6,
+      "base": [
+        0.03,
+        0.05
+      ]
+    },
+    {
+      "effect": "spawn_lure_ice",
+      "weight": 5,
+      "base": [
+        0.03,
+        0.06
+      ],
+      "min_rarity": "rare"
+    },
+    {
+      "effect": "potion_resistance",
+      "weight": 2,
+      "base": [
+        0.25,
+        0.4
+      ],
+      "min_rarity": "ultra_rare"
+    }
+  ]
+}

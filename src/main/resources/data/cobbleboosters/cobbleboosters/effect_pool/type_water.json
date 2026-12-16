@@ -1,0 +1,66 @@
+{
+  "selector": {
+    "type": "water"
+  },
+  "entries": [
+    {
+      "effect": "catch_rate_water",
+      "weight": 10,
+      "base": [
+        0.02,
+        0.04
+      ]
+    },
+    {
+      "effect": "oxygen_bonus",
+      "weight": 8,
+      "base": [
+        0.25,
+        0.5
+      ]
+    },
+    {
+      "effect": "water_movement_efficiency",
+      "weight": 8,
+      "base": [
+        0.05,
+        0.1
+      ]
+    },
+    {
+      "effect": "submerged_mining_speed",
+      "weight": 4,
+      "base": [
+        0.1,
+        0.2
+      ]
+    },
+    {
+      "effect": "spawn_lure_water",
+      "weight": 5,
+      "base": [
+        0.03,
+        0.06
+      ],
+      "min_rarity": "rare"
+    },
+    {
+      "effect": "potion_water_breathing",
+      "weight": 2,
+      "base": [
+        0.25,
+        0.4
+      ],
+      "min_rarity": "ultra_rare"
+    },
+    {
+      "effect": "potion_dolphins_grace",
+      "weight": 2,
+      "base": [
+        0.25,
+        0.4
+      ],
+      "min_rarity": "ultra_rare"
+    }
+  ]
+}

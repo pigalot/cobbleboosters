@@ -1,0 +1,7 @@
+{
+  "type": "cobbleboosters:attribute",
+  "attribute": "minecraft:player.block_interaction_range",
+  "operation": "add_value",
+  "format": "flat",
+  "cap": 2
+}

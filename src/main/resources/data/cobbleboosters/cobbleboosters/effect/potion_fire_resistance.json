@@ -1,0 +1,6 @@
+{
+  "type": "cobbleboosters:mob_effect",
+  "effect": "minecraft:fire_resistance",
+  "format": "flat",
+  "cap": 1
+}

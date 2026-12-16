@@ -1,0 +1,49 @@
+{
+  "selector": {
+    "type": "bug"
+  },
+  "entries": [
+    {
+      "effect": "catch_rate_bug",
+      "weight": 10,
+      "base": [
+        0.02,
+        0.04
+      ]
+    },
+    {
+      "effect": "attack_speed",
+      "weight": 8,
+      "base": [
+        0.02,
+        0.04
+      ]
+    },
+    {
+      "effect": "jump_strength",
+      "weight": 6,
+      "base": [
+        0.02,
+        0.04
+      ]
+    },
+    {
+      "effect": "spawn_lure_bug",
+      "weight": 5,
+      "base": [
+        0.03,
+        0.06
+      ],
+      "min_rarity": "rare"
+    },
+    {
+      "effect": "potion_jump_boost",
+      "weight": 2,
+      "base": [
+        0.25,
+        0.4
+      ],
+      "min_rarity": "ultra_rare"
+    }
+  ]
+}

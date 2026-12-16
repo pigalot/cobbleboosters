@@ -1,0 +1,7 @@
+{
+  "type": "cobbleboosters:attribute",
+  "attribute": "minecraft:player.sweeping_damage_ratio",
+  "operation": "add_value",
+  "format": "percent",
+  "cap": 0.5
+}

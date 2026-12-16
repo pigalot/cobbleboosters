@@ -1,0 +1,53 @@
+package dev.pigalot.cobbleboosters
+
+import dev.pigalot.cobbleboosters.command.CardCommands
+import dev.pigalot.cobbleboosters.data.CardDataManager
+import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
+import dev.pigalot.cobbleboosters.data.CardDisplaySyncPayload
+import dev.pigalot.cobbleboosters.config.ModConfig
+import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
+import dev.pigalot.cobbleboosters.effect.CobblemonHooks
+import dev.pigalot.cobbleboosters.effect.SpawnLure
+import dev.pigalot.cobbleboosters.registry.ModComponents
+import dev.pigalot.cobbleboosters.registry.ModItems
+import dev.pigalot.cobbleboosters.registry.ModMenus
+import net.fabricmc.api.ModInitializer
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking
+import net.fabricmc.fabric.api.resource.ResourceManagerHelper
+import net.minecraft.server.packs.PackType
+import org.slf4j.LoggerFactory
+
+object CobbleBoosters : ModInitializer {
+    const val MOD_ID = "cobbleboosters"
+    val LOGGER = LoggerFactory.getLogger(MOD_ID)
+
+    override fun onInitialize() {
+        ModComponents.init()
+        ModItems.init()
+        ModMenus.init()
+
+        ResourceManagerHelper.get(PackType.SERVER_DATA).registerReloadListener(CardDataManager)
+
+        PayloadTypeRegistry.playS2C().register(CardDisplaySyncPayload.TYPE, CardDisplaySyncPayload.STREAM_CODEC)
+        ServerPlayConnectionEvents.JOIN.register { handler, _, _ ->
+            ServerPlayNetworking.send(handler.player, CardDisplayRegistry.current)
+        }
+        ServerLifecycleEvents.SERVER_STARTING.register { ModConfig.load() }
+        ServerLifecycleEvents.END_DATA_PACK_RELOAD.register { server, _, success ->
+            ModConfig.load()
+            if (success) {
+                ActiveCardEffects.invalidateAll()
+                server.playerList.players.forEach { ServerPlayNetworking.send(it, CardDisplayRegistry.current) }
+            }
+        }
+
+        ActiveCardEffects.register()
+        CobblemonHooks.register()
+        SpawnLure.register()
+        CommandRegistrationCallback.EVENT.register { dispatcher, _, _ -> CardCommands.register(dispatcher) }
+    }
+}

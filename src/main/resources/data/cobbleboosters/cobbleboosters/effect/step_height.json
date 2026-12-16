@@ -1,0 +1,7 @@
+{
+  "type": "cobbleboosters:attribute",
+  "attribute": "minecraft:generic.step_height",
+  "operation": "add_value",
+  "format": "flat",
+  "cap": 0.5
+}

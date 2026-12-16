@@ -1,0 +1,219 @@
+package dev.pigalot.cobbleboosters.clienttest
+
+import com.cobblemon.mod.common.api.pokemon.PokemonSpecies
+import dev.pigalot.cobbleboosters.card.PokemonCardItem
+import dev.pigalot.cobbleboosters.data.CardDataManager
+import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
+import dev.pigalot.cobbleboosters.registry.ModComponents
+import dev.pigalot.cobbleboosters.registry.ModItems
+import io.wispforest.accessories.api.AccessoriesCapability
+import net.fabricmc.api.ClientModInitializer
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
+import net.minecraft.client.Minecraft
+import net.minecraft.client.Screenshot
+import net.minecraft.client.gui.screens.TitleScreen
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
+import net.minecraft.client.gui.screens.inventory.InventoryScreen
+import net.minecraft.core.registries.Registries
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.Difficulty
+import net.minecraft.world.InteractionHand
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.component.ItemContainerContents
+import net.minecraft.world.level.GameRules
+import net.minecraft.world.level.GameType
+import net.minecraft.world.level.LevelSettings
+import net.minecraft.world.level.WorldDataConfiguration
+import net.minecraft.world.level.levelgen.WorldOptions
+import net.minecraft.world.level.levelgen.presets.WorldPresets
+import org.lwjgl.glfw.GLFW
+import org.slf4j.LoggerFactory
+import java.io.File
+
+/**
+ * Test-only scripted client (not in the mod jar). With `-Dcobbleboosters.clienttest=true` it creates a flat
+ * creative world, sets up cards and a worn binder, opens screens, hovers cards, saves screenshots to
+ * `<run dir>/screenshots/cbtest_*.png`, writes a result log and quits. Run with `gradlew runClientTest`.
+ */
+object ClientTestHarness : ClientModInitializer {
+    private val LOG = LoggerFactory.getLogger("cobbleboosters-clienttest")
+    private const val WORLD = "cbtest"
+
+    private val steps = ArrayDeque<Step>()
+    private var waitTicks = 0
+    private var stepTicks = 0
+    private const val STEP_TIMEOUT = 20 * 120
+    private val results = mutableListOf<String>()
+
+    private class Step(val name: String, val delay: Int = 10, val action: (Minecraft) -> Boolean)
+
+    override fun onInitializeClient() {
+        if (System.getProperty("cobbleboosters.clienttest") != "true") return
+        LOG.info("Client test harness active")
+        script()
+        ClientTickEvents.END_CLIENT_TICK.register(::tick)
+    }
+
+    private fun step(name: String, delay: Int = 10, action: (Minecraft) -> Boolean) {
+        steps += Step(name, delay, action)
+    }
+
+    private fun tick(mc: Minecraft) {
+        if (waitTicks > 0) {
+            waitTicks--
+            return
+        }
+        val current = steps.firstOrNull() ?: return
+        stepTicks++
+        if (stepTicks > STEP_TIMEOUT) {
+            // A step that never completes (screen never opened etc.): record it and quit instead of hanging.
+            results += "FAIL ${current.name}: timed out; screen=${mc.screen?.javaClass?.name}"
+            LOG.error("Step '{}' timed out; screen={}", current.name, mc.screen?.javaClass?.name)
+            shot(mc, "zz_timeout")
+            File(mc.gameDirectory, "cbtest_results.txt").writeText(results.joinToString("\n") + "\n")
+            steps.clear()
+            mc.stop()
+            return
+        }
+        val done = try {
+            current.action(mc)
+        } catch (e: Exception) {
+            LOG.error("Step '{}' failed", current.name, e)
+            results += "FAIL ${current.name}: $e"
+            true
+        }
+        if (done) {
+            LOG.info("Step done: {}", current.name)
+            steps.removeFirst()
+            stepTicks = 0
+            waitTicks = steps.firstOrNull()?.delay ?: 0
+        }
+    }
+
+    private fun shot(mc: Minecraft, name: String) {
+        Screenshot.grab(mc.gameDirectory, "cbtest_$name.png", mc.mainRenderTarget) { LOG.info("Screenshot {}: {}", name, it.string) }
+        results += "screenshot cbtest_$name.png"
+    }
+
+    /** Runs [block] on the integrated server thread against the server-side player and waits for it. */
+    private fun onServer(mc: Minecraft, block: (ServerPlayer) -> Unit) {
+        val server = mc.singleplayerServer ?: throw IllegalStateException("no integrated server")
+        val uuid = mc.player!!.uuid
+        server.submit { block(server.playerList.getPlayer(uuid)!!) }.join()
+    }
+
+    private fun card(species: String, rarity: String): ItemStack {
+        val s = PokemonSpecies.getByName(species) ?: throw IllegalStateException("no species $species")
+        val r = CardDataManager.data.raritiesById[dev.pigalot.cobbleboosters.data.parseId(rarity)]
+        return PokemonCardItem.create(s, rarity = r) ?: throw IllegalStateException("could not roll $species")
+    }
+
+    /** Moves the mouse to a menu slot so the screen draws its tooltip. */
+    private fun hover(mc: Minecraft, screen: AbstractContainerScreen<*>, slotIndex: Int) {
+        val slot = screen.menu.slots[slotIndex]
+        val left = field<Int>(screen, AbstractContainerScreen::class.java, "leftPos")
+        val top = field<Int>(screen, AbstractContainerScreen::class.java, "topPos")
+        val scale = mc.window.guiScale
+        val x = (left + slot.x + 8) * scale
+        val y = (top + slot.y + 8) * scale
+        GLFW.glfwSetCursorPos(mc.window.window, x, y)
+        setField(mc.mouseHandler, "xpos", x)
+        setField(mc.mouseHandler, "ypos", y)
+    }
+
+    private fun <T> field(obj: Any, cls: Class<*>, name: String): T {
+        val f = cls.getDeclaredField(name).also { it.isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        return f.get(obj) as T
+    }
+
+    private fun setField(obj: Any, name: String, value: Double) {
+        val f = obj.javaClass.getDeclaredField(name).also { it.isAccessible = true }
+        f.setDouble(obj, value)
+    }
+
+    private fun script() {
+        step("wait for title screen", 0) { mc ->
+            val screen = mc.screen
+            if (screen != null && screen !is TitleScreen && screen.javaClass.simpleName.contains("Onboarding")) {
+                // Fresh game dirs open the accessibility onboarding screen first.
+                mc.options.onboardAccessibility = false
+                mc.options.save()
+                mc.setScreen(TitleScreen())
+            }
+            mc.screen is TitleScreen
+        }
+
+        step("create flat creative world", 20) { mc ->
+            File(mc.gameDirectory, "saves/$WORLD").deleteRecursively()
+            val settings = LevelSettings(
+                WORLD, GameType.CREATIVE, false, Difficulty.PEACEFUL, true, GameRules(), WorldDataConfiguration.DEFAULT,
+            )
+            mc.createWorldOpenFlows().createFreshLevel(
+                WORLD, settings, WorldOptions(42L, false, false),
+                { registries -> registries.registryOrThrow(Registries.WORLD_PRESET).getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions() },
+                TitleScreen(),
+            )
+            true
+        }
+
+        step("wait for world", 0) { mc -> mc.player != null && mc.level != null && mc.screen == null }
+
+        step("set up player", 100) { mc ->
+            onServer(mc) { player ->
+                player.setGameMode(GameType.SURVIVAL)
+                player.serverLevel().setDayTime(6000)
+                player.inventory.clearContent()
+                val cards = listOf(
+                    card("pikachu", "common"), card("charizard", "illustration_rare"), card("mewtwo", "hyper_rare"),
+                    card("squirtle", "uncommon"), card("gengar", "ultra_rare"), card("eevee", "double_rare"),
+                )
+                cards.forEachIndexed { i, c -> player.inventory.setItem(i, c) }
+                val worn = ItemStack(ModItems.BINDER)
+                worn.set(
+                    ModComponents.BINDER_CONTENTS,
+                    ItemContainerContents.fromItems(cards.map { it.copy() } + listOf(card("onix", "rare"), card("lapras", "special_illustration_rare"))),
+                )
+                AccessoriesCapability.get(player)!!.containers[ActiveCardEffects.SLOT]!!.accessories.setItem(0, worn)
+                val held = ItemStack(ModItems.BINDER)
+                held.set(ModComponents.BINDER_CONTENTS, ItemContainerContents.fromItems(cards.map { it.copy() }))
+                player.inventory.setItem(8, held)
+                player.inventory.selected = 8
+                ActiveCardEffects.update(player)
+                results += "server totals: ${ActiveCardEffects.totals(player)}"
+            }
+            true
+        }
+
+        step("hotbar in world", 40) { mc -> shot(mc, "01_world"); true }
+
+        step("open inventory", 5) { mc -> mc.setScreen(InventoryScreen(mc.player!!)); true }
+        // InventoryMenu: hotbar slots are 36..44
+        for ((i, name) in listOf(0 to "pikachu", 1 to "charizard", 2 to "mewtwo", 4 to "gengar")) {
+            step("hover $name", 10) { mc -> hover(mc, mc.screen as AbstractContainerScreen<*>, 36 + i); true }
+            step("shot $name", 5) { mc -> shot(mc, "02_inventory_$name"); true }
+        }
+        step("hover binder", 10) { mc -> hover(mc, mc.screen as AbstractContainerScreen<*>, 44); true }
+        step("shot binder tooltip", 5) { mc -> shot(mc, "03_binder_tooltip"); true }
+        step("close inventory", 5) { mc -> mc.setScreen(null); true }
+
+        step("open held binder", 5) { mc ->
+            onServer(mc) { player -> ModItems.BINDER.use(player.serverLevel(), player, InteractionHand.MAIN_HAND) }
+            true
+        }
+        step("wait for binder screen", 0) { mc -> mc.screen is AbstractContainerScreen<*> }
+        step("binder screen", 10) { mc -> shot(mc, "04_binder"); true }
+        step("hover card in binder", 5) { mc -> hover(mc, mc.screen as AbstractContainerScreen<*>, 2); true }
+        step("binder card tooltip", 5) { mc -> shot(mc, "05_binder_card_tooltip"); true }
+        step("close binder", 5) { mc -> mc.player!!.closeContainer(); true }
+
+        step("effects command", 5) { mc -> mc.player!!.connection.sendCommand("cobbleboosters effects"); true }
+        step("chat", 20) { mc -> shot(mc, "06_effects_chat"); true }
+
+        step("write results and quit", 20) { mc ->
+            File(mc.gameDirectory, "cbtest_results.txt").writeText(results.joinToString("\n") + "\n")
+            mc.stop()
+            true
+        }
+    }
+}

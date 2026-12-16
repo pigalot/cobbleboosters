@@ -1,0 +1,6 @@
+{
+  "type": "cobbleboosters:mob_effect",
+  "effect": "minecraft:night_vision",
+  "format": "flat",
+  "cap": 1
+}

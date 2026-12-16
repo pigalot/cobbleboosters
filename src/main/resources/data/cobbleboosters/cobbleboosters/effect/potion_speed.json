@@ -1,0 +1,6 @@
+{
+  "type": "cobbleboosters:mob_effect",
+  "effect": "minecraft:speed",
+  "format": "flat",
+  "cap": 2
+}
