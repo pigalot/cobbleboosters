@@ -44,6 +44,7 @@ object CobbleBoostersClient : ClientModInitializer {
 
         ClientPlayNetworking.registerGlobalReceiver(CardDisplaySyncPayload.TYPE) { payload, _ ->
             CardDisplayRegistry.update(payload)
+            dev.pigalot.cobbleboosters.client.jei.JeiHook.dataChanged()
         }
 
         MenuScreens.register(ModMenus.BINDER, ::BinderScreen)
@@ -53,6 +54,7 @@ object CobbleBoostersClient : ClientModInitializer {
             if (context.client().singleplayerServer == null) {
                 try {
                     dev.pigalot.cobbleboosters.data.CardDataManager.economy = payload.toEconomy()
+                    dev.pigalot.cobbleboosters.client.jei.JeiHook.dataChanged()
                 } catch (e: Exception) {
                     // Keep playing with the previous data rather than dropping the connection.
                     dev.pigalot.cobbleboosters.CobbleBoosters.LOGGER.error("Could not read the server's economy data", e)

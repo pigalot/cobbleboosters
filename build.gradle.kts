@@ -100,6 +100,9 @@ repositories {
     maven("https://maven.ftb.dev/releases/") {
         content { includeGroup("dev.ftb.mods") }
     }
+    maven("https://maven.blamejared.com/") {
+        content { includeGroup("mezz.jei") }
+    }
     maven("https://maven.architectury.dev/") {
         content { includeGroup("dev.architectury") }
     }
@@ -132,6 +135,12 @@ dependencies {
     modLocalRuntime("dev.ftb.mods:ftb-teams-fabric:${property("ftb_teams_version")}") { isTransitive = false }
     modLocalRuntime("dev.ftb.mods:ftb-library-fabric:${property("ftb_library_version")}") { isTransitive = false }
     modLocalRuntime("dev.architectury:architectury-fabric:${property("architectury_version")}") { isTransitive = false }
+
+    // JEI is optional: the plugin (src/client/.../jei) only loads when JEI is installed. Its API jars use Mojang names
+    // already, so they are a plain compile-only dependency (not remapped). Same version as the pack. JEI itself isn't
+    // in the dev runs; the plugin is checked in the pack test client (../pack-test).
+    compileOnly("mezz.jei:jei-1.21.1-common-api:${property("jei_version")}")
+    compileOnly("mezz.jei:jei-1.21.1-fabric-api:${property("jei_version")}")
 
     // The binder is worn in an Accessories slot.
     modImplementation("io.wispforest:accessories-fabric:${property("accessories_version")}")

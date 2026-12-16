@@ -26,7 +26,7 @@ import net.minecraft.world.level.Level
  *   "ingredients": [ {"item": "minecraft:iron_ingot"}, {"item": "minecraft:iron_ingot"} ] }
  * ```
  */
-class BinderUpgradeRecipe(val from: String, val to: String, private val inputs: List<Ingredient>) : CraftingRecipe {
+class BinderUpgradeRecipe(val from: String, val to: String, val inputs: List<Ingredient>) : CraftingRecipe {
 
     override fun matches(input: CraftingInput, level: Level): Boolean {
         val items = (0 until input.size()).map(input::getItem).filterNot(ItemStack::isEmpty)
