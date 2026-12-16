@@ -28,6 +28,7 @@ import kotlin.random.Random
  * - `/cbtest party <players>`: a party of six level-50 Pokémon. The species depend only on the player's name, so the
  *   same players get the same Pokémon in every run, with or without CobbleBoosters.
  * - `/cbtest sendout <players>`: send out each player's party lead.
+ * - `/cbtest partyteam <owner> <members>`: an FTB Teams party owned by `owner` that `members` join (needs FTB Teams).
  *
  * Need CobbleBoosters:
  * - `/cbtest kit <players>`: `party` plus a Netherite binder with every slot filled, worn.
@@ -36,6 +37,7 @@ import kotlin.random.Random
  * - `/cbtest collection <players> <count>`: fill each player's personal collection.
  * - `/cbtest handbinder <players>`: a binder with Collection Link in hotbar slot 1 (for scripted clients).
  * - `/cbtest teamfill <player> <count>`, `/cbtest teaminfo <player>`: team collection setup and server-side state.
+ * - `/cbtest teamstate <team id>`: a team section's state by id (works after its members have left).
  * - `/cbtest status`: kitted players and churn.
  */
 object PackTestTools : ModInitializer {
@@ -67,6 +69,23 @@ object PackTestTools : ModInitializer {
                         },
                     )
                     .then(players("strip", "stripped") { if (hasMod) BinderTools.strip(it) })
+                    .then(
+                        literal("partyteam").then(
+                            argument("owner", EntityArgument.player()).then(
+                                argument("members", EntityArgument.players()).executes { ctx ->
+                                    if (!FabricLoader.getInstance().isModLoaded("ftbteams")) {
+                                        ctx.source.sendFailure(Component.literal("cbtest: needs FTB Teams"))
+                                        return@executes 0
+                                    }
+                                    val owner = EntityArgument.getPlayer(ctx, "owner")
+                                    val members = EntityArgument.getPlayers(ctx, "members")
+                                    val name = FtbTools.partyTeam(owner, members)
+                                    ctx.source.sendSuccess({ Component.literal("cbtest: party $name with ${members.size} players") }, false)
+                                    1
+                                },
+                            ),
+                        ),
+                    )
                     .then(players("handbinder", "gave a binder to") { if (hasMod) BinderTools.handBinder(it) })
                     .then(
                         literal("collection").then(
@@ -98,6 +117,16 @@ object PackTestTools : ModInitializer {
                                 if (!needsMod(ctx)) return@executes 0
                                 val text = BinderTools.teamInfo(EntityArgument.getPlayer(ctx, "target"))
                                 ctx.source.sendSuccess({ Component.literal(text) }, false)
+                                1
+                            },
+                        ),
+                    )
+                    .then(
+                        literal("teamstate").then(
+                            argument("team", StringArgumentType.word()).executes { ctx ->
+                                if (!needsMod(ctx)) return@executes 0
+                                val id = java.util.UUID.fromString(StringArgumentType.getString(ctx, "team"))
+                                ctx.source.sendSuccess({ Component.literal(BinderTools.teamState(ctx.source.server, id)) }, false)
                                 1
                             },
                         ),

@@ -41,6 +41,7 @@ object PackBot : ClientModInitializer {
     private var ticks = 0
     private var stepTicks = 0
     private var actions = 0
+    private var reopens = 0
     private var holding = false
     private val samples = mutableListOf<Map<String, Any>>()
     private val notes = mutableListOf<String>()
@@ -83,7 +84,8 @@ object PackBot : ClientModInitializer {
                 if (mc.screen is BinderScreen) {
                     go(Step.TAB)
                 } else if (stepTicks % 40 == 1) {
-                    mc.gameMode!!.useItem(player!!, InteractionHand.MAIN_HAND)
+                    val result = mc.gameMode!!.useItem(player!!, InteractionHand.MAIN_HAND)
+                    notes += "use attempt at tick $ticks: $result; " + diagnose(mc)
                 }
                 if (stepTicks > 20 * 30) fail(mc, "binder screen did not open")
             }
@@ -91,9 +93,14 @@ object PackBot : ClientModInitializer {
                 val screen = mc.screen as? BinderScreen ?: return fail(mc, "binder screen closed")
                 if (stepTicks == 5) press(mc, screen, BinderMenu.BUTTON_TAB_COLLECTION)
                 if (stepTicks == 10) press(mc, screen, BinderMenu.BUTTON_SECTION_TEAM)
-                if (stepTicks > 40) {
-                    if (!screen.menu.teamSection) return fail(mc, "no team section (not in a party?)")
-                    go(Step.RUN)
+                if (stepTicks > 100 || (stepTicks > 40 && binderMenu(screen).teamSection)) {
+                    if (binderMenu(screen).teamSection) return go(Step.RUN)
+                    // The team section is decided when the binder opens. If the party didn't exist yet, close and
+                    // reopen the binder every 5 s, for up to a minute.
+                    if (reopens >= 12) return fail(mc, "no team section (not in a party?)")
+                    reopens++
+                    mc.player!!.closeContainer()
+                    go(Step.OPEN)
                 }
             }
             Step.RUN -> {
@@ -118,8 +125,16 @@ object PackBot : ClientModInitializer {
         }
     }
 
+    /**
+     * The open binder's menu, read through Minecraft's own screen class. This jar is remapped without our client
+     * classes on the classpath, so a call to the inherited getter on BinderScreen itself keeps its dev name and fails
+     * in the real game (NoSuchMethodError, found on the pack test clients).
+     */
+    private fun binderMenu(screen: BinderScreen): BinderMenu =
+        (screen as net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<*>).menu as BinderMenu
+
     private fun press(mc: Minecraft, screen: BinderScreen, id: Int) {
-        val menu = screen.menu
+        val menu = binderMenu(screen)
         if (menu.clickMenuButton(mc.player!!, id)) mc.gameMode!!.handleInventoryButtonClick(menu.containerId, id)
     }
 
@@ -130,7 +145,7 @@ object PackBot : ClientModInitializer {
 
     /** Alternates taking the first team card and storing it again. */
     private fun work(mc: Minecraft) {
-        val menu = (mc.screen as BinderScreen).menu
+        val menu = binderMenu(mc.screen as BinderScreen)
         if (holding || !menu.carried.isEmpty) {
             send(CollectionActionPayload.STORE_CARRIED, -1, ItemStack.EMPTY)
             holding = false
@@ -149,8 +164,19 @@ object PackBot : ClientModInitializer {
 
     private fun fail(mc: Minecraft, why: String) {
         notes += "failed at $step: $why"
+        notes += diagnose(mc)
         log.error("Pack bot: {}", why)
         finish(mc)
+    }
+
+    /** What the client sees when something goes wrong: hand, binder slot, open screen. */
+    private fun diagnose(mc: Minecraft): String {
+        val player = mc.player ?: return "no player"
+        val worn = runCatching {
+            io.wispforest.accessories.api.AccessoriesCapability.get(player)?.containers?.get("card_binder")?.accessories?.getItem(0)
+        }.getOrNull()
+        return "main hand: ${player.mainHandItem}, binder slot: $worn, screen: ${mc.screen?.javaClass?.name}, " +
+            "menu: ${player.containerMenu.javaClass.name}, sneaking: ${player.isShiftKeyDown}"
     }
 
     private fun finish(mc: Minecraft) {

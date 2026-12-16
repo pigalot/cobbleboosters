@@ -160,6 +160,9 @@ val packtestDevJar = tasks.register<Jar>("packtestDevJar") {
 }
 tasks.register<net.fabricmc.loom.task.RemapJarTask>("packtestJar") {
     inputFile.set(packtestDevJar.flatMap { it.archiveFile })
+    // The mod's own classes, so inherited Minecraft methods called on them (BinderScreen.getMenu and the like) are
+    // remapped too. Without this they keep their dev names and fail with NoSuchMethodError in the real game.
+    classpath.from(sourceSets.main.get().output, sourceSets.getByName("client").output)
     archiveBaseName.set("cobbleboosters-packtest")
     archiveClassifier.set("")
 }
@@ -171,6 +174,9 @@ val packbotDevJar = tasks.register<Jar>("packbotDevJar") {
 }
 tasks.register<net.fabricmc.loom.task.RemapJarTask>("packbotJar") {
     inputFile.set(packbotDevJar.flatMap { it.archiveFile })
+    // The mod's own classes, so inherited Minecraft methods called on them (BinderScreen.getMenu and the like) are
+    // remapped too. Without this they keep their dev names and fail with NoSuchMethodError in the real game.
+    classpath.from(sourceSets.main.get().output, sourceSets.getByName("client").output)
     archiveBaseName.set("cobbleboosters-packbot")
     archiveClassifier.set("")
 }

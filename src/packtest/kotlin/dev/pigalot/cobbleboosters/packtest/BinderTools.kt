@@ -105,5 +105,12 @@ object BinderTools {
             "revision=${CollectionService.revisionOf(team.id, true)} fingerprint=${CollectionMirror.fingerprint(list)}"
     }
 
+    /** A team section's state by team id, so it can be checked after every member has left. */
+    fun teamState(server: MinecraftServer, team: UUID): String {
+        val list = CollectionStore.get(server).list(team, true)
+        return "cbtest teamstate $team: size=${list.size} revision=${CollectionService.revisionOf(team, true)} " +
+            "fingerprint=${CollectionMirror.fingerprint(list)}"
+    }
+
     fun kittedOnline(server: MinecraftServer) = server.playerList.players.count { it.uuid in kitted }
 }
