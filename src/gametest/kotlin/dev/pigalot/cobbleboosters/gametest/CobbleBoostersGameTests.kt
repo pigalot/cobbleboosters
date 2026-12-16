@@ -234,7 +234,9 @@ class CobbleBoostersGameTests : FabricGameTest {
 
     // ---- spawn lure ------------------------------------------------------------------------------
 
-    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE, timeoutTicks = 400)
+    // Alone in its own batch: Cobblemon won't spawn into chunks that already hold enough Pokémon, and other tests
+    // put Pokémon nearby.
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE, timeoutTicks = 400, batch = "spawn_lure")
     fun spawnLureRespectsMaxAndCooldown(helper: GameTestHelper) {
         val config = ModConfig.current.spawnLure
         val saved = listOf(config.maxActive, config.cooldownSeconds)

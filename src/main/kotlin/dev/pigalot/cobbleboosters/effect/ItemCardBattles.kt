@@ -38,11 +38,8 @@ object ItemCardBattles {
         CobblemonEvents.BATTLE_STARTED_PRE.subscribe(Priority.LOW) { event ->
             safely { onStart(event.battle) }
         }
+        // Also fires when a player flees (Cobblemon's stop() calls end()); see the fleeingClearsBattleState game test.
         CobblemonEvents.BATTLE_ENDED.subscribe(Priority.NORMAL) { event ->
-            safely { onEnd(event.battle.battleId) }
-        }
-        // Fleeing a wild battle stops it without BATTLE_ENDED.
-        CobblemonEvents.BATTLE_FLED.subscribe(Priority.NORMAL) { event ->
             safely { onEnd(event.battle.battleId) }
         }
     }
@@ -120,6 +117,17 @@ object ItemCardBattles {
 
     /** Battles with item card entries in Showdown right now. For tests. */
     fun activeBattles(): Set<UUID> = active.keys.toSet()
+
+    /**
+     * Records Showdown entries for a battle id, as [onStart] does. Game tests use it to stand in for a battle that
+     * vanished without an end event, since breaking a real battle leaves Cobblemon half cleaned up.
+     */
+    fun trackForTest(battleId: UUID, entries: Map<String, Map<String, Double>>) {
+        val ctx = context() ?: return
+        if (!ensureRule(ctx)) return
+        ctx.eval("js", "(function(d){for (const k in d) globalThis.cobbleBoostersCards.set(k, d[k]);})(${gson.toJson(entries)})")
+        active[battleId] = entries.keys.toList()
+    }
 
     private fun onEnd(battleId: UUID) {
         val keys = active.remove(battleId) ?: return

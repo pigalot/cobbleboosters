@@ -66,9 +66,15 @@ These rules come from problems found in review; `RobustnessGameTests` checks mos
 - **The collection** is sent as a chunked full copy when a binder or cabinet opens, then as one small delta per change. Every section has a revision number; a client that gets a delta it can't apply asks for a fresh copy (`RESYNC`, answered at most once a second). `CollectionMirror` is the client side and is tested on its own.
 - **Client state is reset on disconnect** (collection, wallet, economy data), so nothing from one server or world shows on the next.
 - **Per-player caches** are `WeakHashMap`s keyed by `ServerPlayer`, or are cleared on disconnect. Binder results are cached by `ActiveCardEffects.BinderKey` (contents, tier, data reload count, config object), so an unchanged binder is never re-read and any change is seen at once.
-- **Every start needs an end.** Per-battle state is cleared on `BATTLE_ENDED` and `BATTLE_FLED` (Cobblemon fires only the second when a player flees), and battles that vanish any other way are purged when the next one starts.
+- **Every start needs an end.** Per-battle state is cleared on `BATTLE_ENDED`, which Cobblemon also fires when a player flees. A battle removed without that event (a crash, another mod) is purged when the next battle starts. `fleeingClearsBattleState` starts a real battle and lets Cobblemon's own flee check end it; `vanishedBattlesArePurged` leaves a stand-in entry behind and starts a real battle to clear it.
 - **Screens draw every frame.** Anything that scans a list (collection filters, the Pokédex list) is cached and rebuilt only when its inputs change.
 - **Bad data never stops a load.** Each file is parsed on its own, and a failure is reported in `CardDataManager.loadErrors` and the log.
+
+## Game test batches
+
+Game tests run side by side in one world. Cobblemon won't spawn into chunks that already hold enough Pokémon, so a test that depends on spawning (`spawnLureRespectsMaxAndCooldown`) runs alone in its own `batch`, and battle tests run in the `battles` batch. A test that puts Pokémon in the world removes them when it ends.
+
+The test server sometimes logs a `ConcurrentModificationException` from chunk unloading after all tests have passed. It happened on the commit before the battle tests too, comes from Minecraft's shutdown, and doesn't affect results.
 
 ## Adding things
 
