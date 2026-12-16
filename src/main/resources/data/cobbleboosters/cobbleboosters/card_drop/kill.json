@@ -1,0 +1,5 @@
+{
+  "_comment": "Killing a wild Pokémon outside battle: 1% chance; the card drops where it died.",
+  "trigger": "kill",
+  "chance": 0.01
+}

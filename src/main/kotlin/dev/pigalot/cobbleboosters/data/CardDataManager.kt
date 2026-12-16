@@ -54,11 +54,12 @@ object CardDataManager : SimplePreparableReloadListener<CardDataSet>(), Identifi
             boosterJson = read("booster"),
             generatorJson = read("booster_generator"),
             eggGroups = com.cobblemon.mod.common.api.pokemon.egg.EggGroup.entries.map { it.name.lowercase() },
+            cardDropJson = read("card_drop"),
         )
         errors.forEach { CobbleBoosters.LOGGER.error("Card data: {}", it) }
         CobbleBoosters.LOGGER.info(
-            "Card data loaded: {} rarities, {} effects, {} pools, {} species rules, {} boosters ({} errors)",
-            set.rarities.size, set.effects.size, set.pools.size, set.rules.size, set.boosters.size, errors.size,
+            "Card data loaded: {} rarities, {} effects, {} pools, {} species rules, {} boosters, {} card drop rules ({} errors)",
+            set.rarities.size, set.effects.size, set.pools.size, set.rules.size, set.boosters.size, set.cardDrops.size, errors.size,
         )
         return set
     }

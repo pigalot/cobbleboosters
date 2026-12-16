@@ -320,6 +320,68 @@ class CobbleBoostersGameTests : FabricGameTest {
         helper.succeed()
     }
 
+    // ---- card drops ------------------------------------------------------------------------------
+
+    /** Always rolls 0: every chance succeeds. */
+    private val lucky = object : kotlin.random.Random() { override fun nextBits(bitCount: Int) = 0 }
+
+    /** Always rolls just under 1: every chance below 100% fails. */
+    private val unlucky = object : kotlin.random.Random() {
+        override fun nextBits(bitCount: Int) = -1 ushr (32 - bitCount)
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun captureDropGoesToInventory(helper: GameTestHelper) {
+        val player = helper.player()
+        player.inventory.clearContent()
+        val pokemon = PokemonProperties.parse("charmander").create()
+        val drops = dev.pigalot.cobbleboosters.card.CardDrops.handle(player, pokemon, dev.pigalot.cobbleboosters.data.DropTrigger.CAPTURE, false, null, lucky)
+        helper.check(drops.size == 1 && drops[0].species.path == "charmander") { "expected one charmander card, got $drops" }
+        val inInventory = (0 until player.inventory.containerSize).mapNotNull { player.inventory.getItem(it).get(ModComponents.CARD) }
+        helper.check(inInventory == drops) { "card should be in the inventory: $inInventory" }
+
+        val none = dev.pigalot.cobbleboosters.card.CardDrops.handle(player, pokemon, dev.pigalot.cobbleboosters.data.DropTrigger.CAPTURE, false, null, unlucky)
+        helper.check(none.isEmpty()) { "unlucky roll should drop nothing: $none" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun killDropLandsOnTheGround(helper: GameTestHelper) {
+        val player = helper.player()
+        player.inventory.clearContent()
+        val at = helper.absoluteVec(net.minecraft.world.phys.Vec3(1.5, 2.0, 1.5))
+        val pokemon = PokemonProperties.parse("rattata").create()
+        val drops = dev.pigalot.cobbleboosters.card.CardDrops.handle(player, pokemon, dev.pigalot.cobbleboosters.data.DropTrigger.KILL, false, at, lucky)
+        helper.check(drops.size == 1) { "expected a kill drop" }
+        val items = helper.level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity::class.java, net.minecraft.world.phys.AABB.ofSize(at, 4.0, 4.0, 4.0))
+        helper.check(items.any { it.item.get(ModComponents.CARD) == drops[0] }) { "card item not on the ground near $at: $items" }
+        items.forEach { it.discard() }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun cardDropChanceEffectByType(helper: GameTestHelper) {
+        val player = helper.player()
+        wear(player, binder(card("growlithe", "rare", "card_drop_chance_fire" to 1.0), card("eevee", "rare", "card_drop_chance" to 0.5)))
+        ActiveCardEffects.update(player)
+        val rule = CardDataManager.data.cardDrops.first { it.id.path == "capture" }
+        val roller = dev.pigalot.cobbleboosters.card.CardDropRoller(CardDataManager.data)
+        val fire = dev.pigalot.cobbleboosters.card.PokemonCardItem.speciesInfo(com.cobblemon.mod.common.api.pokemon.PokemonSpecies.getByName("charmander")!!)
+        val bonusFire = ActiveCardEffects.sum(player, dev.pigalot.cobbleboosters.effect.EffectTypes.CARD_DROP_CHANCE, ActiveCardEffects.typeFilter(listOf("fire")))
+        val bonusWater = ActiveCardEffects.sum(player, dev.pigalot.cobbleboosters.effect.EffectTypes.CARD_DROP_CHANCE, ActiveCardEffects.typeFilter(listOf("water")))
+        helper.near(1.5, bonusFire, "fire drop bonus (typed + untyped)")
+        helper.near(0.5, bonusWater, "water drop bonus (untyped only)")
+        helper.near(rule.chance * 2.5, roller.chance(rule, fire, false, bonusFire), "capture chance for a fire Pokémon")
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun defaultDropRulesLoad(helper: GameTestHelper) {
+        val triggers = CardDataManager.data.cardDrops.map { it.trigger.id }.toSet()
+        helper.check(triggers == setOf("capture", "defeat", "kill")) { "default rules: $triggers" }
+        helper.succeed()
+    }
+
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
     fun rolledCardsAreValid(helper: GameTestHelper) {
         val species = com.cobblemon.mod.common.api.pokemon.PokemonSpecies.getByName("mewtwo")!!

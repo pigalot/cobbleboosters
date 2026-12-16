@@ -54,6 +54,14 @@
         0.4
       ],
       "min_rarity": "ultra_rare"
+    },
+    {
+      "effect": "card_drop_chance_ghost",
+      "weight": 4,
+      "base": [
+        0.08,
+        0.15
+      ]
     }
   ]
 }

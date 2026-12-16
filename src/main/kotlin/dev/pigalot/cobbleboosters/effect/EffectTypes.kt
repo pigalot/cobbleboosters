@@ -38,9 +38,20 @@ object EffectTypes {
      */
     val SPAWN_LURE: ResourceLocation = parseId("spawn_lure")
 
+    /**
+     * Multiplies the chance of card drops (card_drop rules) by (1 + total). Optional `trigger` (capture, defeat,
+     * kill) and `elemental_type` (of the Pokémon) limit it.
+     */
+    val CARD_DROP_CHANCE: ResourceLocation = parseId("card_drop_chance")
+
+    /** Shifts dropped cards towards rarer: each rarity's weight x (1 + total)^rank. Optional `trigger`. */
+    val CARD_DROP_LUCK: ResourceLocation = parseId("card_drop_luck")
+
     val PLANNED: Set<ResourceLocation> = emptySet()
 
-    val ACTIVE: Set<ResourceLocation> = setOf(ATTRIBUTE, MOB_EFFECT, CATCH_RATE, SHINY_CHANCE, EXPERIENCE, SPAWN_LURE)
+    val ACTIVE: Set<ResourceLocation> = setOf(
+        ATTRIBUTE, MOB_EFFECT, CATCH_RATE, SHINY_CHANCE, EXPERIENCE, SPAWN_LURE, CARD_DROP_CHANCE, CARD_DROP_LUCK,
+    )
 
     fun isActive(type: ResourceLocation) = type in ACTIVE
 

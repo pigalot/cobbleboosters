@@ -2,6 +2,7 @@ package dev.pigalot.cobbleboosters
 
 import dev.pigalot.cobbleboosters.booster.BoosterRevealPayload
 import dev.pigalot.cobbleboosters.booster.SpeciesCatalog
+import dev.pigalot.cobbleboosters.card.CardDrops
 import dev.pigalot.cobbleboosters.command.CardCommands
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
@@ -54,6 +55,7 @@ object CobbleBoosters : ModInitializer {
         ActiveCardEffects.register()
         CobblemonHooks.register()
         SpawnLure.register()
+        CardDrops.register()
         CommandRegistrationCallback.EVENT.register { dispatcher, _, _ -> CardCommands.register(dispatcher) }
     }
 

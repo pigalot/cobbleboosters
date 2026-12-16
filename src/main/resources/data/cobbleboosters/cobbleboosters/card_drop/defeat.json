@@ -1,0 +1,7 @@
+{
+  "_comment": "Beating a wild or NPC trainer's Pokémon in battle: 1.5% chance per fainted Pokémon, to each player on the winning side.",
+  "trigger": "defeat",
+  "chance": 0.015,
+  "include_npc": true,
+  "shiny_multiplier": 5
+}

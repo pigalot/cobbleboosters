@@ -19,6 +19,23 @@
         0.04
       ],
       "min_rarity": "rare"
+    },
+    {
+      "effect": "card_drop_chance",
+      "weight": 3,
+      "base": [
+        0.05,
+        0.1
+      ]
+    },
+    {
+      "effect": "card_drop_luck",
+      "weight": 2,
+      "base": [
+        0.03,
+        0.06
+      ],
+      "min_rarity": "rare"
     }
   ]
 }

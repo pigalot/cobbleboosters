@@ -1,0 +1,17 @@
+{
+  "_comment": "Catching a Pokémon: 3% chance to get its card (x5 if shiny, x3 for legendaries and mythicals).",
+  "trigger": "capture",
+  "chance": 0.03,
+  "shiny_multiplier": 5,
+  "chance_multipliers": [
+    {
+      "selector": {
+        "label": [
+          "legendary",
+          "mythical"
+        ]
+      },
+      "multiplier": 3
+    }
+  ]
+}

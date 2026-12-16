@@ -1,0 +1,9 @@
+{
+  "type": "cobbleboosters:card_drop_luck",
+  "format": "percent",
+  "cap": 1.0,
+  "stacking": {
+    "max_cards": 5,
+    "falloff": 0.8
+  }
+}
