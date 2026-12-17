@@ -8,5 +8,6 @@
   "chance": {
     "ultra_rare": 0.05,
     "special_illustration_rare": 0.05
-  }
+  },
+  "placement": "body"
 }

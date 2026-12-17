@@ -20,9 +20,13 @@ data class FoilType(
     /** Chance per rarity that a newly made card has this finish. */
     val chance: Map<ResourceLocation, Double>,
     val color: Int,
-    /** sweep, reverse, cosmos, etched, gold: how the client draws the shine. */
+    /** The shine texture, `textures/card/foil/<pattern>.png` (resource packs can add their own). */
     val pattern: String,
+    /** Where the shine is drawn: on the art, or on the card body around it. */
+    val placement: FoilPlacement = FoilPlacement.ART,
 )
+
+enum class FoilPlacement { ART, BODY }
 
 /** A meta card: `data/<ns>/cobbleboosters/meta_card/<name>.json`. Display fields as trainer cards, plus what it does. */
 data class MetaCardDefinition(
@@ -221,7 +225,8 @@ data class EconomyData(
                 tradeUpDust = trade.get("dust")?.asInt ?: 0,
                 gradingEnabled = o.has("grading") && enabled(grading),
                 gradingCost = grading.get("cost")?.asInt ?: 100,
-                gradingOdds = grading.getAsJsonObject("odds")?.entrySet()?.associate { (k, v) -> k.toInt().coerceIn(1, 10) to v.asInt } ?: emptyMap(),
+                gradingOdds =
+                grading.getAsJsonObject("odds")?.entrySet()?.associate { (k, v) -> k.toInt().coerceIn(1, CardStatus.MAX_GRADE) to v.asInt } ?: emptyMap(),
                 gradeMultipliers = grading.getAsJsonObject("multiplier")?.entrySet()?.associate { (k, v) -> k.toInt() to v.asDouble } ?: emptyMap(),
                 gradeUpgrades = grading.getAsJsonObject("upgrade")?.entrySet()?.associate { (k, v) ->
                     val u = v.asJsonObject
@@ -248,6 +253,11 @@ data class EconomyData(
             } ?: emptyMap(),
             color = o.get("shine")?.asString?.let(::parseColor) ?: 0xFFFFFF,
             pattern = o.get("pattern")?.asString ?: "sweep",
+            // Without "placement", the built-in body patterns keep their old place.
+            placement = o.get("placement")?.asString?.let { p ->
+                FoilPlacement.entries.firstOrNull { it.name.equals(p, ignoreCase = true) }
+                    ?: throw IllegalArgumentException("placement must be art or body, not \"$p\"")
+            } ?: if (o.get("pattern")?.asString in setOf("reverse", "etched", "gold")) FoilPlacement.BODY else FoilPlacement.ART,
         )
 
         fun parseMeta(id: ResourceLocation, o: JsonObject, rarities: Set<ResourceLocation>, foils: Set<ResourceLocation>): MetaCardDefinition {

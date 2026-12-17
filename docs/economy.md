@@ -88,6 +88,7 @@ One file; a datapack replaces it by shipping the same path. A section that is mi
 | `foil_effects` | How many foil-only effects to roll when a card gets this finish. |
 | `chance` | Per rarity, the chance a newly made card has this finish. An unknown rarity is a load error and the finish is left out. |
 | `shine` / `pattern` | The look: tint colour (hex, `"#RRGGBB"`), and which shine texture `textures/card/foil/<pattern>.png` to draw. Built in: `sweep` and `cosmos` (on the art), `reverse`, `etched` and `gold` (on the card body around the art). A resource pack can replace these or add patterns. |
+| `placement` | Where the shine goes: `art` (the art window) or `body` (the card around it, under the plates and frame). Without it, `reverse`, `etched` and `gold` patterns go on the body and others on the art. |
 
 Defaults: Holo, Reverse Holo, Cosmos Holo, Etched, Gold. Names can come from lang keys `cobbleboosters.foil.<ns>.<name>`.
 

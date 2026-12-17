@@ -33,6 +33,7 @@ fun parseRange(el: JsonElement): ClosedFloatingPointRange<Double> =
  * @property effectRolls how many effects a card of this rarity rolls.
  * @property effectScale multiplier on an effect's `value` at this rarity.
  * @property perkLevel the level of a perk on a card of this rarity (capped at the perk's `max_level`).
+ * @property reveal how the booster reveal shows a card of this rarity.
  */
 data class Rarity(
     val id: ResourceLocation,
@@ -43,6 +44,7 @@ data class Rarity(
     val color: Int,
     val symbol: String,
     val perkLevel: Int = 1,
+    val reveal: RevealStyle = RevealStyle.NONE,
 ) {
     companion object {
         fun parse(id: ResourceLocation, o: JsonObject) = Rarity(
@@ -54,9 +56,16 @@ data class Rarity(
             color = o.get("color")?.asString?.let(::parseColor) ?: 0xFFFFFF,
             symbol = o.get("symbol")?.asString ?: "",
             perkLevel = (o.get("perk_level")?.asInt ?: 1).also { require(it >= 1) { "perk_level must be at least 1" } },
+            reveal = o.get("reveal")?.asString?.let { r ->
+                RevealStyle.entries.firstOrNull { it.name.equals(r, ignoreCase = true) }
+                    ?: throw IllegalArgumentException("reveal must be none, glow or pulse, not \"$r\"")
+            } ?: RevealStyle.NONE,
         )
     }
 }
+
+/** How the booster reveal shows a card of a rarity: plainly, or with a short pause and a glow (pulsing for the best). */
+enum class RevealStyle { NONE, GLOW, PULSE }
 
 enum class ValueFormat { PERCENT, FLAT }
 

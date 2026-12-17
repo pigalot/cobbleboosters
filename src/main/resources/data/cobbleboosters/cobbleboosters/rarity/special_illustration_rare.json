@@ -5,5 +5,6 @@
   "weight": 35,
   "effect_rolls": 3,
   "effect_scale": 3.25,
-  "perk_level": 4
+  "perk_level": 4,
+  "reveal": "pulse"
 }

@@ -12,5 +12,6 @@
     "ultra_rare": 0.6,
     "special_illustration_rare": 0.6,
     "hyper_rare": 0.6
-  }
+  },
+  "placement": "art"
 }

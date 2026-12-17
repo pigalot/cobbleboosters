@@ -558,7 +558,7 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
         val status = CardStatus.of(target)
         val have = ClientWallet.wallet.dust
         if (card && status.grade > 0) {
-            val up = economy.gradeUpgrades[status.grade]?.takeIf { status.grade in 1..9 }
+            val up = economy.gradeUpgrades[status.grade]?.takeIf { status.grade in 1 until CardStatus.MAX_GRADE }
             primary(g, c, if (up != null) "Upgrade" else "Max grade", up != null && have >= up.cost, mx, my)
         } else {
             primary(g, c, "Grade", card && have >= economy.gradingCost, mx, my)
@@ -708,14 +708,14 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
             val sub = if (status.grade > 0) String.format(java.util.Locale.ROOT, "x%.2f", economy.gradeMultiplier(status.grade)) else "Ungraded"
             label(g, sub, gx, WorkbenchMenu.TARGET_Y + 24, if (status.grade > 0) GOOD else FAINT, s)
         }
-        val up = economy.gradeUpgrades[status.grade]?.takeIf { status.grade in 1..9 }
+        val up = economy.gradeUpgrades[status.grade]?.takeIf { status.grade in 1 until CardStatus.MAX_GRADE }
         titled(g, MX + 3, ZT + 2, MW - 6, if (status.grade > 0) "Upgrade" else "Grading")
         when {
             status.grade > 0 && up != null -> {
                 values(g, listOf("${(up.success * 100).toInt()}% chance of +1" to Palette.WHITE, "A miss keeps the grade" to FAINT))
                 cost(g, MX + 5, ZB - 14, up.cost.toLong(), if (have >= up.cost) DUST else BAD)
             }
-            status.grade >= 10 -> values(g, listOf("Already the top grade" to FAINT))
+            status.grade >= CardStatus.MAX_GRADE -> values(g, listOf("Already the top grade" to FAINT))
             else -> {
                 values(g, listOf("Grades a card 1 to 10" to Palette.WHITE, "Higher: stronger effects" to FAINT))
                 cost(g, MX + 5, ZB - 14, economy.gradingCost.toLong(), if (have >= economy.gradingCost) DUST else BAD)

@@ -10,6 +10,7 @@ import dev.pigalot.cobbleboosters.client.ui.GuiCanvas
 import dev.pigalot.cobbleboosters.client.ui.Paint
 import dev.pigalot.cobbleboosters.client.ui.Shape
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
+import dev.pigalot.cobbleboosters.data.RevealStyle
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import net.minecraft.ChatFormatting
 import net.minecraft.Util
@@ -36,9 +37,6 @@ class BoosterRevealScreen(booster: ResourceLocation, pulled: List<ItemStack>) : 
         const val TICKS_PER_CARD = 8
         const val RARE_PAUSE = 10
         const val GAP = 6f
-
-        /** Rarity order from which a card counts as rare (glow, pause). */
-        const val RARE_ORDER = 2
     }
 
     private val cards: List<ItemStack> = pulled.sortedBy(::rarityOrder)
@@ -47,7 +45,7 @@ class BoosterRevealScreen(booster: ResourceLocation, pulled: List<ItemStack>) : 
     private val revealAt: IntArray = IntArray(cards.size).also { at ->
         var t = 0
         cards.forEachIndexed { i, stack ->
-            t += TICKS_PER_CARD + if (rarityOrder(stack) >= RARE_ORDER) RARE_PAUSE else 0
+            t += TICKS_PER_CARD + if (reveal(stack) != RevealStyle.NONE) RARE_PAUSE else 0
             at[i] = t
         }
     }
@@ -62,6 +60,9 @@ class BoosterRevealScreen(booster: ResourceLocation, pulled: List<ItemStack>) : 
         stack.get(ModComponents.CARD)?.rarity ?: CustomCardKind.entries.firstNotNullOfOrNull { stack.get(it.component)?.rarity }
 
     private fun rarityOrder(stack: ItemStack): Int = rarityId(stack)?.let { CardDisplayRegistry.rarity(it)?.order } ?: 0
+
+    /** How this card's rarity is revealed (rarity data `reveal`): plainly, or with a pause and a glow. */
+    private fun reveal(stack: ItemStack): RevealStyle = rarityId(stack)?.let { CardDisplayRegistry.rarity(it)?.reveal } ?: RevealStyle.NONE
 
     /** Whether the HUD state has been saved; init() runs again on every resize, when the HUD is already hidden. */
     private var hudSaved = false
@@ -124,11 +125,11 @@ class BoosterRevealScreen(booster: ResourceLocation, pulled: List<ItemStack>) : 
     }
 
     /**
-     * A pixel glow behind a rare card: a dark 1 px outline, then hard bands in the rarity colour. Rare and Double Rare
-     * get two bands; Ultra Rare and above three, the outer one pulsing.
+     * A pixel glow behind a card: a dark 1 px outline, then hard bands in the rarity colour. A `glow` rarity gets two
+     * bands; a `pulse` rarity three, the outer one pulsing.
      */
-    private fun glow(g: GuiGraphics, x: Float, y: Float, w: Float, h: Float, rgb: Int, order: Int) {
-        val bands = if (order >= 5) 3 else 2
+    private fun glow(g: GuiGraphics, x: Float, y: Float, w: Float, h: Float, rgb: Int, style: RevealStyle) {
+        val bands = if (style == RevealStyle.PULSE) 3 else 2
         val alphas = intArrayOf(0x90, 0x58, 0x28)
         val pulse = if (bands == 3) 0.6f + 0.4f * ((sin(Util.getMillis() / 300.0).toFloat() + 1f) / 2f) else 1f
         for (b in bands downTo 1) {
@@ -160,8 +161,9 @@ class BoosterRevealScreen(booster: ResourceLocation, pulled: List<ItemStack>) : 
         val pose = graphics.pose()
         cards.forEachIndexed { i, stack ->
             val (x, y) = positions[i]
-            if (revealed(i) && rarityOrder(stack) >= RARE_ORDER) {
-                rarityId(stack)?.let { CardDisplayRegistry.rarity(it) }?.let { glow(graphics, x, y, cw, ch, it.color, it.order) }
+            val style = reveal(stack)
+            if (revealed(i) && style != RevealStyle.NONE) {
+                rarityId(stack)?.let { CardDisplayRegistry.rarity(it) }?.let { glow(graphics, x, y, cw, ch, it.color, style) }
             }
             pose.pushPose()
             pose.translate(x, y, 100f)

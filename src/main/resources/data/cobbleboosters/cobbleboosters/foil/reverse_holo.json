@@ -9,5 +9,6 @@
     "common": 0.05,
     "uncommon": 0.06,
     "rare": 0.08
-  }
+  },
+  "placement": "body"
 }

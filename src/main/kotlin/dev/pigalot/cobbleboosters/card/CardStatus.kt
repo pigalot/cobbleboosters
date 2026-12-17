@@ -29,6 +29,9 @@ data class CardStatus(
     val isFoil get() = foil.isNotEmpty()
 
     companion object {
+        /** Grades run from 1 to this (like real card grading); 0 means ungraded. */
+        const val MAX_GRADE = 10
+
         val NONE = CardStatus()
 
         val CODEC: Codec<CardStatus> = RecordCodecBuilder.create { i ->

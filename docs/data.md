@@ -28,6 +28,7 @@ Effect values are fixed by data, not rolled: two cards with the same effect, rar
 | `effect_scale` | Multiplies an effect's `value` on cards of this rarity. |
 | `perk_level` | The level of a perk on a card of this rarity (default 1), up to the perk's `max_level`. The defaults: Common and Uncommon 1, Rare and Double Rare 2, Illustration and Ultra Rare 3, Special Illustration Rare 4, Hyper Rare 5. |
 | `color`, `symbol` | Frame colour and the symbol printed on the card. |
+| `reveal` | How the booster reveal shows a card of this rarity: `none` (default), `glow` (a short pause and a glow in the rarity colour) or `pulse` (the same with a pulsing outer glow). The defaults: Rare to Illustration Rare glow, Ultra Rare and up pulse. |
 
 The name comes from the lang key `cobbleboosters.rarity.<namespace>.<name>`.
 

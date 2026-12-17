@@ -19,13 +19,14 @@ import net.minecraft.resources.ResourceLocation
 import java.util.Locale
 import kotlin.math.abs
 
-data class RarityDisplay(val id: ResourceLocation, val order: Int, val color: Int, val symbol: String) {
+data class RarityDisplay(val id: ResourceLocation, val order: Int, val color: Int, val symbol: String, val reveal: RevealStyle = RevealStyle.NONE) {
     companion object {
         val STREAM_CODEC: StreamCodec<ByteBuf, RarityDisplay> = StreamCodec.composite(
             ResourceLocation.STREAM_CODEC, RarityDisplay::id,
             ByteBufCodecs.VAR_INT, RarityDisplay::order,
             ByteBufCodecs.INT, RarityDisplay::color,
             ByteBufCodecs.STRING_UTF8, RarityDisplay::symbol,
+            ByteBufCodecs.VAR_INT.map({ RevealStyle.entries.getOrElse(it) { RevealStyle.NONE } }, RevealStyle::ordinal), RarityDisplay::reveal,
             ::RarityDisplay,
         )
     }
@@ -235,7 +236,7 @@ object CardDisplayRegistry {
         val opener = BoosterOpener(set)
         val species = runCatching { SpeciesCatalog.all }.getOrDefault(emptyList())
         return CardDisplaySyncPayload(
-            set.rarities.map { RarityDisplay(it.id, it.order, it.color, it.symbol) },
+            set.rarities.map { RarityDisplay(it.id, it.order, it.color, it.symbol, it.reveal) },
             set.effects.values.map { EffectDisplay(it.id, it.format == ValueFormat.PERCENT, it.type) },
             set.boosters.values.map { b ->
                 BoosterDisplay(b.id, b.name ?: "", b.color, b.cardCount, opener.cover(b, species)?.toString() ?: "")

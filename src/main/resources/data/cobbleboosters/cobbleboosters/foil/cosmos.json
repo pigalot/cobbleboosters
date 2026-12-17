@@ -8,5 +8,6 @@
   "chance": {
     "rare": 0.01,
     "double_rare": 0.02
-  }
+  },
+  "placement": "art"
 }

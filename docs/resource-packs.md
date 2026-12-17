@@ -49,11 +49,8 @@ Without an art image, the card shows its `icon` item. These cards use the same r
 
 ## Finishes, shiny and grade
 
-- **Foil shine:** `assets/cobbleboosters/textures/card/foil/<pattern>.png`, 64 × 88, tinted with the finish's `shine` colour. It scrolls sideways, so make it tile left to right. Where it is drawn depends on the pattern name:
-  - `reverse`, `etched` and `gold`: on the card body around the art window, under the plates and frame
-  - any other name, including `sweep` and `cosmos`: on the art only
-
-  A finish's data chooses its pattern (see [economy.md](economy.md#finishes-foilnamejson)), so you can add new pattern files and point a finish at them.
+- **Foil shine:** `assets/cobbleboosters/textures/card/foil/<pattern>.png`, 64 × 88, tinted with the finish's `shine` colour. It scrolls sideways, so make it tile left to right. Where it is drawn is set by the finish's `placement` in data: on the art window only (Holo, Cosmos), or on the card body around the art, under the plates and frame (Reverse Holo, Etched, Gold).
+  A finish's data chooses its pattern and placement (see [economy.md](economy.md#finishes-foilnamejson)), so you can add new pattern files and point a finish at them.
 - **Shiny:** the art shows the shiny model, and a sparkle mark sits on the art's top-left corner.
 - **Grade and lock:** every full card face shows the grade on a badge at the art's top-right corner (tinted gold, silver or bronze by grade) and a padlock at its bottom-left corner when the card is locked.
 

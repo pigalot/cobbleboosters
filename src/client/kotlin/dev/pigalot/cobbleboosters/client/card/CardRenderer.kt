@@ -12,6 +12,7 @@ import dev.pigalot.cobbleboosters.card.TrainerCardItem
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.data.parseId
+import dev.pigalot.cobbleboosters.economy.FoilPlacement
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import net.minecraft.Util
 import net.minecraft.client.Minecraft
@@ -158,14 +159,14 @@ object CardRenderer {
         val shift = (Util.getMillis() % 4000L) / 4000f
         val s = CardStyle
         val a = s.art
-        val regions = when (pattern) {
-            "reverse", "etched", "gold" -> listOf(
+        val regions = when (type?.placement ?: FoilPlacement.ART) {
+            FoilPlacement.BODY -> listOf(
                 Rect(0f, 0f, s.width, a.y),
                 Rect(0f, a.y + a.h, s.width, s.height - a.y - a.h),
                 Rect(0f, a.y, a.x, a.h),
                 Rect(a.x + a.w, a.y, s.width - a.x - a.w, a.h),
             )
-            else -> listOf(a)
+            FoilPlacement.ART -> listOf(a)
         }
         for (r in regions) {
             quad(

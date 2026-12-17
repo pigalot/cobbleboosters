@@ -171,7 +171,7 @@ class EconomyRules(val economy: EconomyData, val data: CardDataSet, val roller: 
 
     /** The upgrade from the card's current grade (null = no upgrade from there). */
     fun gradeUpgrade(status: CardStatus): GradeUpgrade? =
-        if (!economy.gradingEnabled || status.grade !in 1..9) null else economy.gradeUpgrades[status.grade]
+        if (!economy.gradingEnabled || status.grade !in 1 until CardStatus.MAX_GRADE) null else economy.gradeUpgrades[status.grade]
 
     /** Tries to raise the grade by one; on a failed roll the grade stays (the cost is still paid). */
     fun upgradeGrade(status: CardStatus, random: Random): Outcome<CardStatus> {
@@ -196,7 +196,7 @@ class EconomyRules(val economy: EconomyData, val data: CardDataSet, val roller: 
             "make_shiny" -> if (status.shiny) Outcome.Fail("meta.already") else null
             "grade_up" -> if (status.grade == 0) {
                 Outcome.Fail("grade.ungraded")
-            } else if (status.grade >= 10) {
+            } else if (status.grade >= CardStatus.MAX_GRADE) {
                 Outcome.Fail("grade.max")
             } else {
                 null
@@ -234,7 +234,7 @@ class EconomyRules(val economy: EconomyData, val data: CardDataSet, val roller: 
                 }
                 Outcome.Ok(PokemonCard(c, s.copy(foil = type.id.toString(), foilEffects = extra)))
             }
-            "grade_up" -> Outcome.Ok(PokemonCard(c, s.copy(grade = (s.grade + meta.steps.coerceAtLeast(1)).coerceAtMost(10))))
+            "grade_up" -> Outcome.Ok(PokemonCard(c, s.copy(grade = (s.grade + meta.steps.coerceAtLeast(1)).coerceAtMost(CardStatus.MAX_GRADE))))
             "make_shiny" -> Outcome.Ok(PokemonCard(c, s.copy(shiny = true)))
             "reroll_effects" -> {
                 val rarity = data.raritiesById[c.rarity] ?: return Outcome.Fail("meta.target")
@@ -250,7 +250,7 @@ class EconomyRules(val economy: EconomyData, val data: CardDataSet, val roller: 
         metaProblem(meta, kind, rarity, status)?.let { return it }
         return when (meta.action) {
             "foil" -> Outcome.Ok(status.copy(foil = meta.foil.toString()))
-            "grade_up" -> Outcome.Ok(status.copy(grade = (status.grade + meta.steps.coerceAtLeast(1)).coerceAtMost(10)))
+            "grade_up" -> Outcome.Ok(status.copy(grade = (status.grade + meta.steps.coerceAtLeast(1)).coerceAtMost(CardStatus.MAX_GRADE)))
             "make_shiny" -> Outcome.Ok(status.copy(shiny = true))
             else -> Outcome.Fail("meta.target")
         }
