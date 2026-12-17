@@ -38,6 +38,16 @@
       "effect": "shiny_chance_grass",
       "weight": 3,
       "foil_only": true
+    },
+    {
+      "effect": "potion_nourishment",
+      "weight": 2,
+      "min_rarity": "ultra_rare"
+    },
+    {
+      "effect": "potion_sustenance",
+      "weight": 2,
+      "min_rarity": "ultra_rare"
     }
   ]
 }

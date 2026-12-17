@@ -1,6 +1,10 @@
 {
   "type": "cobbleboosters:hidden_ability",
   "format": "percent",
-  "cap": 0.25,
+  "cap": 0.08,
+  "stacking": {
+    "max_cards": 3,
+    "falloff": 0.7
+  },
   "value": 0.01
 }

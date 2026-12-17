@@ -1,6 +1,10 @@
 {
   "type": "cobbleboosters:gear_repair",
   "format": "flat",
-  "cap": 20.0,
+  "cap": 8.0,
+  "stacking": {
+    "max_cards": 3,
+    "falloff": 0.7
+  },
   "value": 1.0
 }

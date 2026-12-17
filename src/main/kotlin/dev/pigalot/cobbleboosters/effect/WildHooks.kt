@@ -11,7 +11,6 @@ import dev.pigalot.cobbleboosters.data.CardDataManager
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EquipmentSlot
-import net.minecraft.world.entity.projectile.FishingHook
 import java.util.WeakHashMap
 import kotlin.math.floor
 import kotlin.random.Random
@@ -28,6 +27,9 @@ import kotlin.random.Random
  */
 object WildHooks {
     private const val PERFECT_IV = 31
+
+    /** Sizes Cobblemon gives wild Pokémon by itself; anything else was set on purpose and is left alone. */
+    private val NATURAL_SCALE = 0.949f..1.051f
 
     private val IV_STATS = listOf(Stats.HP, Stats.ATTACK, Stats.DEFENCE, Stats.SPECIAL_ATTACK, Stats.SPECIAL_DEFENCE, Stats.SPEED)
 
@@ -62,12 +64,8 @@ object WildHooks {
         }
     }
 
-    /** The player a spawn happened for: the player, or the owner of the Poké Rod bobber that caused it. */
-    private fun playerOf(cause: Entity?): ServerPlayer? = when (cause) {
-        is ServerPlayer -> cause
-        is FishingHook -> cause.playerOwner as? ServerPlayer
-        else -> null
-    }
+    /** The player a spawn happened for (natural spawns, Poké Rods, snacks and habitats all name the player). */
+    private fun playerOf(cause: Entity?): ServerPlayer? = cause as? ServerPlayer
 
     private fun types(pokemon: Pokemon) = pokemon.types.map { it.showdownId }
 
@@ -84,15 +82,21 @@ object WildHooks {
         if (totals.isEmpty()) return
         val effects = CardDataManager.data.effects
 
-        // Size: each size effect is its own chance; the first that hits sets the scale (alphas keep theirs).
-        if (!pokemon.isAlpha) {
-            for ((id, chance) in totals) {
-                val def = effects[id]?.takeIf { it.type == EffectTypes.WILD_SIZE && filter(it) } ?: continue
-                val scale = def.params.get("scale")?.asFloat ?: continue
-                if (random.nextDouble() < chance) {
-                    pokemon.scaleModifier = scale
-                    break
-                }
+        // Size: one roll against all size effects together, then which size by their shares. Alphas, and Pokémon a
+        // spawn or data pack already sized (outside Cobblemon's natural 0.95-1.05), keep their size.
+        if (!pokemon.isAlpha && pokemon.scaleModifier in NATURAL_SCALE) {
+            val sizes = totals.mapNotNull { (id, chance) ->
+                val def = effects[id]?.takeIf { it.type == EffectTypes.WILD_SIZE && filter(it) && chance > 0 } ?: return@mapNotNull null
+                def.params.get("scale")?.asFloat?.let { it to chance }
+            }
+            val total = sizes.sumOf { it.second }
+            if (total > 0 && random.nextDouble() < total.coerceAtMost(1.0)) {
+                var pick = random.nextDouble() * total
+                val chosen = sizes.firstOrNull { (_, chance) ->
+                    pick -= chance
+                    pick < 0
+                } ?: sizes.last()
+                pokemon.scaleModifier = chosen.first
             }
         }
 
@@ -107,7 +111,11 @@ object WildHooks {
         }
     }
 
-    /** Once a second per player (from ActiveCardEffects): repairs worn armour and held items by the repair total. */
+    /**
+     * Once a second per player (from ActiveCardEffects): repairs gear by the repair total. Worn armour, the off hand
+     * (unless in use) and hotbar items other than the one in hand. The held item is left alone: changing it would reset
+     * block breaking and replay the equip animation.
+     */
     fun tickRepair(player: ServerPlayer, seconds: Double) {
         val perMinute = ActiveCardEffects.sum(player, EffectTypes.GEAR_REPAIR)
         if (perMinute <= 0) {
@@ -115,7 +123,10 @@ object WildHooks {
             return
         }
         var owed = (repairOwed[player] ?: 0.0) + perMinute * seconds / 60.0
-        val damaged = EquipmentSlot.entries.map { player.getItemBySlot(it) }.filter { it.isDamageableItem && it.isDamaged }
+        val armour = EquipmentSlot.entries.filter { it.type == EquipmentSlot.Type.HUMANOID_ARMOR }.map { player.getItemBySlot(it) }
+        val offhand = listOfNotNull(player.offhandItem.takeUnless { player.isUsingItem })
+        val hotbar = (0 until 9).filter { it != player.inventory.selected }.map { player.inventory.getItem(it) }
+        val damaged = (armour + offhand + hotbar).filter { it.isDamageableItem && it.isDamaged }
         if (damaged.isEmpty()) {
             repairOwed.remove(player)
             return

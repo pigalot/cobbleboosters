@@ -274,5 +274,17 @@
   "cobbleboosters.effect.cobbleboosters.shiny_chance_psychic": "%s Psychic Shiny Chance",
   "cobbleboosters.effect.cobbleboosters.shiny_chance_rock": "%s Rock Shiny Chance",
   "cobbleboosters.effect.cobbleboosters.shiny_chance_steel": "%s Steel Shiny Chance",
-  "cobbleboosters.effect.cobbleboosters.shiny_chance_water": "%s Water Shiny Chance"
+  "cobbleboosters.effect.cobbleboosters.shiny_chance_water": "%s Water Shiny Chance",
+  "cobbleboosters.effect.cobbleboosters.potion_nourishment": "%s Nourishment level",
+  "cobbleboosters.effect.cobbleboosters.potion_comfort": "%s Comfort level",
+  "cobbleboosters.effect.cobbleboosters.potion_feast": "%s Feast level",
+  "cobbleboosters.effect.cobbleboosters.potion_sustenance": "%s Sustenance level",
+  "cobbleboosters.effect.cobbleboosters.potion_rested": "%s Rested level",
+  "cobbleboosters.effect.cobbleboosters.potion_warmhearted": "%s Warmhearted level",
+  "cobbleboosters.effect.cobbleboosters.potion_ice_resistance": "%s Ice Resistance level",
+  "cobbleboosters.effect.cobbleboosters.potion_climate_clemency": "%s Climate Clemency level",
+  "cobbleboosters.effect.cobbleboosters.potion_hearthwarmth": "%s Hearthwarmth level",
+  "cobbleboosters.effect.cobbleboosters.potion_cozy": "%s Cozy level",
+  "cobbleboosters.effect.cobbleboosters.potion_magnetism": "%s Magnetism level",
+  "cobbleboosters.effect.cobbleboosters.potion_anglers_luck": "%s Angler's Luck level"
 }

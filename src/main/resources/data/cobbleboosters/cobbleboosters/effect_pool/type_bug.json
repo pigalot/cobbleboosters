@@ -38,6 +38,11 @@
       "effect": "shiny_chance_bug",
       "weight": 3,
       "foil_only": true
+    },
+    {
+      "effect": "potion_sustenance",
+      "weight": 2,
+      "min_rarity": "ultra_rare"
     }
   ]
 }

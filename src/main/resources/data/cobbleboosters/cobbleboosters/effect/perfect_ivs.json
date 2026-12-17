@@ -2,6 +2,10 @@
   "type": "cobbleboosters:perfect_ivs",
   "count": 1,
   "format": "percent",
-  "cap": 0.5,
+  "cap": 0.3,
+  "stacking": {
+    "max_cards": 3,
+    "falloff": 0.7
+  },
   "value": 0.015
 }

@@ -155,6 +155,8 @@ class CardDataSet(
     val trainerCards: Map<ResourceLocation, TrainerCardDefinition> = emptyMap(),
     val itemCards: Map<ResourceLocation, TrainerCardDefinition> = emptyMap(),
     val perks: Map<ResourceLocation, PerkDefinition> = emptyMap(),
+    /** Files left out because a mod they need (`requires`) isn't installed, as "kind id". Not errors. */
+    val skipped: List<String> = emptyList(),
 ) {
     val rarities: List<Rarity> = rarities.sortedBy { it.order }
     val raritiesById: Map<ResourceLocation, Rarity> = this.rarities.associateBy { it.id }
@@ -194,11 +196,22 @@ class CardDataSet(
             trainerJson: Map<ResourceLocation, JsonElement> = emptyMap(),
             itemCardJson: Map<ResourceLocation, JsonElement> = emptyMap(),
             perkJson: Map<ResourceLocation, JsonElement> = emptyMap(),
+            modLoaded: (String) -> Boolean = { true },
         ): CardDataSet {
+            val skipped = mutableListOf<String>()
+            // Effect and perk ids left out for a missing mod: things that use them are left out quietly too.
+            val skippedIds = mutableSetOf<ResourceLocation>()
+
             fun <T> each(kind: String, map: Map<ResourceLocation, JsonElement>, f: (ResourceLocation, JsonObject) -> T?): List<T> =
                 map.mapNotNull { (id, json) ->
                     try {
-                        f(id, json.asJsonObject)
+                        val o = json.asJsonObject
+                        if (!requirementsMet(o, modLoaded)) throw Skipped()
+                        f(id, o)
+                    } catch (e: Skipped) {
+                        skipped += "$kind $id"
+                        skippedIds += id
+                        null
                     } catch (e: Exception) {
                         errors += "$kind $id: ${e.message}"
                         null
@@ -218,6 +231,8 @@ class CardDataSet(
             // Perks share the effect id space on cards, so an id can't be both.
             val perks = each("perk", perkJson) { id, o ->
                 require(id !in effects) { "an effect has the same id" }
+                if (usesSkipped(o.getAsJsonArray("levels")?.flatMap { it.asJsonObject.keySet() }.orEmpty(), skippedIds)) throw Skipped()
+                if (usesSkipped(o.getAsJsonObject("per_level")?.keySet().orEmpty(), skippedIds)) throw Skipped()
                 PerkDefinition.parse(id, o, effects.keys, rarities.associateBy { it.id })
             }.associateBy { it.id }
 
@@ -244,8 +259,15 @@ class CardDataSet(
                 val selector = o.selector()
                 val entries = o.getAsJsonArray("entries")?.mapIndexedNotNull { i, el ->
                     try {
-                        parseEntry(el.asJsonObject, sorted, effects, perks).also { e ->
-                            perkFits(e.effect, pokemon = false)?.let { throw IllegalArgumentException(it) }
+                        val entry = el.asJsonObject
+                        val ref = (entry.get("effect") ?: entry.get("perk"))?.asString
+                        // An entry for a missing mod's effect, or with its own unmet `requires`, is left out quietly.
+                        if (!requirementsMet(entry, modLoaded) || usesSkipped(listOfNotNull(ref), skippedIds)) {
+                            null
+                        } else {
+                            parseEntry(entry, sorted, effects, perks).also { e ->
+                                perkFits(e.effect, pokemon = false)?.let { throw IllegalArgumentException(it) }
+                            }
                         }
                     } catch (e: Exception) {
                         errors += "effect_pool $id entry $i: ${e.message}"
@@ -277,7 +299,7 @@ class CardDataSet(
                 TrainerCardDefinition.parse(id, o, rarityIds, effects.keys, perks, defaultCategory = "Held Item").also { checkPerks(it, pokemon = true) }
             }.associateBy { it.id }
 
-            return CardDataSet(rarities, effects, pools, rules, boosters, cardDrops, trainerCards, itemCards, perks)
+            return CardDataSet(rarities, effects, pools, rules, boosters, cardDrops, trainerCards, itemCards, perks, skipped)
         }
 
         /**
@@ -348,6 +370,18 @@ class CardDataSet(
             }
             return PoolEntry(effect, weight, ranges, o.get("foil_only")?.asBoolean ?: false)
         }
+
+        /** Thrown to leave a file out quietly (a mod it needs is missing). */
+        private class Skipped : Exception()
+
+        /** `"requires": ["farmersdelight"]` (or one string): every listed mod must be installed. */
+        private fun requirementsMet(o: JsonObject, modLoaded: (String) -> Boolean): Boolean {
+            val req = o.get("requires") ?: return true
+            val mods = if (req.isJsonArray) req.asJsonArray.map { it.asString } else listOf(req.asString)
+            return mods.all(modLoaded)
+        }
+
+        private fun usesSkipped(ids: Collection<String>, skippedIds: Set<ResourceLocation>) = ids.any { parseId(it) in skippedIds }
 
         /** `0.05` (fixed) or `[0.02, 0.05]`. */
         private fun range(el: JsonElement): ClosedFloatingPointRange<Double> =

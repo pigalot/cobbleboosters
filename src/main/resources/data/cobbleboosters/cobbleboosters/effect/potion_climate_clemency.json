@@ -1,0 +1,10 @@
+{
+  "requires": [
+    "toughasnails"
+  ],
+  "type": "cobbleboosters:mob_effect",
+  "effect": "toughasnails:climate_clemency",
+  "format": "flat",
+  "cap": 1,
+  "value": 0.3
+}

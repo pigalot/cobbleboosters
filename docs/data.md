@@ -10,6 +10,7 @@ Files live in a datapack under `data/<namespace>/cobbleboosters/<folder>/<name>.
 - An id written without a namespace (`"rare"`, `"luck"`) means `cobbleboosters:`. Species ids without one mean `cobblemon:`.
 - Run `/reload` after editing. A file with a mistake is skipped and the reason is logged as `Card data: <folder> <id>: <problem>`; everything else still loads.
 - `/cobbleboosters pools <species>` shows what a species can roll at each rarity, so you can check your edits.
+- Any file, and any effect pool entry, can say `"requires": ["farmersdelight"]` (mod ids, or one string). Without those mods it is left out quietly, and so is anything that uses it: pool entries, perks. The log lists what was left out. The mod's potion effects from other mods (Farmer's Delight, Farm & Charm, Frostiful, Tough As Nails, Wintertide, Seasons Greetings, Artifacts, APS Plants) use this, so they only appear in packs that have those mods.
 
 Effect values are fixed by data, not rolled: two cards with the same effect, rarity, grade and finish always have the same value. A card stores which effects it has; their values are looked up from the effect files, so changing a value applies to cards players already have.
 
@@ -68,12 +69,12 @@ These come from Pokémon cards and trainer cards in the worn binder.
 | `cobbleboosters:spawn_lure` | | Chance per lure attempt to spawn a wild Pokémon nearby. Timing and limits are server config. |
 | `cobbleboosters:card_drop_chance` | optional `trigger` | Card drop chance × (1 + total); see [card drops](#card-drops-card_dropnamejson). |
 | `cobbleboosters:card_drop_luck` | optional `trigger` | Pushes dropped cards towards higher rarities: each rarity's weight × (1 + total) per rank above the lowest. |
-| `cobbleboosters:wild_size` | `scale` (required, e.g. 1.5) | Chance that a wild Pokémon spawned for the player is that size. Alpha Pokémon keep theirs. Ships as Humongo (1.5) and Teensy (0.6). |
+| `cobbleboosters:wild_size` | `scale` (required, e.g. 1.5) | Chance that a wild Pokémon spawned for the player is that size. All size effects share one roll, split by their chances. Alpha Pokémon, and Pokémon a spawn already sized on purpose, keep their size. Ships as Humongo (1.5) and Teensy (0.75, the smallest size Cobblemon still lets you ride). |
 | `cobbleboosters:hidden_ability` | | Chance that a wild Pokémon spawned for the player has its hidden ability. |
 | `cobbleboosters:perfect_ivs` | optional `count` (default 1) | Chance that a wild Pokémon spawned for the player gets 31 IVs in `count` random stats. |
-| `cobbleboosters:wild_drops` | | Extra rolls of a defeated wild Pokémon's drops: 0.3 is a 30% chance of one more roll, 1.3 one more plus a 30% chance of another. |
-| `cobbleboosters:fishing_lure` | | Added to a Poké Rod's lure level on each cast, so bites come sooner (a fraction is a chance of one more level). |
-| `cobbleboosters:gear_repair` | | Durability points a minute restored to worn armour and held items, the most damaged first. |
+| `cobbleboosters:wild_drops` | | Extra rolls of a defeated wild Pokémon's drops: 0.3 is a 30% chance of one more roll, 1.3 one more plus a 30% chance of another. Counts for battles the player wins and Pokémon they kill directly (Cobblemon credits no player for arrow or pet kills). |
+| `cobbleboosters:fishing_lure` | | Added to a Poké Rod's lure level on each cast, so bites come sooner (a fraction is a chance of one more level). Each level is strong: +1 roughly halves the wait. |
+| `cobbleboosters:gear_repair` | | Durability points a minute restored to worn armour, the off hand (when not in use) and hotbar items other than the one in hand, the most damaged first. The item in hand is left alone so mining isn't interrupted. |
 
 "Spawned for the player" means natural spawns around the player and Poké Rod spawns from their bobber. The shiny, size, hidden ability and IV effects take an optional `elemental_type` (the wild Pokémon's type), like catch rate; the mod ships a type shiny chance for each type as a foil effect in the type pools.
 

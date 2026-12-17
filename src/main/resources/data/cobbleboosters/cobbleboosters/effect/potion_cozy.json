@@ -1,0 +1,10 @@
+{
+  "requires": [
+    "seasonsgreetings"
+  ],
+  "type": "cobbleboosters:mob_effect",
+  "effect": "seasonsgreetings:cozy",
+  "format": "flat",
+  "cap": 1,
+  "value": 0.3
+}

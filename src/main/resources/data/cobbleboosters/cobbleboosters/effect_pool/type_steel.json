@@ -42,6 +42,11 @@
     {
       "effect": "gear_repair",
       "weight": 3
+    },
+    {
+      "effect": "potion_magnetism",
+      "weight": 2,
+      "min_rarity": "ultra_rare"
     }
   ]
 }

@@ -1,6 +1,10 @@
 {
   "type": "cobbleboosters:fishing_lure",
   "format": "flat",
-  "cap": 3.0,
+  "cap": 1.0,
+  "stacking": {
+    "max_cards": 3,
+    "falloff": 0.7
+  },
   "value": 0.15
 }

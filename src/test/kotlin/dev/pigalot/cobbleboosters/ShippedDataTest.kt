@@ -37,6 +37,26 @@ class ShippedDataTest {
     }
 
     @Test
+    fun `without the pack's mods, their effects are left out quietly`() {
+        val errors = mutableListOf<String>()
+        val set = CardDataSet.build(
+            rarityJson = read("rarity"),
+            effectJson = read("effect"),
+            poolJson = read("effect_pool"),
+            ruleJson = read("species_rule"),
+            errors = errors,
+            perkJson = read("perk"),
+            modLoaded = { false },
+        )
+        assertEquals(emptyList<String>(), errors)
+        val needsMods = read("effect").filterValues { it.asJsonObject.has("requires") }.keys
+        assertTrue(needsMods.isNotEmpty())
+        assertTrue(needsMods.none { it in set.effects }, "pack effects loaded without their mods")
+        assertTrue(set.pools.flatMap { it.entries }.none { it.effect in needsMods }, "pools still use pack effects")
+        assertEquals(needsMods.size, set.skipped.size)
+    }
+
+    @Test
     fun `card and economy data load without errors`() {
         val errors = mutableListOf<String>()
         val set = CardDataSet.build(

@@ -1,0 +1,10 @@
+{
+  "requires": [
+    "farm_and_charm"
+  ],
+  "type": "cobbleboosters:mob_effect",
+  "effect": "farm_and_charm:sustenance",
+  "format": "flat",
+  "cap": 1,
+  "value": 0.3
+}

@@ -40,6 +40,11 @@
       "effect": "shiny_chance_psychic",
       "weight": 3,
       "foil_only": true
+    },
+    {
+      "effect": "potion_rested",
+      "weight": 2,
+      "min_rarity": "ultra_rare"
     }
   ]
 }

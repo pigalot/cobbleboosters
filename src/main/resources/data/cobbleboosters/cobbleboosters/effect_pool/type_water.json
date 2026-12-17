@@ -51,6 +51,16 @@
     {
       "effect": "fishing_lure",
       "weight": 4
+    },
+    {
+      "effect": "potion_ice_resistance",
+      "weight": 2,
+      "min_rarity": "ultra_rare"
+    },
+    {
+      "effect": "potion_anglers_luck",
+      "weight": 2,
+      "min_rarity": "ultra_rare"
     }
   ]
 }

@@ -38,6 +38,26 @@
       "effect": "shiny_chance_ice",
       "weight": 3,
       "foil_only": true
+    },
+    {
+      "effect": "potion_warmhearted",
+      "weight": 2,
+      "min_rarity": "ultra_rare"
+    },
+    {
+      "effect": "potion_ice_resistance",
+      "weight": 2,
+      "min_rarity": "ultra_rare"
+    },
+    {
+      "effect": "potion_hearthwarmth",
+      "weight": 2,
+      "min_rarity": "ultra_rare"
+    },
+    {
+      "effect": "potion_cozy",
+      "weight": 2,
+      "min_rarity": "ultra_rare"
     }
   ]
 }

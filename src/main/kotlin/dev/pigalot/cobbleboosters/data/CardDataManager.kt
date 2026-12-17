@@ -78,6 +78,7 @@ object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(
             trainerJson = read("trainer_card"),
             itemCardJson = read("item_card"),
             perkJson = read("perk"),
+            modLoaded = net.fabricmc.loader.api.FabricLoader.getInstance()::isModLoaded,
         )
 
         val settings = read("economy")[parseId("default")]
@@ -89,6 +90,9 @@ object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(
         val sync = EconomySyncPayload(settings?.toString() ?: "{}", json(foils), json(metas), json(addons))
 
         errors.forEach { CobbleBoosters.LOGGER.error("Card data: {}", it) }
+        if (set.skipped.isNotEmpty()) {
+            CobbleBoosters.LOGGER.info("Card data: {} files left out because a mod they need isn't installed: {}", set.skipped.size, set.skipped)
+        }
         CobbleBoosters.LOGGER.info(
             "Card data loaded: {} rarities, {} effects, {} perks, {} pools, {} boosters, {} card drop rules, {} trainer cards, {} item cards, " +
                 "{} finishes, {} meta cards, {} binder add-ons ({} errors)",

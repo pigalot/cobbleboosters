@@ -38,6 +38,26 @@
       "effect": "shiny_chance_normal",
       "weight": 3,
       "foil_only": true
+    },
+    {
+      "effect": "potion_nourishment",
+      "weight": 2,
+      "min_rarity": "ultra_rare"
+    },
+    {
+      "effect": "potion_comfort",
+      "weight": 2,
+      "min_rarity": "ultra_rare"
+    },
+    {
+      "effect": "potion_feast",
+      "weight": 2,
+      "min_rarity": "ultra_rare"
+    },
+    {
+      "effect": "potion_rested",
+      "weight": 2,
+      "min_rarity": "ultra_rare"
     }
   ]
 }

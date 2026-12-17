@@ -38,6 +38,11 @@
       "effect": "shiny_chance_electric",
       "weight": 3,
       "foil_only": true
+    },
+    {
+      "effect": "potion_magnetism",
+      "weight": 2,
+      "min_rarity": "ultra_rare"
     }
   ]
 }

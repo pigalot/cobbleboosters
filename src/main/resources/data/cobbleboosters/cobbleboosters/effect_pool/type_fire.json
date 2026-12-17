@@ -38,6 +38,16 @@
       "effect": "shiny_chance_fire",
       "weight": 3,
       "foil_only": true
+    },
+    {
+      "effect": "potion_warmhearted",
+      "weight": 2,
+      "min_rarity": "ultra_rare"
+    },
+    {
+      "effect": "potion_hearthwarmth",
+      "weight": 2,
+      "min_rarity": "ultra_rare"
     }
   ]
 }
