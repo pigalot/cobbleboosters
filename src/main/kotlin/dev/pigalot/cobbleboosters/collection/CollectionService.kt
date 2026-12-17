@@ -248,9 +248,6 @@ object CollectionService {
         sent.remove(player)
     }
 
-    /** The owner and revision of each section [player]'s client holds. For tests. */
-    fun sentTo(player: UUID): Map<Boolean, Pair<UUID, Int>> = sent[player]?.toMap() ?: emptyMap()
-
     private val NO_TEAM = UUID(0, 0)
 
     /** Totals and counts for the binder being viewed (whether or not it is worn). */

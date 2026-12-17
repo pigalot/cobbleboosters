@@ -162,7 +162,7 @@ class BoosterRevealScreen(booster: ResourceLocation, pulled: List<ItemStack>) : 
             if (revealed(i)) {
                 CardItemRenderer.drawFace(stack, pose, graphics.bufferSource(), LightTexture.FULL_BRIGHT)
                 graphics.flush()
-                CardItemRenderer.drawText(stack, graphics, font)
+                CardItemRenderer.drawText(stack, graphics)
             } else {
                 CardRenderer.renderBack(pose, graphics.bufferSource(), LightTexture.FULL_BRIGHT, facingViewer = true)
                 graphics.flush()

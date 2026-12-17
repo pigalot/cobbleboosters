@@ -28,7 +28,7 @@ class CardPreviewTooltip(private val stack: ItemStack) : ClientTooltipComponent 
         CardItemRenderer.drawFace(stack, pose, graphics.bufferSource(), LightTexture.FULL_BRIGHT)
         graphics.flush()
         Lighting.setupFor3DItems()
-        CardItemRenderer.drawText(stack, graphics, font)
+        CardItemRenderer.drawText(stack, graphics)
         pose.popPose()
     }
 }

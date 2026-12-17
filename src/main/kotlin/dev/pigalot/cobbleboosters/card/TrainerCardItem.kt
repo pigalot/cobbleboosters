@@ -9,7 +9,6 @@ import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.TooltipFlag
 import java.util.Optional
-import kotlin.random.Random
 
 /**
  * The item for hand-designed cards: trainer cards and item cards (see [CustomCardKind]). The card's data component
@@ -89,9 +88,9 @@ class TrainerCardItem(properties: Properties, val kind: CustomCardKind = CustomC
         /** Description lines may be lang keys; plain text is shown as is. */
         fun textOrKey(s: String): Component = Component.translatableWithFallback(s, s)
 
-        fun create(id: ResourceLocation, kind: CustomCardKind = CustomCardKind.TRAINER, random: Random = Random.Default): ItemStack? {
+        fun create(id: ResourceLocation, kind: CustomCardKind = CustomCardKind.TRAINER): ItemStack? {
             val def = kind.definitions()[id] ?: return null
-            return stack(TrainerCardData.roll(def, random), kind)
+            return stack(TrainerCardData.of(def), kind)
         }
 
         fun stack(data: TrainerCardData, kind: CustomCardKind = CustomCardKind.TRAINER): ItemStack =

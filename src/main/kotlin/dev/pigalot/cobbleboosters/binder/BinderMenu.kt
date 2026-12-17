@@ -8,7 +8,6 @@ import io.netty.buffer.ByteBuf
 import net.minecraft.core.NonNullList
 import net.minecraft.network.codec.ByteBufCodecs
 import net.minecraft.network.codec.StreamCodec
-import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.Container
 import net.minecraft.world.SimpleContainer
 import net.minecraft.world.entity.player.Inventory
@@ -385,5 +384,4 @@ class BinderMenu private constructor(
     }
 
     /** The player who has this menu open (server side). */
-    val serverPlayer: ServerPlayer? get() = playerInventory.player as? ServerPlayer
 }

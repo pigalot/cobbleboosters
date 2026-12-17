@@ -44,11 +44,7 @@ class PokemonCardItem(properties: Properties) : Item(properties) {
         CardStatusText.statusLine(CardStatus.of(stack))?.let { tooltip += it }
 
         val effects = CardStatusText.effectLines(CardValues.card(data).effects, stack) { effect, line ->
-            if (CardDisplayRegistry.isActive(effect.effect)) {
-                line.withStyle { it.withColor(CardStatusText.effectColor(effect.effect)) }
-            } else {
-                line.append(Component.translatable("tooltip.cobbleboosters.effect_inactive")).withStyle(ChatFormatting.DARK_GRAY)
-            }
+            line.withStyle { it.withColor(CardStatusText.effectColor(effect.effect)) }
         }
         // Effects, then the note that explains them.
         if (effects.isNotEmpty()) {

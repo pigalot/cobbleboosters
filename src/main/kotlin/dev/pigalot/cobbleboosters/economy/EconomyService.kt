@@ -236,7 +236,7 @@ object EconomyService {
         val meta = CardDataManager.economy.metaCards[id] ?: return Outcome.Fail("disabled")
         val cost = meta.dustCost ?: return Outcome.Fail("disabled")
         if (!spend(player, cost)) return Outcome.Fail("no_dust", listOf(cost))
-        return Outcome.Ok(TrainerCardItem.stack(TrainerCardData.roll(meta.card, random), CustomCardKind.META))
+        return Outcome.Ok(TrainerCardItem.stack(TrainerCardData.of(meta.card), CustomCardKind.META))
     }
 
     /** Merges the Pokémon cards in [stacks] (all must be the same species and rarity); consumes them on success. */

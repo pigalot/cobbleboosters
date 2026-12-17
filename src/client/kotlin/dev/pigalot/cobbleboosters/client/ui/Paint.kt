@@ -14,8 +14,6 @@ import kotlin.math.sqrt
  */
 object Palette {
     const val BACK = 0xFF2F2F2F.toInt()
-    const val DEEP = 0xFF262626.toInt()
-    const val WELL = 0xFF3D3D3D.toInt()
     const val MID = 0xFF4B4B4B.toInt()
     const val PLATE = 0xFF676767.toInt()
     const val PLATE_LOW = 0xFF5E5E5E.toInt()

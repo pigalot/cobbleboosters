@@ -7,7 +7,6 @@ import io.netty.buffer.ByteBuf
 import net.minecraft.network.codec.ByteBufCodecs
 import net.minecraft.network.codec.StreamCodec
 import net.minecraft.resources.ResourceLocation
-import kotlin.random.Random
 
 /**
  * The data component on a trainer or item card item: which card, its rarity and its effects. The values are the
@@ -32,8 +31,7 @@ data class TrainerCardData(val trainer: ResourceLocation, val rarity: ResourceLo
             ::TrainerCardData,
         )
 
-        /** A card of [def]: its effects at their fixed values. ([random] is unused; kept for callers that pass one.) */
-        @Suppress("UNUSED_PARAMETER")
-        fun roll(def: TrainerCardDefinition, random: Random) = TrainerCardData(def.id, def.rarity, def.effects.map { CardEffect(it.effect, it.value) })
+        /** A card of [def]: its effects at their fixed values. */
+        fun of(def: TrainerCardDefinition) = TrainerCardData(def.id, def.rarity, def.effects.map { CardEffect(it.effect, it.value) })
     }
 }

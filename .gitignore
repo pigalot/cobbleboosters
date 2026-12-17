@@ -43,3 +43,4 @@ bin/
 ### Dev runs ###
 run/
 
+logs/

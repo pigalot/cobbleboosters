@@ -64,7 +64,7 @@ class BoosterOpener(
                         else -> data.trainerCards
                     }
                     pickTrainer(slot, defs, booster.duplicates, usedTrainers, random)?.let { def ->
-                        val rolled = TrainerCardData.roll(def, random)
+                        val rolled = TrainerCardData.of(def)
                         cards += when {
                             slot.itemCard -> PulledCard.Item(rolled)
                             slot.metaCard -> PulledCard.Meta(rolled)

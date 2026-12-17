@@ -5,7 +5,6 @@ import dev.pigalot.cobbleboosters.card.CustomCardKind
 import dev.pigalot.cobbleboosters.client.ClientConfig
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry
-import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.renderer.MultiBufferSource
 import net.minecraft.world.item.ItemDisplayContext
@@ -53,7 +52,7 @@ object CardItemRenderer : BuiltinItemRendererRegistry.DynamicItemRenderer {
     }
 
     /** Text layer for GUI views of any card kind (tooltip preview, reveal screen), drawn through the GUI's buffers. */
-    fun drawText(stack: ItemStack, graphics: GuiGraphics, @Suppress("UNUSED_PARAMETER") font: Font) {
+    fun drawText(stack: ItemStack, graphics: GuiGraphics) {
         CardRenderer.renderStackText(stack, graphics.pose(), graphics.bufferSource(), net.minecraft.client.renderer.LightTexture.FULL_BRIGHT)
         graphics.flush()
     }

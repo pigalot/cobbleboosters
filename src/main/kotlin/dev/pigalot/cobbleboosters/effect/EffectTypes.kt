@@ -12,9 +12,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier
 /**
  * Effect types: the code side of effects. Data files pick one with `"type"`.
  *
- * A type is *active* when code applies it. Types in [PLANNED] can already be used in data (they roll,
- * show on cards and add up in the binder) but do nothing until their hook is written. Any other type is
- * rejected when data loads, to catch typos.
+ * Every type in [ACTIVE] is applied by code. Any other type is rejected when data loads, to catch typos.
  */
 object EffectTypes {
     /** Vanilla attribute modifier. Params: `attribute`, `operation`. */
@@ -104,8 +102,6 @@ object EffectTypes {
 
     val POKEMON_TYPES: Set<ResourceLocation> = setOf(BATTLE, POKEMON_EXPERIENCE, EXP_SHARE, EV_GAIN, FRIENDSHIP_GAIN, COSMETIC)
 
-    val PLANNED: Set<ResourceLocation> = emptySet()
-
     val ACTIVE: Set<ResourceLocation> = setOf(
         ATTRIBUTE,
         MOB_EFFECT,
@@ -122,8 +118,6 @@ object EffectTypes {
         FISHING_LURE,
         GEAR_REPAIR,
     ) + POKEMON_TYPES
-
-    fun isActive(type: ResourceLocation) = type in ACTIVE
 
     fun isPokemonEffect(type: ResourceLocation) = type in POKEMON_TYPES
 
@@ -152,7 +146,7 @@ object EffectTypes {
                 }
                 else -> "cosmetic effect needs \"kind\": particles, glow or aspect"
             }
-            in ACTIVE, in PLANNED -> null
+            in ACTIVE -> null
             else -> "unknown effect type ${def.type}"
         }
     } catch (e: Exception) {

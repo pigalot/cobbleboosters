@@ -1,7 +1,6 @@
 package dev.pigalot.cobbleboosters.data
 
 import dev.pigalot.cobbleboosters.CobbleBoosters
-import dev.pigalot.cobbleboosters.effect.EffectTypes
 import io.netty.buffer.ByteBuf
 import net.minecraft.network.RegistryFriendlyByteBuf
 import net.minecraft.network.chat.Component
@@ -25,13 +24,15 @@ data class RarityDisplay(val id: ResourceLocation, val order: Int, val color: In
     }
 }
 
-data class EffectDisplay(val id: ResourceLocation, val percent: Boolean, val active: Boolean, val type: ResourceLocation = id) {
+data class EffectDisplay(val id: ResourceLocation, val percent: Boolean, val type: ResourceLocation = id) {
     companion object {
         val STREAM_CODEC: StreamCodec<ByteBuf, EffectDisplay> = StreamCodec.composite(
-            ResourceLocation.STREAM_CODEC, EffectDisplay::id,
-            ByteBufCodecs.BOOL, EffectDisplay::percent,
-            ByteBufCodecs.BOOL, EffectDisplay::active,
-            ResourceLocation.STREAM_CODEC, EffectDisplay::type,
+            ResourceLocation.STREAM_CODEC,
+            EffectDisplay::id,
+            ByteBufCodecs.BOOL,
+            EffectDisplay::percent,
+            ResourceLocation.STREAM_CODEC,
+            EffectDisplay::type,
             ::EffectDisplay,
         )
     }
@@ -228,7 +229,7 @@ object CardDisplayRegistry {
         val species = runCatching { dev.pigalot.cobbleboosters.booster.SpeciesCatalog.all }.getOrDefault(emptyList())
         return CardDisplaySyncPayload(
             set.rarities.map { RarityDisplay(it.id, it.order, it.color, it.symbol) },
-            set.effects.values.map { EffectDisplay(it.id, it.format == ValueFormat.PERCENT, EffectTypes.isActive(it.type), it.type) },
+            set.effects.values.map { EffectDisplay(it.id, it.format == ValueFormat.PERCENT, it.type) },
             set.boosters.values.map { b ->
                 BoosterDisplay(b.id, b.name ?: "", b.color, b.cardCount, opener.cover(b, species)?.toString() ?: "")
             },
@@ -329,8 +330,6 @@ object CardDisplayRegistry {
             text,
         )
     }
-
-    fun isActive(id: ResourceLocation) = effects[id]?.active ?: (id in perks)
 
     fun formatValue(value: Double, percent: Boolean): String {
         val v = if (percent) value * 100 else value

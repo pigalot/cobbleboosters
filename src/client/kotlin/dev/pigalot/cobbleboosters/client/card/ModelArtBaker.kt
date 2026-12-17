@@ -92,7 +92,7 @@ object ModelArtBaker {
         return lookup(key)
     }
 
-    fun clear(@Suppress("UNUSED_PARAMETER") manager: ResourceManager? = null) {
+    fun clear() {
         RenderSystem.recordRenderCall {
             cache.values.forEach(::release)
             cache.clear()
