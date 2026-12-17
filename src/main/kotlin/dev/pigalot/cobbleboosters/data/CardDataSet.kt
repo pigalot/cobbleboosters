@@ -187,6 +187,7 @@ class CardDataSet(
     /** Files left out because a mod they need (`requires`) isn't installed, as "kind id". Not errors. */
     val skipped: List<String> = emptyList(),
     val boosterSources: List<BoosterSource> = emptyList(),
+    val traderOffers: List<TraderOffer> = emptyList(),
 ) {
     val rarities: List<Rarity> = rarities.sortedBy { it.order }
     val raritiesById: Map<ResourceLocation, Rarity> = this.rarities.associateBy { it.id }
@@ -225,7 +226,7 @@ class CardDataSet(
         if (bad.isEmpty()) return this
         bad.forEach { (id, meta) -> errors += "booster $id: unknown meta card $meta" }
         val kept = boosters - bad.map { it.first }.toSet()
-        return CardDataSet(rarities, effects, pools, rules, kept, cardDrops, trainerCards, itemCards, perks, skipped, boosterSources)
+        return CardDataSet(rarities, effects, pools, rules, kept, cardDrops, trainerCards, itemCards, perks, skipped, boosterSources, traderOffers)
     }
 
     companion object {
@@ -251,6 +252,9 @@ class CardDataSet(
             itemCardJson: Map<ResourceLocation, JsonElement> = emptyMap(),
             perkJson: Map<ResourceLocation, JsonElement> = emptyMap(),
             modLoaded: (String) -> Boolean = { true },
+            traderOfferJson: Map<ResourceLocation, JsonElement> = emptyMap(),
+            /** Whether an item id exists (trader offers); the default trusts every id, for tests without the game. */
+            itemExists: (ResourceLocation) -> Boolean = { true },
         ): CardDataSet {
             val skipped = mutableListOf<String>()
             // Ids left out for a missing mod, by kind: things that use them are left out quietly too.
@@ -370,8 +374,10 @@ class CardDataSet(
 
             val cardDrops = each("card_drop", cardDropJson) { id, o -> CardDropRule.parse(id, o, rarityIds) }
             val boosterSources = each("booster_source", boosterSourceJson) { id, o -> BoosterSource.parse(id, o, boosters.keys) }
+            val customIds = mapOf("trainer_card" to trainerCards.keys, "item_card" to itemCards.keys)
+            val traderOffers = each("trader_offer", traderOfferJson) { id, o -> TraderOffer.parse(id, o, rarityIds, boosters.keys, customIds, itemExists) }
 
-            return CardDataSet(rarities, effects, pools, rules, boosters, cardDrops, trainerCards, itemCards, perks, skipped, boosterSources)
+            return CardDataSet(rarities, effects, pools, rules, boosters, cardDrops, trainerCards, itemCards, perks, skipped, boosterSources, traderOffers)
         }
 
         /**

@@ -342,6 +342,31 @@ Where boosters drop, besides commands, quest rewards and shops. Two kinds:
 
 The mod ships the sources Cobblemon Cards had: chests (2%; tables that other chest tables pull in, such as trial chamber vault rewards, are excluded so one chest can't roll twice) and CobbledGacha capsules (1% to 5% by capsule, only when CobbledGacha is installed). It also ships `npc_battles` turned off (`"chance": 0`), because player-placed trainers such as battle clones could be farmed; give it a chance in a datapack to use it. To turn a source off, put a file at the same path in a datapack with `"chance": 0`.
 
+## Wandering trader offers: `trader_offer/<name>.json`
+
+Offers added to wandering traders. Vanilla can't add trader offers from a datapack, so the mod does it: each new trader gets its vanilla trades as usual, then for each file `rolls` tries with `chance` each of one more offer. Vanilla trades are never replaced. A trader gets its offers once, the first time it is in a world (also after `/summon`), and is tagged `cobbleboosters_offers`.
+
+```json
+{ "rolls": 3, "chance": 0.35,
+  "sells": { "card": { "rarity": { "common": 450, "uncommon": 300, "rare": 150 } } },
+  "prices": { "common": { "item": "cobbleboosters:card_dust", "count": [1, 2] },
+              "uncommon": { "item": "cobbleboosters:card_dust", "count": [2, 3] },
+              "rare": [ { "item": "cobbleboosters:card_dust", "count": 64 }, { "item": "minecraft:emerald", "count": 4 } ] },
+  "max_uses": 1, "xp": 1 }
+```
+
+| Field | Meaning |
+|---|---|
+| `rolls` | Tries per trader, 0 to 16. Default 1. |
+| `chance` | Chance each try gives an offer, 0 to 1. Default 1. |
+| `sells` | One of: `card` (a random Pokémon card; `rarity` weights, or `min_rarity` / `max_rarity`, as in booster slots), `booster` (booster id to weight, patterns allowed as in booster sources), `trainer_card`, `item_card` or `meta_card` (an id), or `item` (an item id, with `count`). |
+| `price` | What it costs: one cost or a list of two (the trader's two input slots). A cost is `item` and `count` (1 to 64, or a `[min, max]` range rolled for each offer). |
+| `prices` | For `card` offers: the price by the card's rarity. A rarity not listed uses `price`. |
+| `max_uses` | How many times it can be bought before the trader runs out. Default 1. |
+| `xp` | Default 1. `price_multiplier`: how demand raises the price, default 0.05. |
+
+The mod ships `cards.json`, Cobblemon Cards' card offers: on average about one card per trader, mostly commons, priced in Card Dust by rarity. To turn it off, put a file at the same path in a datapack with `"rolls": 0`.
+
 ## Selectors
 
 Pools, rules, boosters and drops pick species with a selector.

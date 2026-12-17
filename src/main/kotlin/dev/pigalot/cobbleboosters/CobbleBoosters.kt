@@ -14,6 +14,7 @@ import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.data.CardDisplaySyncPayload
 import dev.pigalot.cobbleboosters.economy.EconomyService
 import dev.pigalot.cobbleboosters.economy.EconomySyncPayload
+import dev.pigalot.cobbleboosters.economy.TraderOffers
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
 import dev.pigalot.cobbleboosters.effect.CobblemonHooks
 import dev.pigalot.cobbleboosters.effect.Curses
@@ -83,6 +84,7 @@ object CobbleBoosters : ModInitializer {
         CobblemonHooks.register()
         WildHooks.register()
         WildLevel.register()
+        TraderOffers.register()
         Curses.register()
         SpawnLure.register()
         CardDrops.register()

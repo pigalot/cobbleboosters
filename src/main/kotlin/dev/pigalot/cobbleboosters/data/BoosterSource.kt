@@ -37,17 +37,11 @@ data class BoosterSource(
             return Regex(full.split('*').joinToString(".*") { Regex.escape(it) })
         }
 
-        fun parse(id: ResourceLocation, o: JsonObject, boosterIds: Set<ResourceLocation>): BoosterSource {
-            val trigger = when (val t = o.get("trigger")?.asString ?: "loot") {
-                "loot" -> Trigger.LOOT
-                "npc_battle_win" -> Trigger.NPC_BATTLE_WIN
-                else -> throw IllegalArgumentException("trigger must be loot or npc_battle_win, not \"$t\"")
-            }
-            val tables = o.getAsJsonArray("tables")?.map { pattern(it.asString) } ?: emptyList()
-            require(trigger != Trigger.LOOT || tables.isNotEmpty()) { "a loot booster source needs \"tables\"" }
-            val chance = o.get("chance")?.asDouble ?: throw IllegalArgumentException("missing \"chance\"")
-            require(chance in 0.0..1.0) { "chance must be between 0 and 1" }
-            val weights = o.getAsJsonObject("boosters") ?: throw IllegalArgumentException("missing \"boosters\"")
+        /**
+         * Booster id to weight from [weights]; a key with `*` gives that weight to each booster it matches (a key
+         * without a namespace is in [id]'s). Unknown boosters, and no positive weight, throw.
+         */
+        fun boosterWeights(id: ResourceLocation, weights: JsonObject, boosterIds: Set<ResourceLocation>): Map<ResourceLocation, Int> {
             val boosters = linkedMapOf<ResourceLocation, Int>()
             for ((key, value) in weights.entrySet()) {
                 val weight = value.asInt
@@ -62,7 +56,21 @@ data class BoosterSource(
                     boosters[booster] = weight
                 }
             }
-            require(boosters.values.any { it > 0 }) { "\"boosters\" needs a positive weight" }
+            require(boosters.values.any { it > 0 }) { "booster weights need a positive weight" }
+            return boosters
+        }
+
+        fun parse(id: ResourceLocation, o: JsonObject, boosterIds: Set<ResourceLocation>): BoosterSource {
+            val trigger = when (val t = o.get("trigger")?.asString ?: "loot") {
+                "loot" -> Trigger.LOOT
+                "npc_battle_win" -> Trigger.NPC_BATTLE_WIN
+                else -> throw IllegalArgumentException("trigger must be loot or npc_battle_win, not \"$t\"")
+            }
+            val tables = o.getAsJsonArray("tables")?.map { pattern(it.asString) } ?: emptyList()
+            require(trigger != Trigger.LOOT || tables.isNotEmpty()) { "a loot booster source needs \"tables\"" }
+            val chance = o.get("chance")?.asDouble ?: throw IllegalArgumentException("missing \"chance\"")
+            require(chance in 0.0..1.0) { "chance must be between 0 and 1" }
+            val boosters = boosterWeights(id, o.getAsJsonObject("boosters") ?: throw IllegalArgumentException("missing \"boosters\""), boosterIds)
             return BoosterSource(
                 id = id,
                 tables = tables,

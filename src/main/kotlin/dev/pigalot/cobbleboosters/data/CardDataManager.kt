@@ -11,6 +11,7 @@ import dev.pigalot.cobbleboosters.economy.EconomySyncPayload
 import dev.pigalot.cobbleboosters.effect.EffectTypes
 import net.fabricmc.fabric.api.resource.IdentifiableResourceReloadListener
 import net.fabricmc.loader.api.FabricLoader
+import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.resources.FileToIdConverter
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.packs.resources.ResourceManager
@@ -82,6 +83,8 @@ object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(
             itemCardJson = read("item_card"),
             perkJson = read("perk"),
             modLoaded = FabricLoader.getInstance()::isModLoaded,
+            traderOfferJson = read("trader_offer"),
+            itemExists = BuiltInRegistries.ITEM::containsKey,
         )
 
         val settings = read("economy")[parseId("default")]

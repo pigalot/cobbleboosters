@@ -1,0 +1,36 @@
+{
+  "rolls": 3,
+  "chance": 0.35,
+  "sells": {
+    "card": {
+      "rarity": {
+        "common": 450,
+        "uncommon": 300,
+        "rare": 150,
+        "double_rare": 60,
+        "illustration_rare": 25,
+        "ultra_rare": 10,
+        "special_illustration_rare": 4,
+        "hyper_rare": 1
+      }
+    }
+  },
+  "prices": {
+    "common": { "item": "cobbleboosters:card_dust", "count": [1, 2] },
+    "uncommon": { "item": "cobbleboosters:card_dust", "count": [2, 3] },
+    "rare": { "item": "cobbleboosters:card_dust", "count": [5, 7] },
+    "double_rare": { "item": "cobbleboosters:card_dust", "count": [12, 16] },
+    "illustration_rare": { "item": "cobbleboosters:card_dust", "count": [24, 32] },
+    "ultra_rare": { "item": "cobbleboosters:card_dust", "count": [40, 48] },
+    "special_illustration_rare": [
+      { "item": "cobbleboosters:card_dust", "count": 64 },
+      { "item": "cobbleboosters:card_dust", "count": [16, 24] }
+    ],
+    "hyper_rare": [
+      { "item": "cobbleboosters:card_dust", "count": 64 },
+      { "item": "cobbleboosters:card_dust", "count": 64 }
+    ]
+  },
+  "max_uses": 1,
+  "xp": 1
+}

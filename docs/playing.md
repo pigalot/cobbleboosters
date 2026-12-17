@@ -20,7 +20,7 @@ There are three other kinds of card:
 ## Getting cards
 
 - **Catching, defeating and killing Pokémon.** When you catch a Pokémon there is a 3% chance you get its card. It's 1.5% when you defeat one in battle, and 1% when you kill a wild one outside battle. A shiny Pokémon is five times as likely to drop its card when caught or defeated, and the card is shiny. Legendary and mythical Pokémon are three times as likely when caught.
-- **Booster packs.** Use a pack to open it. Each pack type has its own mix: one type, one generation, legendary Pokémon, trainer cards or item cards. How you get packs depends on the modpack (quests, shops, chest loot). Now and then a pack is a **God Pack**: every Pokémon card in it is rare and shiny. A **God Pack Charm** (a rare meta card) makes any pack a God Pack: use it on the pack at the Workbench's Apply tab.
+- **Booster packs.** Use a pack to open it. Each pack type has its own mix: one type, one generation, legendary Pokémon, trainer cards or item cards. How you get packs depends on the modpack (quests, shops, chest loot). Wandering traders also sell the odd card for Card Dust. Now and then a pack is a **God Pack**: every Pokémon card in it is rare and shiny. A **God Pack Charm** (a rare meta card) makes any pack a God Pack: use it on the pack at the Workbench's Apply tab.
 - **Crafting with dust** at a Card Workbench (below).
 
 ## The binder

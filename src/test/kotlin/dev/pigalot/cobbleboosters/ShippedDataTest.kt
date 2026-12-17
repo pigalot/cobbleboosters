@@ -78,9 +78,11 @@ class ShippedDataTest {
             itemCardJson = read("item_card"),
             perkJson = read("perk"),
             boosterSourceJson = read("booster_source"),
+            traderOfferJson = read("trader_offer"),
         )
         assertEquals(read("perk").size, set.perks.size)
         assertEquals(read("booster_source").size, set.boosterSources.size)
+        assertEquals(read("trader_offer").size, set.traderOffers.size)
         assertTrue(read("booster").keys.all { it in set.boosters }, "a shipped booster didn't load")
         val economy = EconomyData.build(
             settings = read("economy")[parseId("default")],

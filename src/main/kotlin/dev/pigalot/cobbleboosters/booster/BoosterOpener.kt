@@ -129,17 +129,7 @@ class BoosterOpener(
     private fun topRarity(): Rarity? = data.rarities.filter { it.weight > 0 }.maxByOrNull { it.order }
 
     /** null = let the species roll its own rarity. */
-    private fun pickRarity(spec: RaritySpec, random: Random): Rarity? {
-        spec.weights?.let { weights ->
-            val options = weights.mapNotNull { (id, w) -> data.raritiesById[id]?.let { it to w.toDouble() } }
-            return weighted(options, random) { it.second }?.first
-        }
-        if (spec.isAny) return null
-        val min = spec.min?.let { data.raritiesById[it]?.order } ?: Int.MIN_VALUE
-        val max = spec.max?.let { data.raritiesById[it]?.order } ?: Int.MAX_VALUE
-        val options = data.rarities.filter { it.order in min..max && it.weight > 0 }
-        return weighted(options, random) { it.weight.toDouble() }
-    }
+    private fun pickRarity(spec: RaritySpec, random: Random): Rarity? = spec.pick(data, random)
 
     private fun <T> weighted(items: List<T>, random: Random, weight: (T) -> Double): T? = Weighted.pick(items, random, weight)
 }

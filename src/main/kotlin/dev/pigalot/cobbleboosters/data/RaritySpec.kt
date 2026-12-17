@@ -2,6 +2,7 @@ package dev.pigalot.cobbleboosters.data
 
 import com.google.gson.JsonObject
 import net.minecraft.resources.ResourceLocation
+import kotlin.random.Random
 
 /**
  * Which rarity a card gets: picked from [weights] when they are set, else from the normal rarity weights limited to
@@ -14,6 +15,18 @@ data class RaritySpec(
 ) {
     /** True when the spec picks nothing (the species rolls its own rarity). */
     val isAny get() = weights == null && min == null && max == null
+
+    /** A rarity from this spec, or null to let the species roll its own (or when its rarities are all unknown). */
+    fun pick(data: CardDataSet, random: Random): Rarity? {
+        weights?.let { w ->
+            val options = w.mapNotNull { (id, weight) -> data.raritiesById[id]?.let { it to weight.toDouble() } }
+            return Weighted.pick(options, random) { it.second }?.first
+        }
+        if (isAny) return null
+        val lo = min?.let { data.raritiesById[it]?.order } ?: Int.MIN_VALUE
+        val hi = max?.let { data.raritiesById[it]?.order } ?: Int.MAX_VALUE
+        return Weighted.pick(data.rarities.filter { it.order in lo..hi && it.weight > 0 }, random) { it.weight.toDouble() }
+    }
 
     companion object {
         val ANY = RaritySpec()

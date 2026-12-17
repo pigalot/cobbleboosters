@@ -17,6 +17,7 @@ import dev.pigalot.cobbleboosters.data.parseId
 import dev.pigalot.cobbleboosters.economy.BinderAddonItem
 import dev.pigalot.cobbleboosters.economy.EconomyService
 import dev.pigalot.cobbleboosters.economy.Outcome
+import dev.pigalot.cobbleboosters.economy.TraderOffers
 import dev.pigalot.cobbleboosters.economy.WorkbenchMenu
 import dev.pigalot.cobbleboosters.economy.WorkbenchOpenData
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
@@ -29,9 +30,12 @@ import net.minecraft.gametest.framework.GameTestHelper
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.InteractionHand
+import net.minecraft.world.entity.EntityType
 import net.minecraft.world.entity.ai.attributes.Attributes
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.component.ItemContainerContents
+import net.minecraft.world.item.trading.MerchantOffers
+import net.minecraft.world.phys.Vec3
 import kotlin.math.abs
 
 /** The card economy in a real server: Workbench actions, dust, meta cards, add-ons, status effects, auto-dust. */
@@ -204,6 +208,34 @@ class EconomyGameTests : FabricGameTest {
             }
         ) { "god pack rarities: ${pulled.map { it.get(ModComponents.CARD)!!.rarity.path }}" }
         helper.check(pulled.all { CardStatus.of(it).shiny }) { "not every god pack card is shiny" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun wanderingTradersSellCardsOnTopOfVanillaTrades(helper: GameTestHelper) {
+        val trader = EntityType.WANDERING_TRADER.create(helper.level)!!
+        trader.moveTo(helper.absoluteVec(Vec3(1.5, 2.0, 1.5)))
+        helper.level.addFreshEntity(trader)
+        val tagged = TraderOffers.TAG in trader.tags
+        val count = trader.offers.size
+
+        // The shipped card offer, every time: a card for card dust, priced by its rarity.
+        val shipped = CardDataManager.data.traderOffers.first { it.id == parseId("cards") }
+        val list = MerchantOffers()
+        TraderOffers.addTo(list, listOf(shipped.copy(rolls = 20, chance = 1.0)), kotlin.random.Random(7))
+        trader.discard()
+        helper.check(tagged) { "the trader wasn't marked as having card offers" }
+        helper.check(count >= 6) { "the trader has $count offers: vanilla's 6 were cut" }
+        helper.check(list.size == 20) { "${list.size} of 20 card offers made" }
+        for (o in list) {
+            val card = o.result.get(ModComponents.CARD)
+            helper.check(card != null) { "a card offer sold ${o.result}" }
+            val price = shipped.priceFor(card!!.rarity)
+            val cost = o.baseCostA
+            helper.check(cost.item == ModItems.CARD_DUST && cost.count in price[0].min..price[0].max) {
+                "a ${card.rarity.path} card costs $cost"
+            }
+        }
         helper.succeed()
     }
 
