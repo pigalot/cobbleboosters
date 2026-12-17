@@ -138,3 +138,7 @@ The test server sometimes logs a `ConcurrentModificationException` from chunk un
 - One feature or fix per commit.
 - The first line says what changed, in under about 70 characters, with a short body if needed.
 - Run `./gradlew build` and `./gradlew runGametest` before committing.
+
+## Generated docs
+
+`docs/reference.md` lists every id in the shipped data. After changing data files, regenerate it with `python tools/reference.py`; the unit test `ShippedDataTest` fails while it is out of date.

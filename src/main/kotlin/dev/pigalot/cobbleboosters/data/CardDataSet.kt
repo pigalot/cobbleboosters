@@ -473,7 +473,9 @@ class CardDataSet(
         private class Skipped : Exception()
 
         /** `"requires": ["farmersdelight"]` (or one string): every listed mod must be installed. */
+        /** False for a file with `"disabled": true` (a datapack switching a shipped file off) or a `requires` mod missing. */
         private fun requirementsMet(o: JsonObject, modLoaded: (String) -> Boolean): Boolean {
+            if (o.get("disabled")?.asBoolean == true) return false
             val req = o.get("requires") ?: return true
             val mods = if (req.isJsonArray) req.asJsonArray.map { it.asString } else listOf(req.asString)
             return mods.all(modLoaded)

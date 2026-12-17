@@ -316,6 +316,8 @@ data class EconomyData(
         ): EconomyData {
             fun <T> each(kind: String, map: Map<ResourceLocation, JsonElement>, f: (ResourceLocation, JsonObject) -> T): Map<ResourceLocation, T> =
                 map.mapNotNull { (id, json) ->
+                    // `"disabled": true` switches a shipped file off from a datapack.
+                    if (json.isJsonObject && json.asJsonObject.get("disabled")?.asBoolean == true) return@mapNotNull null
                     try {
                         id to f(id, json.asJsonObject)
                     } catch (e: Exception) {

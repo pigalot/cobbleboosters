@@ -102,7 +102,7 @@ object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(
 
         errors.forEach { CobbleBoosters.LOGGER.error("Card data: {}", it) }
         if (set.skipped.isNotEmpty()) {
-            CobbleBoosters.LOGGER.info("Card data: {} files left out because a mod they need isn't installed: {}", set.skipped.size, set.skipped)
+            CobbleBoosters.LOGGER.info("Card data: {} files left out (switched off, or a mod they need isn't installed): {}", set.skipped.size, set.skipped)
         }
         CobbleBoosters.LOGGER.info(
             "Card data loaded: {} rarities, {} effects, {} perks, {} pools, {} boosters, {} card drop rules, {} trainer cards, {} item cards, " +

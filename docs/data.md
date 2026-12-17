@@ -1,6 +1,6 @@
 # Card data reference
 
-This page is for modpack and datapack makers. It describes every JSON file that defines cards, effects, boosters and card drops. Dust, crafting, grading, finishes, meta cards and binder add-ons are in [economy.md](economy.md). Server settings are in [server.md](server.md).
+This page is for modpack and datapack makers. It describes every JSON file that defines cards, effects, boosters and card drops. Dust, crafting, grading, finishes, meta cards and binder add-ons are in [economy.md](economy.md). Server settings are in [server.md](server.md). **Every id the mod ships** (all effects with their names, types, values and caps, perks, pools, boosters, cards, finishes) is listed in [reference.md](reference.md).
 
 ## How data loads
 
@@ -11,6 +11,24 @@ Files live in a datapack under `data/<namespace>/cobbleboosters/<folder>/<name>.
 - Run `/reload` after editing. A file with a mistake is skipped and the reason is logged as `Card data: <folder> <id>: <problem>`; everything else still loads.
 - `/cobbleboosters pools <species>` shows what a species can roll at each rarity, so you can check your edits.
 - Any file, and any effect pool entry, can say `"requires": ["farmersdelight"]` (mod ids, or one string). Without those mods it is left out quietly, and so is anything that uses it: pool entries, perks, trainer and item cards. The log lists what was left out. The mod's effects from other mods (potions from Farmer's Delight, Farm & Charm, Frostiful, Tough As Nails, Wintertide, Seasons Greetings, Artifacts, APS Plants and Ranged Weapon API; attributes from Artifacts and Thermoo) use this, so they only appear in packs that have those mods.
+
+### Changing the defaults
+
+Everything the mod ships can be changed without touching the jar:
+
+| To... | Do this |
+|---|---|
+| Change a shipped file (an effect's value or cap, a booster, a pool, a card) | Put a file at the same path in a datapack (`data/cobbleboosters/cobbleboosters/effect/luck.json`). It replaces the shipped file entirely, so copy the original and edit it. |
+| Switch a shipped file off | Override it with `{ "disabled": true }`. Works for every folder here and in [economy.md](economy.md). Anything that uses it (pool entries, cards) is left out quietly. |
+| Stop an effect appearing on new cards but keep it working on old ones | Override the pools that list it without that entry ([reference.md](reference.md#effects) shows which pools). |
+| Retire an effect, card or booster players already own | A `remap` file ([below](#retiring-ids-remapnamejson)). |
+| Change dust, crafting, merging, grading, shiny, card forms | Override `economy/default.json` (one file: copy it whole). A section with `"enabled": false` is off. |
+| Turn off chest boosters, trader offers, NPC battle boosters | Override the file with `"chance": 0` (or `"rolls": 0` for trader offers), or `"disabled": true`. |
+| Change how Cobblemon Cards items convert | Override `legacy/cobblemon_cards.json` ([migration.md](migration.md)). |
+| Change binder tiers, stacking, perks, lures, collection limits, item card limits | The server config `config/cobbleboosters.json` ([server.md](server.md)). |
+| Change card art, frames, foils, booster art | A resource pack ([resource-packs.md](resource-packs.md)). |
+
+Run `/reload` after a datapack change. A mistake in a file is logged (`Card data: ...`) and only that file, or that entry, is left out.
 
 Effect values are fixed by data, not rolled: two cards with the same effect, rarity, grade and finish always have the same value. A card stores which effects it has; their values are looked up from the effect files, so changing a value applies to cards players already have.
 

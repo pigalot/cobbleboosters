@@ -1,0 +1,36 @@
+# Changelog
+
+## 0.2.0
+
+First public release. CobbleBoosters replaces Cobblemon Cards and Cobblemon Cards Plus, and converts their items (see [docs/migration.md](docs/migration.md)).
+
+**Compatibility:** the client and the server must run the same version. Cards and two network packets carry more data than 0.1.0 (card forms, god packs, player switches).
+
+### Cards and binders
+- Pokémon cards for every Cobblemon species, with rarities, effects and perks from data; values come from data, so balance changes apply to cards players already own.
+- Trainer cards, item cards (effects for one party Pokémon) and meta cards (change another card or a booster).
+- Regional form cards (Alolan, Galarian, Hisuian, Paldean): the form's model, name and types, stronger effects; cards dropped by a regional Pokémon keep its form. Mega cards are ready but off until a pack adds Mega models.
+- Binders worn as an accessory, in tiers, with pages of pockets, trainer and item slots, and add-ons; a personal and team collection.
+- Binder switches for card spawns, potion effects and wild Pokémon changes.
+- Curses as options (not in the shipped pools): Curse of Binder, weak arms, rain and storm, negative potions and attributes.
+
+### Effects
+- 257 effects: attributes, potion effects (including the pack's mods), catch rate, shiny chance, EXP, card drops, spawn lures by type, lure rarity, wild size and level (Humongo, Teensy), hidden abilities, perfect IVs, extra drops, fishing, gear repair, and battle, EXP, EV, friendship and cosmetic effects for item cards. The full list is in [docs/reference.md](docs/reference.md).
+
+### Boosters and economy
+- Data-driven boosters and booster generators (one per generation and type), with art and a reveal screen.
+- God packs (1% per booster) and the God Pack Charm.
+- Boosters in chest loot and CobbledGacha capsules; optional boosters for NPC battle wins.
+- Wandering traders sell cards for Card Dust.
+- Dust, random and Pokédex crafting, merging, trade-ups, grading, finishes and auto-dust, all set in data.
+
+### For pack makers and admins
+- Every default can be overridden or switched off (`"disabled": true`) from a datapack; see [docs/data.md](docs/data.md#changing-the-defaults).
+- `remap` data retires an effect, perk, card or booster and swaps it for another on cards players already own.
+- `legacy` data sets how Cobblemon Cards items convert.
+- Server config for binder tiers, stacking, perks, lures, wild effects, collections and item cards.
+- JEI plugin, resource pack support for card, frame, foil and booster art, and lured Pokémon tagged `cobbleboosters_lured`.
+
+## 0.1.0
+
+Internal test builds.
