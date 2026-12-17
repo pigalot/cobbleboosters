@@ -1,0 +1,6 @@
+{
+  "type": "cobbleboosters:hidden_ability",
+  "format": "percent",
+  "cap": 0.25,
+  "value": 0.01
+}

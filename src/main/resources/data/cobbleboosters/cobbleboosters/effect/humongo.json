@@ -1,0 +1,7 @@
+{
+  "type": "cobbleboosters:wild_size",
+  "scale": 1.5,
+  "format": "percent",
+  "cap": 0.5,
+  "value": 0.02
+}

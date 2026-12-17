@@ -48,6 +48,30 @@
     {
       "perk": "mentor",
       "weight": 2
+    },
+    {
+      "effect": "humongo",
+      "weight": 1,
+      "min_rarity": "uncommon"
+    },
+    {
+      "effect": "teensy",
+      "weight": 1,
+      "min_rarity": "uncommon"
+    },
+    {
+      "effect": "item_drop",
+      "weight": 2
+    },
+    {
+      "effect": "hidden_ability",
+      "weight": 1,
+      "min_rarity": "rare"
+    },
+    {
+      "effect": "perfect_ivs",
+      "weight": 1,
+      "min_rarity": "double_rare"
     }
   ]
 }

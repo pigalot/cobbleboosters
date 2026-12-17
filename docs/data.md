@@ -68,6 +68,14 @@ These come from Pokémon cards and trainer cards in the worn binder.
 | `cobbleboosters:spawn_lure` | | Chance per lure attempt to spawn a wild Pokémon nearby. Timing and limits are server config. |
 | `cobbleboosters:card_drop_chance` | optional `trigger` | Card drop chance × (1 + total); see [card drops](#card-drops-card_dropnamejson). |
 | `cobbleboosters:card_drop_luck` | optional `trigger` | Pushes dropped cards towards higher rarities: each rarity's weight × (1 + total) per rank above the lowest. |
+| `cobbleboosters:wild_size` | `scale` (required, e.g. 1.5) | Chance that a wild Pokémon spawned for the player is that size. Alpha Pokémon keep theirs. Ships as Humongo (1.5) and Teensy (0.6). |
+| `cobbleboosters:hidden_ability` | | Chance that a wild Pokémon spawned for the player has its hidden ability. |
+| `cobbleboosters:perfect_ivs` | optional `count` (default 1) | Chance that a wild Pokémon spawned for the player gets 31 IVs in `count` random stats. |
+| `cobbleboosters:wild_drops` | | Extra rolls of a defeated wild Pokémon's drops: 0.3 is a 30% chance of one more roll, 1.3 one more plus a 30% chance of another. |
+| `cobbleboosters:fishing_lure` | | Added to a Poké Rod's lure level on each cast, so bites come sooner (a fraction is a chance of one more level). |
+| `cobbleboosters:gear_repair` | | Durability points a minute restored to worn armour and held items, the most damaged first. |
+
+"Spawned for the player" means natural spawns around the player and Poké Rod spawns from their bobber. The shiny, size, hidden ability and IV effects take an optional `elemental_type` (the wild Pokémon's type), like catch rate; the mod ships a type shiny chance for each type as a foil effect in the type pools.
 
 ### Party effects
 

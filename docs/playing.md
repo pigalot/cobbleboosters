@@ -8,6 +8,8 @@ Each Pokémon species has one kind of card. A card has a rarity, shown by its fr
 
 Hover over a card to see its effects. Hold Shift to see the full card.
 
+Effects cover catching (catch rate, shiny chance, lures), wild Pokémon that spawn near you (Humongo or Teensy sizes, hidden abilities, perfect IVs, extra item drops), fishing with a Poké Rod, card drops, your Pokémon's EXP, your own stats and potion effects, and slowly repairing your armour and tools.
+
 Some cards carry a **perk** instead of a plain effect, such as Fire Rate Up II. A perk is a set of effects with a name and a level: the tooltip shows its name and what it does, and hovering it in the binder's Equipped list shows exactly what it gives. Rarer cards have higher levels. Cards with the same perk add their levels together, up to the perk's highest level (Fire Rate Up I and Fire Rate Up II make Fire Rate Up III). Grading, finishes and shiny don't change a perk.
 
 There are three other kinds of card:

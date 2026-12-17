@@ -70,6 +70,7 @@ object CobbleBoosters : ModInitializer {
 
         ActiveCardEffects.register()
         CobblemonHooks.register()
+        dev.pigalot.cobbleboosters.effect.WildHooks.register()
         SpawnLure.register()
         CardDrops.register()
         ItemCardBattles.register()

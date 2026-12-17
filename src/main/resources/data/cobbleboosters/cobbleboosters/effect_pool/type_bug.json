@@ -33,6 +33,11 @@
       "perk": "bug_rate_up",
       "weight": 3,
       "min_rarity": "uncommon"
+    },
+    {
+      "effect": "shiny_chance_bug",
+      "weight": 3,
+      "foil_only": true
     }
   ]
 }

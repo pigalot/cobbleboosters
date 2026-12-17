@@ -1,0 +1,7 @@
+{
+  "type": "cobbleboosters:shiny_chance",
+  "elemental_type": "water",
+  "format": "percent",
+  "cap": 1.0,
+  "value": 0.06
+}

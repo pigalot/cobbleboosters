@@ -33,6 +33,15 @@
       "perk": "steel_rate_up",
       "weight": 3,
       "min_rarity": "uncommon"
+    },
+    {
+      "effect": "shiny_chance_steel",
+      "weight": 3,
+      "foil_only": true
+    },
+    {
+      "effect": "gear_repair",
+      "weight": 3
     }
   ]
 }

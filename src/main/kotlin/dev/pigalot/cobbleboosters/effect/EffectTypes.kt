@@ -47,6 +47,30 @@ object EffectTypes {
     /** Shifts dropped cards towards rarer: each rarity's weight x (1 + total)^rank. Optional `trigger`. */
     val CARD_DROP_LUCK: ResourceLocation = parseId("card_drop_luck")
 
+    /**
+     * Chance that a wild Pokémon spawned for the player gets a different size. Param `scale` (required): its size,
+     * e.g. 1.5 for Humongo, 0.6 for Teensy. Alpha Pokémon keep theirs. Optional `elemental_type`.
+     */
+    val WILD_SIZE: ResourceLocation = parseId("wild_size")
+
+    /** Chance that a wild Pokémon spawned for the player has its hidden ability. Optional `elemental_type`. */
+    val HIDDEN_ABILITY: ResourceLocation = parseId("hidden_ability")
+
+    /**
+     * Chance that a wild Pokémon spawned for the player gets perfect IVs (31) in `count` random stats (default 1).
+     * Optional `elemental_type`.
+     */
+    val PERFECT_IVS: ResourceLocation = parseId("perfect_ivs")
+
+    /** Extra rolls of a defeated wild Pokémon's drop table: 1.3 is one extra roll, plus a 30% chance of another. */
+    val WILD_DROPS: ResourceLocation = parseId("wild_drops")
+
+    /** Added to a Poké Rod's lure level when cast (each level is about one more wait tick per tick); fractions are chances. */
+    val FISHING_LURE: ResourceLocation = parseId("fishing_lure")
+
+    /** Durability points per minute repaired on worn armour and held items, most damaged first. */
+    val GEAR_REPAIR: ResourceLocation = parseId("gear_repair")
+
     // ---- Pokémon effects: only on item cards, they act on the Pokémon in the card's party slot --------------------
 
     /**
@@ -91,6 +115,12 @@ object EffectTypes {
         SPAWN_LURE,
         CARD_DROP_CHANCE,
         CARD_DROP_LUCK,
+        WILD_SIZE,
+        HIDDEN_ABILITY,
+        PERFECT_IVS,
+        WILD_DROPS,
+        FISHING_LURE,
+        GEAR_REPAIR,
     ) + POKEMON_TYPES
 
     fun isActive(type: ResourceLocation) = type in ACTIVE
@@ -102,6 +132,10 @@ object EffectTypes {
         when (def.type) {
             ATTRIBUTE -> AttributeBinding.of(def).let { null }
             MOB_EFFECT -> mobEffect(def).let { null }
+            WILD_SIZE -> {
+                val scale = def.params.get("scale")?.asFloat
+                if (scale != null && scale > 0) null else "wild_size effect needs \"scale\" above 0"
+            }
             BATTLE -> {
                 val stat = def.params.get("stat")?.asString
                 if (stat in BATTLE_STATS) null else "battle effect needs \"stat\": one of $BATTLE_STATS"

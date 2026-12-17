@@ -56,7 +56,10 @@ object ActiveCardEffects {
         // Each player on their own tick of the second (TickSpread), not everyone on one tick.
         ServerTickEvents.END_SERVER_TICK.register { server ->
             for (player in server.playerList.players) {
-                if (TickSpread.isTurn(player, server.tickCount, INTERVAL_TICKS)) update(player)
+                if (TickSpread.isTurn(player, server.tickCount, INTERVAL_TICKS)) {
+                    update(player)
+                    WildHooks.tickRepair(player, INTERVAL_TICKS / 20.0)
+                }
             }
         }
     }

@@ -95,6 +95,15 @@ class PerkTest {
     }
 
     @Test
+    fun `an expected count of rolls averages out`() {
+        val random = Random(7)
+        assertEquals(0, dev.pigalot.cobbleboosters.effect.WildHooks.rolls(0.0, random))
+        assertEquals(2, dev.pigalot.cobbleboosters.effect.WildHooks.rolls(2.0, random))
+        val mean = (1..10_000).sumOf { dev.pigalot.cobbleboosters.effect.WildHooks.rolls(1.3, random) } / 10_000.0
+        assertEquals(1.3, mean, 0.03)
+    }
+
+    @Test
     fun `per_level multiplies one set of effects`() {
         val ember = data.perks.getValue(parseId("ember"))
         assertEquals(4, ember.maxLevel)

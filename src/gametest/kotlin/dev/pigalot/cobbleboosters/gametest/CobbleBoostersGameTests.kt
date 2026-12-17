@@ -136,6 +136,44 @@ class CobbleBoostersGameTests : FabricGameTest {
         helper.succeed()
     }
 
+    // ---- wild Pokémon and gear --------------------------------------------------------------------
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun wildSpawnEffectsApply(helper: GameTestHelper) {
+        val player = helper.player()
+        wear(player, binder(card("charmander", "common", "humongo" to 1.0, "hidden_ability" to 1.0, "perfect_ivs" to 1.0)))
+        ActiveCardEffects.update(player)
+        // Chances are capped (Humongo 50%, hidden ability 25%, perfect IVs 50%), so spawn a batch with a fixed seed.
+        val random = kotlin.random.Random(1)
+        val spawned = (1..40).map {
+            PokemonProperties.parse("charmander level=5").create().also {
+                dev.pigalot.cobbleboosters.effect.WildHooks.onWildSpawn(player, it, random)
+            }
+        }
+        val humongo = spawned.count { abs(it.scaleModifier - 1.5f) < 1e-4 }
+        val hidden = spawned.count { com.cobblemon.mod.common.pokemon.properties.HiddenAbilityProperty(true).matches(it) }
+        val perfect = spawned.count { p -> com.cobblemon.mod.common.api.pokemon.stats.Stats.PERMANENT.any { (p.ivs[it] ?: 0) == 31 } }
+        helper.check(humongo in 5..35) { "Humongo on $humongo of 40" }
+        helper.check(hidden in 1..25) { "hidden ability on $hidden of 40" }
+        helper.check(perfect in 5..40) { "a perfect IV on $perfect of 40" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun gearRepairsOverTime(helper: GameTestHelper) {
+        val player = helper.player()
+        val helmet = ItemStack(Items.IRON_HELMET).also { it.damageValue = 50 }
+        player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, helmet)
+        wear(player, binder(card("aron", "common", "gear_repair" to 20.0)))
+        ActiveCardEffects.update(player)
+        // 20 points a minute (the cap) = 2 in 6 seconds.
+        dev.pigalot.cobbleboosters.effect.WildHooks.tickRepair(player, 6.0)
+        helper.check(player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD).damageValue == 48) {
+            "helmet damage ${player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD).damageValue}, expected 48"
+        }
+        helper.succeed()
+    }
+
     // ---- binder slot -----------------------------------------------------------------------------
 
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
