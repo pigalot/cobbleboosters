@@ -1,0 +1,220 @@
+{
+  "_comment": "How Cobblemon Cards and Cobblemon Cards Plus items become CobbleBoosters items. See docs/migration.md.",
+  "items": {
+    "cobblemon-cards:card": {
+      "card": true
+    },
+    "cobblemon-cards:card_dust": {
+      "dust": 1
+    },
+    "cobblemon-cards:card_dust_pouch": {
+      "dust": 9
+    },
+    "cobblemon-cards:card_dust_sack": {
+      "dust": 81
+    },
+    "cobblemon-cards:booster_pack": {
+      "booster": "standard"
+    },
+    "cobblemon-cards:god_pack_ticket": {
+      "meta_card": "god_pack_charm"
+    },
+    "cobblemon-cards:card_cabinet": {
+      "item": "cobbleboosters:card_cabinet"
+    },
+    "cobblemon-cards:grading_station": {
+      "item": "cobbleboosters:card_workbench"
+    },
+    "cobblemon-cards:card_recycler": {
+      "item": "cobbleboosters:card_workbench"
+    },
+    "cobblemon-cards:card_restorer": {
+      "item": "cobbleboosters:card_workbench"
+    },
+    "cobblemon-cards:master_album": {
+      "binder": "netherite"
+    },
+    "cobblecards_plus:card_pack": {
+      "pack": "standard"
+    },
+    "cobblemon-cards:booster_pack_gen1": {
+      "booster": "generation_1"
+    },
+    "cobblemon-cards:booster_pack_gen2": {
+      "booster": "generation_2"
+    },
+    "cobblemon-cards:booster_pack_gen3": {
+      "booster": "generation_3"
+    },
+    "cobblemon-cards:booster_pack_gen4": {
+      "booster": "generation_4"
+    },
+    "cobblemon-cards:booster_pack_gen5": {
+      "booster": "generation_5"
+    },
+    "cobblemon-cards:booster_pack_gen6": {
+      "booster": "generation_6"
+    },
+    "cobblemon-cards:booster_pack_gen7": {
+      "booster": "generation_7"
+    },
+    "cobblemon-cards:booster_pack_gen8": {
+      "booster": "generation_8"
+    },
+    "cobblemon-cards:booster_pack_gen9": {
+      "booster": "generation_9"
+    },
+    "cobblemon-cards:booster_pack_normal": {
+      "booster": "type_normal"
+    },
+    "cobblemon-cards:booster_pack_fire": {
+      "booster": "type_fire"
+    },
+    "cobblemon-cards:booster_pack_water": {
+      "booster": "type_water"
+    },
+    "cobblemon-cards:booster_pack_grass": {
+      "booster": "type_grass"
+    },
+    "cobblemon-cards:booster_pack_electric": {
+      "booster": "type_electric"
+    },
+    "cobblemon-cards:booster_pack_ice": {
+      "booster": "type_ice"
+    },
+    "cobblemon-cards:booster_pack_fighting": {
+      "booster": "type_fighting"
+    },
+    "cobblemon-cards:booster_pack_poison": {
+      "booster": "type_poison"
+    },
+    "cobblemon-cards:booster_pack_ground": {
+      "booster": "type_ground"
+    },
+    "cobblemon-cards:booster_pack_flying": {
+      "booster": "type_flying"
+    },
+    "cobblemon-cards:booster_pack_psychic": {
+      "booster": "type_psychic"
+    },
+    "cobblemon-cards:booster_pack_bug": {
+      "booster": "type_bug"
+    },
+    "cobblemon-cards:booster_pack_rock": {
+      "booster": "type_rock"
+    },
+    "cobblemon-cards:booster_pack_ghost": {
+      "booster": "type_ghost"
+    },
+    "cobblemon-cards:booster_pack_dragon": {
+      "booster": "type_dragon"
+    },
+    "cobblemon-cards:booster_pack_steel": {
+      "booster": "type_steel"
+    },
+    "cobblemon-cards:booster_pack_fairy": {
+      "booster": "type_fairy"
+    },
+    "cobblemon-cards:booster_pack_dark": {
+      "booster": "type_dark"
+    },
+    "cobblemon-cards:leather_binder": {
+      "binder": "leather"
+    },
+    "cobblemon-cards:iron_binder": {
+      "binder": "iron"
+    },
+    "cobblemon-cards:gold_binder": {
+      "binder": "gold"
+    },
+    "cobblemon-cards:diamond_binder": {
+      "binder": "diamond"
+    },
+    "cobblemon-cards:netherite_binder": {
+      "binder": "netherite"
+    }
+  },
+  "rarities": {
+    "common": "common",
+    "uncommon": "uncommon",
+    "rare": "rare",
+    "epic": "double_rare",
+    "legendary": "ultra_rare",
+    "mythic": "special_illustration_rare"
+  },
+  "stats": {
+    "mining_speed": "mining_speed",
+    "movement_speed": "movement_speed",
+    "attack_damage": "attack_damage",
+    "attack_speed": "attack_speed",
+    "luck": "luck",
+    "armor": "armor",
+    "max_health": "max_health",
+    "card_drop_chance": "card_drop_chance",
+    "shiny_chance": "shiny_chance",
+    "normal_spawn": "spawn_lure_normal",
+    "fire_spawn": "spawn_lure_fire",
+    "water_spawn": "spawn_lure_water",
+    "grass_spawn": "spawn_lure_grass",
+    "electric_spawn": "spawn_lure_electric",
+    "ice_spawn": "spawn_lure_ice",
+    "fighting_spawn": "spawn_lure_fighting",
+    "poison_spawn": "spawn_lure_poison",
+    "ground_spawn": "spawn_lure_ground",
+    "flying_spawn": "spawn_lure_flying",
+    "psychic_spawn": "spawn_lure_psychic",
+    "bug_spawn": "spawn_lure_bug",
+    "rock_spawn": "spawn_lure_rock",
+    "ghost_spawn": "spawn_lure_ghost",
+    "dragon_spawn": "spawn_lure_dragon",
+    "steel_spawn": "spawn_lure_steel",
+    "fairy_spawn": "spawn_lure_fairy",
+    "dark_spawn": "spawn_lure_dark",
+    "exp_boost": "experience",
+    "catch_boost": "catch_rate",
+    "monster_egg": "spawn_lure",
+    "water_1_egg": "spawn_lure",
+    "water_2_egg": "spawn_lure",
+    "water_3_egg": "spawn_lure",
+    "bug_egg": "spawn_lure",
+    "flying_egg": "spawn_lure",
+    "field_egg": "spawn_lure",
+    "fairy_egg": "spawn_lure",
+    "grass_egg": "spawn_lure",
+    "human_like_egg": "spawn_lure",
+    "mineral_egg": "spawn_lure",
+    "amorphous_egg": "spawn_lure",
+    "ditto_egg": "spawn_lure",
+    "dragon_egg": "spawn_lure",
+    "undiscovered_egg": "spawn_lure",
+    "hp_yield": null,
+    "attack_yield": null,
+    "defence_yield": null,
+    "special_attack_yield": null,
+    "special_defence_yield": null,
+    "speed_yield": null
+  },
+  "packs": {
+    "normal_pack": "type_normal",
+    "fire_pack": "type_fire",
+    "water_pack": "type_water",
+    "grass_pack": "type_grass",
+    "electric_pack": "type_electric",
+    "ice_pack": "type_ice",
+    "fighting_pack": "type_fighting",
+    "poison_pack": "type_poison",
+    "ground_pack": "type_ground",
+    "flying_pack": "type_flying",
+    "psychic_pack": "type_psychic",
+    "bug_pack": "type_bug",
+    "rock_pack": "type_rock",
+    "ghost_pack": "type_ghost",
+    "dragon_pack": "type_dragon",
+    "steel_pack": "type_steel",
+    "fairy_pack": "type_fairy",
+    "dark_pack": "type_dark",
+    "aps_mystery": "standard"
+  },
+  "holo_finish": "cobbleboosters:holo",
+  "fill_effects": true
+}

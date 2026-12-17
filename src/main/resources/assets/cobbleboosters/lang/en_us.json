@@ -222,6 +222,8 @@
   "cobbleboosters.form.megax": "Mega %s X",
   "cobbleboosters.form.megay": "Mega %s Y",
   "cobbleboosters.form.gmax": "Gigantamax %s",
+  "tooltip.cobbleboosters.legacy": "From Cobblemon Cards: turns into a CobbleBoosters item in your inventory",
+  "message.cobbleboosters.legacy.dust": "Old card dust: +%s dust",
   "message.cobbleboosters.economy.meta.already": "The card already has that",
   "message.cobbleboosters.economy.meta.one_booster": "Use it on a single booster, not a stack",
   "message.cobbleboosters.economy.meta.needs_foil": "The card must be foil",

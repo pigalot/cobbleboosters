@@ -1,0 +1,112 @@
+package dev.pigalot.cobbleboosters.data
+
+import com.google.gson.JsonObject
+import net.minecraft.resources.ResourceLocation
+
+/**
+ * How items from Cobblemon Cards and Cobblemon Cards Plus become this mod's. Files:
+ * `data/<ns>/cobbleboosters/legacy/<name>.json`, all merged (a later file wins for the same key). See docs/migration.md.
+ */
+data class LegacyMapping(
+    /** Old item id to what it becomes. Items not listed stay as they are (and keep their data). */
+    val items: Map<ResourceLocation, Target> = emptyMap(),
+    /** Old rarity name to ours. */
+    val rarities: Map<String, ResourceLocation> = emptyMap(),
+    /** Old card stat (`fire_spawn`) to our effect; null drops it. */
+    val stats: Map<String, ResourceLocation?> = emptyMap(),
+    /** Cards Plus buff (`effect|minecraft:speed`) to our effect; null drops it. Unlisted buffs are matched by potion or attribute. */
+    val buffs: Map<String, ResourceLocation?> = emptyMap(),
+    /** Cards Plus pack id to booster. */
+    val packs: Map<String, ResourceLocation> = emptyMap(),
+    /** Old custom card (`custom_...`) to a trainer card. */
+    val customCards: Map<String, ResourceLocation> = emptyMap(),
+    /** Old card form suffix (`alolan`) to the Cobblemon form (`alola`). */
+    val forms: Map<String, String> = emptyMap(),
+    /** The finish an old card with a holo effect gets (null: none). */
+    val holoFinish: ResourceLocation? = null,
+    /** Whether a converted card gets more effects rolled, up to its rarity's number. */
+    val fillEffects: Boolean = true,
+) {
+    sealed interface Target {
+        data class Item(val item: ResourceLocation, val count: Int) : Target
+        data class Booster(val booster: ResourceLocation) : Target
+        data class MetaCard(val card: ResourceLocation) : Target
+        data class Binder(val tier: String) : Target
+
+        /** Dust in the player's wallet, per item. */
+        data class Dust(val amount: Int) : Target
+
+        /** An old card (Pokémon or custom). */
+        data object Card : Target
+
+        /** An old Cards Plus pack (its pack id picks the booster from `packs`). */
+        data class Pack(val fallback: ResourceLocation?) : Target
+    }
+
+    val isEmpty get() = items.isEmpty()
+
+    companion object {
+        val EMPTY = LegacyMapping()
+
+        /**
+         * Merges [files] in order. Ids are checked against [rarityIds], [effectIds] (effects; perks can't come from a
+         * single old stat) and [boosterIds]; bad entries are reported in [errors] and left out.
+         */
+        fun build(
+            files: Map<ResourceLocation, JsonObject>,
+            rarityIds: Set<ResourceLocation>,
+            effectIds: Set<ResourceLocation>,
+            boosterIds: Set<ResourceLocation>,
+            errors: MutableList<String>,
+        ): LegacyMapping {
+            val items = linkedMapOf<ResourceLocation, Target>()
+            val rarities = linkedMapOf<String, ResourceLocation>()
+            val stats = linkedMapOf<String, ResourceLocation?>()
+            val buffs = linkedMapOf<String, ResourceLocation?>()
+            val packs = linkedMapOf<String, ResourceLocation>()
+            val customCards = linkedMapOf<String, ResourceLocation>()
+            val forms = linkedMapOf<String, String>()
+            var holo: ResourceLocation? = null
+            var fill = true
+            for ((file, o) in files) {
+                fun bad(what: String) {
+                    errors += "legacy $file: $what"
+                }
+                fun checked(key: String, id: String, known: Set<ResourceLocation>): ResourceLocation? =
+                    parseId(id).takeIf { it in known } ?: null.also { bad("$key: unknown $id") }
+
+                o.getAsJsonObject("items")?.entrySet()?.forEach { (k, v) ->
+                    val old = ResourceLocation.tryParse(k) ?: return@forEach bad("items: bad id $k")
+                    try {
+                        val t = v.asJsonObject
+                        items[old] = when {
+                            t.has("booster") -> Target.Booster(checked("items.$k", t.get("booster").asString, boosterIds) ?: return@forEach)
+                            t.has("pack") -> Target.Pack(t.get("pack").takeIf { !it.isJsonNull }?.asString?.let { checked("items.$k", it, boosterIds) })
+                            t.has("meta_card") -> Target.MetaCard(parseId(t.get("meta_card").asString))
+                            t.has("binder") -> Target.Binder(t.get("binder").asString)
+                            t.has("dust") -> Target.Dust(t.get("dust").asInt.coerceAtLeast(0))
+                            t.has("card") -> Target.Card
+                            t.has("item") -> Target.Item(parseId(t.get("item").asString), (t.get("count")?.asInt ?: 1).coerceIn(1, 64))
+                            else -> return@forEach bad("items.$k: needs one of item, booster, pack, meta_card, binder, dust, card")
+                        }
+                    } catch (e: Exception) {
+                        bad("items.$k: ${e.message}")
+                    }
+                }
+                o.getAsJsonObject("rarities")?.entrySet()?.forEach { (k, v) -> checked("rarities.$k", v.asString, rarityIds)?.let { rarities[k] = it } }
+                o.getAsJsonObject("stats")?.entrySet()?.forEach { (k, v) ->
+                    if (v.isJsonNull) stats[k] = null else checked("stats.$k", v.asString, effectIds)?.let { stats[k] = it }
+                }
+                o.getAsJsonObject("buffs")?.entrySet()?.forEach { (k, v) ->
+                    if (v.isJsonNull) buffs[k] = null else checked("buffs.$k", v.asString, effectIds)?.let { buffs[k] = it }
+                }
+                o.getAsJsonObject("packs")?.entrySet()?.forEach { (k, v) -> checked("packs.$k", v.asString, boosterIds)?.let { packs[k] = it } }
+                o.getAsJsonObject("custom_cards")?.entrySet()?.forEach { (k, v) -> customCards[k] = parseId(v.asString) }
+                o.getAsJsonObject("forms")?.entrySet()?.forEach { (k, v) -> forms[k] = v.asString }
+                if (o.has("holo_finish")) holo = o.get("holo_finish").takeIf { !it.isJsonNull }?.asString?.let(::parseId)
+                if (o.has("fill_effects")) fill = o.get("fill_effects").asBoolean
+            }
+            return LegacyMapping(items, rarities, stats, buffs, packs, customCards, forms, holo, fill)
+        }
+    }
+}

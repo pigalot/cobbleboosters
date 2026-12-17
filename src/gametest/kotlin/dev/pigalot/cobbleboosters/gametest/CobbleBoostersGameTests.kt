@@ -21,6 +21,7 @@ import com.cobblemon.mod.common.entity.pokemon.PokemonEntity
 import com.cobblemon.mod.common.pokemon.Pokemon
 import com.cobblemon.mod.common.pokemon.properties.HiddenAbilityProperty
 import com.mojang.serialization.Codec
+import com.mojang.serialization.Dynamic
 import com.mojang.serialization.JsonOps
 import dev.pigalot.cobbleboosters.binder.BinderItem
 import dev.pigalot.cobbleboosters.binder.BinderMenu
@@ -55,16 +56,22 @@ import dev.pigalot.cobbleboosters.effect.EffectTypes
 import dev.pigalot.cobbleboosters.effect.ItemCardBattles
 import dev.pigalot.cobbleboosters.effect.SpawnLure
 import dev.pigalot.cobbleboosters.effect.WildHooks
+import dev.pigalot.cobbleboosters.legacy.LegacyConverter
+import dev.pigalot.cobbleboosters.legacy.LegacyItems
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModItems
 import io.netty.buffer.Unpooled
 import io.wispforest.accessories.api.AccessoriesCapability
 import io.wispforest.accessories.impl.PlayerEquipControl
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest
+import net.minecraft.core.component.DataComponentType
+import net.minecraft.core.component.DataComponents
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
 import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
+import net.minecraft.nbt.CompoundTag
+import net.minecraft.nbt.ListTag
 import net.minecraft.nbt.NbtOps
 import net.minecraft.network.RegistryFriendlyByteBuf
 import net.minecraft.resources.ResourceKey
@@ -78,6 +85,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes
 import net.minecraft.world.entity.item.ItemEntity
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
+import net.minecraft.world.item.component.CustomData
 import net.minecraft.world.item.component.ItemContainerContents
 import net.minecraft.world.item.crafting.CraftingInput
 import net.minecraft.world.level.GameType
@@ -990,6 +998,92 @@ class CobbleBoostersGameTests : FabricGameTest {
 
         val none = CardDrops.handle(player, pokemon, DropTrigger.CAPTURE, false, null, unlucky)
         helper.check(none.isEmpty()) { "unlucky roll should drop nothing: $none" }
+        helper.succeed()
+    }
+
+    private fun legacyStack(path: String, ns: String = "cobblemon-cards"): ItemStack =
+        ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath(ns, path)))
+
+    private fun oldCard(json: String): ItemStack = legacyStack("card").also {
+        val dyn = Dynamic(JsonOps.INSTANCE, com.google.gson.JsonParser.parseString(json))
+        @Suppress("UNCHECKED_CAST")
+        it.set(LegacyItems.cardData!! as DataComponentType<Any>, dyn)
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun cobblemonCardsItemsConvert(helper: GameTestHelper) {
+        val player = helper.player()
+        player.inventory.clearContent()
+        helper.check(LegacyItems.active) { "legacy items aren't registered" }
+        val convert = LegacyConverter
+
+        // A shiny, graded, holo Alolan Vulpix with a fire spawn stat and a Cards Plus speed buff.
+        val old = oldCard(
+            """{"pokemon_id": "vulpix_alolan", "is_shiny": true, "rarity": "epic", "stat": "fire_spawn", "stat_value": 0.5,
+               "grade": 3, "effect": "holo_sparkle"}""",
+        )
+        val buffs = CompoundTag().also { root ->
+            root.put(
+                "buffs",
+                ListTag().also { l ->
+                    l.add(
+                        CompoundTag().also { b ->
+                            b.putString("buff", "effect|minecraft:speed")
+                            b.putFloat("value", 1f)
+                        }
+                    )
+                }
+            )
+        }
+        old.set(DataComponents.CUSTOM_DATA, CustomData.of(CompoundTag().also { it.put("cardsplus", buffs) }))
+        val extra = mutableListOf<ItemStack>()
+        val card = convert.convert(old, player, extra)!!
+        val data = card.get(ModComponents.CARD)
+        val status = CardStatus.of(card)
+
+        // A leather binder with two old cards; a pouch of dust; a Cards Plus fire pack; something with no mapping.
+        val binder = legacyStack("leather_binder").also {
+            it.set(
+                LegacyItems.binderContents!!,
+                listOf(
+                    oldCard("""{"pokemon_id": "pikachu", "is_shiny": false, "rarity": "common", "stat": "luck", "stat_value": 0.1, "grade": 0}"""),
+                    oldCard("""{"pokemon_id": "mr_mime", "is_shiny": false, "rarity": "rare", "stat": "armor", "stat_value": 0.1, "grade": 0}""")
+                )
+            )
+        }
+        val newBinder = convert.convert(binder, player, extra)!!
+        val inBinder = BinderMenu.contents(newBinder).mapNotNull { it.get(ModComponents.CARD)?.species?.path }
+        val wallet = CollectionStore.get(helper.level.server).wallet(player.uuid)
+        val dustBefore = wallet.dust
+        val pouch = convert.convert(legacyStack("card_dust_pouch").also { it.count = 2 }, player, extra)
+        val dustGained = wallet.dust - dustBefore
+        val pack = legacyStack("card_pack", "cobblecards_plus").also {
+            it.set(DataComponents.CUSTOM_DATA, CustomData.of(CompoundTag().also { t -> t.putString("cardsplus_pack", "fire_pack") }))
+        }
+        val booster = convert.convert(pack, player, extra)
+        val unmapped = convert.convert(legacyStack("champion_ribbon"), player, extra)
+
+        // In the inventory, conversion happens by itself.
+        player.inventory.setItem(
+            3,
+            oldCard("""{"pokemon_id": "eevee", "is_shiny": false, "rarity": "common", "stat": "luck", "stat_value": 0.1, "grade": 0}""")
+        )
+        convert.convertPlayer(player)
+        val inInventory = player.inventory.getItem(3).get(ModComponents.CARD)?.species?.path
+        player.inventory.clearContent()
+
+        helper.check(data?.species?.path == "vulpix" && data.form == "alola" && data.rarity == parseId("double_rare")) { "converted card: $data" }
+        helper.check(
+            data!!.effects.map {
+                it.effect
+            }.containsAll(listOf(parseId("spawn_lure_fire"), parseId("potion_speed")))
+        ) { "converted effects: ${data.effects}" }
+        helper.check(status.shiny && status.grade == 3 && status.foil == "cobbleboosters:holo") { "converted status: $status" }
+        helper.check(inBinder == listOf("pikachu", "mrmime")) { "binder cards: $inBinder" }
+        helper.check(pouch != null && pouch.isEmpty && dustGained == 18L) { "2 pouches gave $dustGained dust" }
+        helper.check(booster?.get(ModComponents.BOOSTER) == parseId("type_fire")) { "Cards Plus fire pack became ${booster?.get(ModComponents.BOOSTER)}" }
+        helper.check(unmapped == null) { "an unmapped item was converted" }
+        helper.check(inInventory == "eevee") { "a card in the inventory wasn't converted: $inInventory" }
         helper.succeed()
     }
 

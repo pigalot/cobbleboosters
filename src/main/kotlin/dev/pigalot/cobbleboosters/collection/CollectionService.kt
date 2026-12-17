@@ -101,11 +101,11 @@ object CollectionService {
     private fun limit(team: Boolean) = with(ModConfig.current.collection) { if (team) this.team.maxCards else personal.maxCards }
 
     /** Stores [stack] (a card) in the player's section; returns what didn't fit (empty if everything was stored). */
-    fun store(player: ServerPlayer, stack: ItemStack, team: Boolean): ItemStack {
+    fun store(player: ServerPlayer, stack: ItemStack, team: Boolean, autoDust: Boolean = true): ItemStack {
         if (!BinderMenu.isAnyCard(stack)) return stack
         val list = list(player, team) ?: return stack
         // Auto-dust: spare plain copies are dusted instead of stored (player setting, if the economy allows it).
-        if (autoDusts(player, stack, list)) {
+        if (autoDust && autoDusts(player, stack, list)) {
             val economy = EconomyService
             val gained = economy.dust(player, listOf(stack))
             if (gained > 0) {

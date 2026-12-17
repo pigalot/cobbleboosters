@@ -189,6 +189,7 @@ class CardDataSet(
     val boosterSources: List<BoosterSource> = emptyList(),
     val traderOffers: List<TraderOffer> = emptyList(),
     val remap: Remap = Remap.EMPTY,
+    val legacy: LegacyMapping = LegacyMapping.EMPTY,
 ) {
     val rarities: List<Rarity> = rarities.sortedBy { it.order }
     val raritiesById: Map<ResourceLocation, Rarity> = this.rarities.associateBy { it.id }
@@ -227,7 +228,9 @@ class CardDataSet(
         if (bad.isEmpty()) return this
         bad.forEach { (id, meta) -> errors += "booster $id: unknown meta card $meta" }
         val kept = boosters - bad.map { it.first }.toSet()
-        return CardDataSet(rarities, effects, pools, rules, kept, cardDrops, trainerCards, itemCards, perks, skipped, boosterSources, traderOffers, remap)
+        return CardDataSet(
+            rarities, effects, pools, rules, kept, cardDrops, trainerCards, itemCards, perks, skipped, boosterSources, traderOffers, remap, legacy,
+        )
     }
 
     companion object {
@@ -257,6 +260,7 @@ class CardDataSet(
             /** Whether an item id exists (trader offers); the default trusts every id, for tests without the game. */
             itemExists: (ResourceLocation) -> Boolean = { true },
             remapJson: Map<ResourceLocation, JsonElement> = emptyMap(),
+            legacyJson: Map<ResourceLocation, JsonElement> = emptyMap(),
         ): CardDataSet {
             val skipped = mutableListOf<String>()
             // Ids left out for a missing mod, by kind: things that use them are left out quietly too.
@@ -384,9 +388,13 @@ class CardDataSet(
                 if (json.isJsonObject && requirementsMet(json.asJsonObject, modLoaded)) id to json.asJsonObject else null
             }.toMap()
             val remap = Remap.build(remapFiles, effects.keys + perks.keys, null, boosters.keys, errors)
+            val legacyFiles = legacyJson.mapNotNull { (id, json) ->
+                if (json.isJsonObject && requirementsMet(json.asJsonObject, modLoaded)) id to json.asJsonObject else null
+            }.toMap()
+            val legacy = LegacyMapping.build(legacyFiles, rarityIds, effects.keys, boosters.keys, errors)
 
             return CardDataSet(
-                rarities, effects, pools, rules, boosters, cardDrops, trainerCards, itemCards, perks, skipped, boosterSources, traderOffers, remap,
+                rarities, effects, pools, rules, boosters, cardDrops, trainerCards, itemCards, perks, skipped, boosterSources, traderOffers, remap, legacy,
             )
         }
 

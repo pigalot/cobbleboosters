@@ -41,6 +41,7 @@ Each document is written for one kind of reader.
 |---|---|
 | A player | [docs/playing.md](docs/playing.md): binders, packs, the collection, the Card Workbench. |
 | Running a server | [docs/server.md](docs/server.md): config files and commands. |
+| Switching from Cobblemon Cards | [docs/migration.md](docs/migration.md): how old cards, binders and boosters convert, and the mapping data. |
 | Making a modpack or datapack | [docs/data.md](docs/data.md) for cards, effects, boosters and drops; [docs/economy.md](docs/economy.md) for dust, crafting, grading, finishes, meta cards and binder add-ons. |
 | Making a resource pack | [docs/resource-packs.md](docs/resource-packs.md): card, foil and booster art. |
 | Working on the code | [docs/development.md](docs/development.md): building, tests, lint and how the code is laid out. |

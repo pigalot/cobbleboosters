@@ -86,6 +86,7 @@ object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(
             traderOfferJson = read("trader_offer"),
             itemExists = BuiltInRegistries.ITEM::containsKey,
             remapJson = read("remap"),
+            legacyJson = read("legacy"),
         )
 
         val settings = read("economy")[parseId("default")]
