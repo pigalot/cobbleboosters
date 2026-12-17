@@ -129,6 +129,7 @@ object CobbleBoostersClient : ClientModInitializer {
             if (isCard && ClientConfig.current.cardPreview == ClientConfig.Preview.SHIFT && !Screen.hasShiftDown()) {
                 lines += Component.translatable("tooltip.cobbleboosters.card.preview_hint").withStyle(ChatFormatting.DARK_GRAY)
             }
+            if (isCard) TooltipDividers.apply(lines)
         }
     }
 }

@@ -20,8 +20,9 @@ import net.minecraft.world.item.ItemStack
  * @property actions tabs this menu allows: dust, craft, merge, trade_up, grade, apply.
  * @property lockedSlot inventory slot of the binder for a Workshop (can't be moved), -1 for the block.
  * @property workbench true for the block. In a Workshop, add-ons go on the Workshop's own binder, not the target slot.
+ * @property tier the Workshop binder's tier (for the title colour), empty for the block.
  */
-data class WorkbenchOpenData(val actions: List<String>, val lockedSlot: Int, val workbench: Boolean) {
+data class WorkbenchOpenData(val actions: List<String>, val lockedSlot: Int, val workbench: Boolean, val tier: String = "") {
     companion object {
         val STREAM_CODEC: StreamCodec<ByteBuf, WorkbenchOpenData> = StreamCodec.composite(
             ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()),
@@ -30,6 +31,8 @@ data class WorkbenchOpenData(val actions: List<String>, val lockedSlot: Int, val
             WorkbenchOpenData::lockedSlot,
             ByteBufCodecs.BOOL,
             WorkbenchOpenData::workbench,
+            ByteBufCodecs.STRING_UTF8,
+            WorkbenchOpenData::tier,
             ::WorkbenchOpenData,
         )
 
@@ -80,13 +83,13 @@ class WorkbenchMenu(
         const val IMAGE_W = 340
         const val IMAGE_H = 252
         const val GRID_X = 17
-        const val GRID_Y = 62
-        const val TARGET_X = 36
-        const val TARGET_Y = 72
-        const val TOOL_X = 88
-        const val TOOL_Y = 72
-        const val OUTPUT_X = 280
-        const val OUTPUT_Y = 59
+        const val GRID_Y = 61
+        const val TARGET_X = 40
+        const val TARGET_Y = 62
+        const val TOOL_X = 77
+        const val TOOL_Y = 62
+        const val OUTPUT_X = 281
+        const val OUTPUT_Y = 61
         const val INV_PANEL_X = (IMAGE_W - 176) / 2
         const val INV_PANEL_Y = 165
         const val INV_X = INV_PANEL_X + 7

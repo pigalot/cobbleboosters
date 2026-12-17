@@ -471,16 +471,6 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         for (i in 0 until n) {
             Paint.sleeve(c, BinderLayout.trainerX(i, n), BinderLayout.trainerY(i), BinderLayout.TRAINER_CARD_W, BinderLayout.TRAINER_CARD_H)
         }
-        // Dead space beside a short last row: dots.
-        if (n > 0 && n % BinderLayout.TRAINER_PER_ROW != 0) {
-            val last = n - 1
-            val first = last - (n - 1) % BinderLayout.TRAINER_PER_ROW
-            val y = BinderLayout.trainerY(last) + 2
-            val x0 = BinderLayout.trainerX(first, n) - 2
-            val x1 = BinderLayout.trainerX(last, n) + BinderLayout.TRAINER_CARD_W + 2
-            Paint.dots(c, LEFT_X + 9, y, x0 - 5 - (LEFT_X + 9), BinderLayout.TRAINER_CARD_H - 4, 0xFF3C3C3C.toInt())
-            Paint.dots(c, x1 + 5, y, LEFT_X + LEFT_W - 9 - (x1 + 5), BinderLayout.TRAINER_CARD_H - 4, 0xFF3C3C3C.toInt())
-        }
         // Separator band: the backing cutting between the two plates, with Cobblemon's chip and dots.
         val by = ty + th + BinderLayout.GAP
         c.rect(LEFT_X, by, LEFT_W, 8, 0xFF242424.toInt())

@@ -197,8 +197,8 @@ object Paint {
         r.inset().gradient(c, top, bottom)
     }
 
-    /** A sunken well: dark edge, darker at the top. */
-    fun sunk(c: Canvas, s: Shape, top: Int = 0xFF282828.toInt(), bottom: Int = 0xFF363636.toInt()) {
+    /** A sunken well: dark edge, slightly darker at the top. Lighter than the backing, as Cobblemon's screens are. */
+    fun sunk(c: Canvas, s: Shape, top: Int = 0xFF393939.toInt(), bottom: Int = 0xFF444444.toInt()) {
         s.fill(c, Palette.BACK)
         s.inset().gradient(c, top, bottom)
     }
@@ -283,6 +283,9 @@ object Paint {
         "book" to listOf("#####..", "#...##.", "#.#.#.#", "#...#.#", "#.#.#.#", "#...##.", "#####.."),
         "search" to listOf(".###...", "#...#..", "#...#..", "#...#..", ".####..", ".....#.", "......#"),
         "gem" to listOf("..###..", ".#...#.", "#.#...#", ".#...#.", "..#.#..", "...#...", "......."),
+        "gem_full" to listOf(".#####.", "#######", "#######", ".#####.", "..###..", "...#...", "......."),
+        "lock" to listOf("..###..", ".#...#.", ".#...#.", "#######", "###.###", "###.###", "#######"),
+        "unlock" to listOf("..###..", ".#...#.", ".....#.", "#######", "###.###", "###.###", "#######"),
         "star" to listOf("...#...", "..###..", "#######", ".#####.", "..###..", ".##.##.", "#.....#"),
         "plus" to listOf("...#...", "...#...", "...#...", "#######", "...#...", "...#...", "...#..."),
         "up" to listOf("...#...", "..###..", ".#####.", "#######", "..###..", "..###..", "..###.."),
@@ -298,7 +301,7 @@ object Paint {
 
     /** Near-black title bar (Cobblemon's Nature/Ability bars). Text is drawn by the screen. */
     fun titleBar(c: Canvas, x: Int, y: Int, w: Int, icon: String?) {
-        sunk(c, Shape.box(x, y, w, 11, 1), 0xFF1C1C1C.toInt(), 0xFF242424.toInt())
+        sunk(c, Shape.box(x, y, w, 11, 1), 0xFF2A2A2A.toInt(), 0xFF303030.toInt())
         if (icon != null) icon(c, icon, x + 3, y + 2, Palette.LIGHT)
     }
 
@@ -313,6 +316,14 @@ object Paint {
         c.rect(ox, oy + oh - 1, ow, 1, 0xFF444444.toInt())
         c.rect(ox, oy, 1, oh, 0xFF444444.toInt())
         c.rect(ox + ow - 1, oy, 1, oh, 0xFF444444.toInt())
+    }
+
+    /** A machine slot (Cobblemon's TM machine): dark fill, one-pixel lighter rim, shadow on the top and left. */
+    fun darkSlot(c: Canvas, x: Int, y: Int) {
+        c.rect(x - 1, y - 1, 18, 18, 0xFF5E5E5E.toInt())
+        c.rect(x, y, 16, 16, Palette.MID)
+        c.rect(x, y, 16, 1, 0xFF404040.toInt())
+        c.rect(x, y, 1, 16, 0xFF404040.toInt())
     }
 
     /** One standard 18x18 inventory slot (vanilla look) around a slot at ([x], [y]). */

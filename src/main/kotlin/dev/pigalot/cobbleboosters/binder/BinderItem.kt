@@ -110,7 +110,13 @@ class BinderItem(properties: Properties) : Item(properties) {
                     menu.collectionStore = { card, isTeam -> CollectionService.store(player, card, isTeam) }
                     menu.onContentsChanged = { CollectionService.sendSummary(player, stack) }
                     menu.openWorkshop = {
-                        Workbenches.open(player, WorkbenchOpenData(workshopActions, slot, workbench = false), stack.hoverName, holds, binder = stack) {
+                        Workbenches.open(
+                            player,
+                            WorkbenchOpenData(workshopActions, slot, workbench = false, tier = tier.id),
+                            stack.hoverName,
+                            holds,
+                            binder = stack
+                        ) {
                             // Reopened fresh, so tabs a newly fitted add-on unlocks show up.
                             if (holds(player)) open(player, stack, slot)
                         }

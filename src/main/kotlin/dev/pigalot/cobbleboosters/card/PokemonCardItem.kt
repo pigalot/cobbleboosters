@@ -43,12 +43,24 @@ class PokemonCardItem(properties: Properties) : Item(properties) {
         tooltip += rarityLine.withStyle { it.withColor(rarity?.color ?: 0xAAAAAA) }
         CardStatusText.statusLine(CardStatus.of(stack))?.let { tooltip += it }
 
-        tooltip += CardStatusText.effectLines(data.effects, stack) { effect, line ->
+        val effects = CardStatusText.effectLines(data.effects, stack) { effect, line ->
             if (CardDisplayRegistry.isActive(effect.effect)) {
                 line.withStyle(ChatFormatting.BLUE)
             } else {
                 line.append(Component.translatable("tooltip.cobbleboosters.effect_inactive")).withStyle(ChatFormatting.DARK_GRAY)
             }
+        }
+        if (effects.isNotEmpty()) {
+            tooltip += CardStatusText.divider()
+            tooltip += effects
+        }
+        tooltip += CardStatusText.divider()
+        if (effects.isNotEmpty()) tooltip += CardStatusText.note("tooltip.cobbleboosters.card.active_when_worn")
+        PokemonSpecies.getByIdentifier(data.species)?.let { species ->
+            val name = species.translatedName.copy().append(
+                Component.literal(" #%03d".format(species.nationalPokedexNumber)).withStyle(ChatFormatting.DARK_GRAY)
+            )
+            tooltip += CardStatusText.field("tooltip.cobbleboosters.card.pokemon", name)
         }
         if (flag.isAdvanced) {
             tooltip += Component.literal(data.species.toString()).withStyle(ChatFormatting.DARK_GRAY)

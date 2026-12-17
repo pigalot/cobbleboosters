@@ -8,8 +8,27 @@ import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.MutableComponent
 import net.minecraft.world.item.ItemStack
 
-/** Tooltip text for a card's grade, finish, shiny and lock, and its effects with those applied. */
+/**
+ * Tooltip text for cards: grade, finish, shiny and lock, effects with those applied, dividers and labelled fields.
+ *
+ * Layout (all card kinds): rarity line, status line, divider, effects (each after a bullet), divider, notes and
+ * fields. A divider is a marker line; the client draws it as a rule as wide as the tooltip.
+ */
 object CardStatusText {
+    /** The text of a divider line (a private-use character the client replaces). */
+    const val DIVIDER = "\uE000"
+
+    fun divider(): Component = Component.literal(DIVIDER)
+
+    /** "Label: value", the label grey and the value white. */
+    fun field(labelKey: String, value: Component): Component =
+        Component.translatable(labelKey).withStyle(ChatFormatting.GRAY).append(Component.literal(" ").append(value.copy().withStyle(ChatFormatting.WHITE)))
+
+    /** A dimmed italic note line. */
+    fun note(key: String): Component = Component.translatable(key).withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC)
+
+    private fun bullet(line: MutableComponent): MutableComponent = Component.literal("\u2726 ").append(line)
+
     fun foilName(foil: String): Component {
         val id = parseId(foil)
         val fallback = CardDataManager.economy.foils[id]?.name ?: id.path
@@ -39,13 +58,13 @@ object CardStatusText {
     fun effectLines(effects: List<CardEffect>, stack: ItemStack, style: (CardEffect, MutableComponent) -> Component): List<Component> {
         val status = CardStatus.of(stack)
         val m = CardStatus.multiplier(status)
-        val lines = effects.map { e -> style(e, CardDisplayRegistry.effectLine(e.effect, e.value * m)) }.toMutableList()
+        val lines = effects.map { e -> style(e, bullet(CardDisplayRegistry.effectLine(e.effect, e.value * m))) }.toMutableList()
         for (e in status.foilEffects) {
             lines += if (status.isFoil) {
-                CardDisplayRegistry.effectLine(e.effect, e.value * m)
+                bullet(CardDisplayRegistry.effectLine(e.effect, e.value * m))
                     .append(Component.translatable("tooltip.cobbleboosters.card.foil_effect")).withStyle(ChatFormatting.LIGHT_PURPLE)
             } else {
-                CardDisplayRegistry.effectLine(e.effect, e.value)
+                bullet(CardDisplayRegistry.effectLine(e.effect, e.value))
                     .append(Component.translatable("tooltip.cobbleboosters.card.needs_foil")).withStyle(ChatFormatting.DARK_GRAY)
             }
         }

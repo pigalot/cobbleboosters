@@ -41,7 +41,17 @@ class TrainerCardItem(properties: Properties, val kind: CustomCardKind = CustomC
         tooltip += header.withStyle { it.withColor(rarity?.color ?: 0xAAAAAA) }
         CardStatusText.statusLine(CardStatus.of(stack))?.let { tooltip += it }
         display?.description?.forEach { tooltip += textOrKey(it).copy().withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC) }
-        tooltip += CardStatusText.effectLines(data.effects, stack) { _, line -> line.withStyle(ChatFormatting.BLUE) }
+        val effects = CardStatusText.effectLines(data.effects, stack) { _, line -> line.withStyle(ChatFormatting.BLUE) }
+        if (effects.isNotEmpty()) {
+            tooltip += CardStatusText.divider()
+            tooltip += effects
+        }
+        tooltip += CardStatusText.divider()
+        when (kind) {
+            CustomCardKind.TRAINER -> if (effects.isNotEmpty()) tooltip += CardStatusText.note("tooltip.cobbleboosters.card.active_when_worn")
+            CustomCardKind.ITEM -> tooltip += CardStatusText.note("tooltip.cobbleboosters.item_card.active")
+            else -> Unit
+        }
         if (kind == CustomCardKind.META) {
             dev.pigalot.cobbleboosters.data.CardDataManager.economy.metaCards[data.trainer]?.let { meta ->
                 tooltip +=
@@ -52,11 +62,9 @@ class TrainerCardItem(properties: Properties, val kind: CustomCardKind = CustomC
                     )
                         .withStyle(ChatFormatting.LIGHT_PURPLE)
             }
-            tooltip += Component.translatable("tooltip.cobbleboosters.meta_card.hint").withStyle(ChatFormatting.DARK_GRAY)
+            tooltip += CardStatusText.note("tooltip.cobbleboosters.meta_card.hint")
         }
-        if (kind == CustomCardKind.ITEM) {
-            tooltip += Component.translatable("tooltip.cobbleboosters.item_card.hint").withStyle(ChatFormatting.DARK_GRAY)
-        }
+        if (kind == CustomCardKind.ITEM) tooltip += CardStatusText.note("tooltip.cobbleboosters.item_card.hint")
         if (flag.isAdvanced) tooltip += Component.literal(data.trainer.toString()).withStyle(ChatFormatting.DARK_GRAY)
     }
 

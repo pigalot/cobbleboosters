@@ -241,12 +241,15 @@
   "tooltip.cobbleboosters.booster.cards": "%s cards",
   "tooltip.cobbleboosters.booster.hint": "Use to open",
   "tooltip.cobbleboosters.card.foil_effect": " (foil)",
+  "tooltip.cobbleboosters.card.active_when_worn": "Active while the binder is worn",
   "tooltip.cobbleboosters.card.grade": "Grade %s",
+  "tooltip.cobbleboosters.card.pokemon": "Pokémon:",
   "tooltip.cobbleboosters.card.locked": "Locked",
   "tooltip.cobbleboosters.card.needs_foil": " (needs foil)",
   "tooltip.cobbleboosters.card.preview_hint": "Hold Shift to view the card",
   "tooltip.cobbleboosters.card.shiny": "★ Shiny",
   "tooltip.cobbleboosters.effect_inactive": " (not active yet)",
-  "tooltip.cobbleboosters.item_card.hint": "Put it in a Party slot of your binder: it affects the Pokémon in that party slot",
+  "tooltip.cobbleboosters.item_card.active": "Boosts the Pokémon in its party slot",
+  "tooltip.cobbleboosters.item_card.hint": "Goes in a Party slot of your binder",
   "tooltip.cobbleboosters.meta_card.hint": "Use it on a card at a Card Workbench (Apply tab)"
 }

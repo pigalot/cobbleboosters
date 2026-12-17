@@ -49,10 +49,11 @@ object ClientWallet {
 /**
  * The Card Workbench / binder Workshop screen, in the binder screen's Cobblemon style ([Paint], [PaintedTexture]).
  *
- * Header: name tab, dust total on the backing, the back button (Workshop). A tab bar (Dust, Craft, Merge, Trade-up,
- * Grade, Apply; tabs the menu doesn't allow or the economy data turns off are dimmed). The work frame has three zones:
- * inputs (left), information (middle), result and actions (right); the last message hangs under it; then the
- * inventory. Costs and previews come from the synced economy data; the server has the final say.
+ * Header: name tab, dust total on the backing, the back button (Workshop). One frame holds the tab bar (Dust, Craft,
+ * Merge, Trade-up, Grade, Apply; locked ones show a lock and say what unlocks them) and three zones: inputs (left),
+ * live values (middle), result and the tab's one action (right). Under it hangs a recess with the last message, or the
+ * tab's rule when nothing has happened. Beside the inventory: the wallet (deposit / withdraw dust items) and the
+ * auto-dust switch. Costs and previews come from the synced economy data; the server has the final say.
  */
 class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Component) :
     ScaledContainerScreen<WorkbenchMenu>(menu, inventory, title, IMAGE_W, IMAGE_H) {
@@ -62,10 +63,9 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
         const val H = IMAGE_H
         const val TOP = 3
         const val HB = 22
-        const val BAR_Y = 25
-        const val BAR_B = 41
-        const val FY = 44
+        const val FY = 25
         const val FB = 150
+        const val BAR_B = 41
 
         // Zones inside the frame.
         const val LX = 8
@@ -74,19 +74,19 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
         const val MW = 112
         const val RX = 252
         const val RW = 80
-        const val ZT = 48
-        const val ZB = 144
-
-        /** Right edge of the header's name plate; the dust total and back button sit to its right. */
-        const val NAME_RIGHT = 222
+        const val ZT = 44
+        const val ZB = 146
 
         const val CARD_W = 23
         const val CARD_H = 32
 
+        /** Right edge of the header's name plate. */
+        const val NAME_RIGHT = 214
+
         const val DUST = 0xFFC9A8FF.toInt()
         const val GOOD = 0xFF7FE0A0.toInt()
         const val BAD = 0xFFFF8080.toInt()
-        const val DIM = 0xFFA8A8A8.toInt()
+        const val FAINT = 0xFF8A8A8A.toInt()
     }
 
     private class R(val x: Int, val y: Int, val w: Int, val h: Int) {
@@ -102,20 +102,39 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
 
     private val economy get() = CardDataManager.economy
     private val tab get() = menu.tab
+    private val workshop get() = !menu.data.workbench
 
-    // ---- clickable areas (relative) ------------------------------------------------------------------------------------
+    // ---- rectangles (relative) ------------------------------------------------------------------------------------------
 
     private val backButton = R(W - 4 - 27, TOP + 6, 24, 12)
-    private val actions = (0 until 3).map { R(RX + 2, 98 + it * 16, RW - 4, 13) }
-    private val autoDust = R(LX + 4, 106, LW - 8, 13)
-    private val searchBox = R(LX + 4, 64, LW - 8, 13)
-    private val speciesList = R(LX + 4, 80, LW - 8, 62)
-    private val craftRandom = R(MX + 2, 50, MW - 4, 13)
-    private val rarityCycle = R(MX + 2, 86, MW - 4, 12)
-    private val craftPokedex = R(MX + 2, 100, MW - 4, 13)
-    private val metaCycle = R(MX + 2, 117, MW - 4, 12)
-    private val craftMeta = R(MX + 2, 131, MW - 4, 13)
-    private val resultWell = R(RX + 14, ZT + 3, RW - 28, 42)
+
+    /** The tab's one action, under the result well. */
+    private val action = R(RX + 2, 102, RW - 4, 13)
+    private val resultWell = R(RX, ZT, RW, 54)
+    private val lockRow = R(LX + 4, 100, LW - 8, 11)
+    private val searchBox = R(LX + 4, ZT + 15, LW - 8, 13)
+    private val speciesList = R(LX + 4, ZT + 31, LW - 8, 70)
+
+    // Craft: three groups, each a title bar then a row of field + button.
+    private fun groupY(i: Int) = ZT + i * 34
+    private val randomBar = R(MX + 2, groupY(0) + 15, MW - 50, 13)
+    private val randomButton = R(MX + MW - 46, groupY(0) + 15, 44, 13)
+    private val raritySelect = R(MX + 2, groupY(1) + 15, MW - 50, 13)
+    private val pokedexButton = R(MX + MW - 46, groupY(1) + 15, 44, 13)
+    private val metaSelect = R(MX + 2, groupY(2) + 15, MW - 50, 13)
+    private val metaButton = R(MX + MW - 46, groupY(2) + 15, 44, 13)
+
+    // Beside the inventory.
+    private val flankL = R(4, WorkbenchMenu.INV_PANEL_Y, WorkbenchMenu.INV_PANEL_X - 8, H - 3 - WorkbenchMenu.INV_PANEL_Y)
+    private val flankR = R(
+        WorkbenchMenu.INV_PANEL_X + 180,
+        WorkbenchMenu.INV_PANEL_Y,
+        W - 4 - (WorkbenchMenu.INV_PANEL_X + 180),
+        H - 3 - WorkbenchMenu.INV_PANEL_Y
+    )
+    private val depositButton = R(flankL.x + 4, flankL.y + 17, flankL.w - 8, 13)
+    private val withdrawButton = R(flankL.x + 4, flankL.y + 33, flankL.w - 8, 13)
+    private val autoDustRow = R(flankR.x + 4, flankR.y + 17, flankR.w - 8, 11)
 
     override fun init() {
         super.init()
@@ -142,15 +161,25 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
 
     // ---- what is on -------------------------------------------------------------------------------------------------
 
-    private fun enabled(t: Tab): Boolean = menu.allowed(t) &&
-        when (t) {
-            Tab.DUST -> true
-            Tab.CRAFT -> economy.craftRandomEnabled || economy.craftPokedexEnabled || economy.metaCards.values.any { it.dustCost != null }
-            Tab.MERGE -> economy.mergeEnabled
-            Tab.TRADE -> economy.tradeUpEnabled
-            Tab.GRADE -> economy.gradingEnabled
-            Tab.APPLY -> true
-        }
+    private fun turnedOn(t: Tab): Boolean = when (t) {
+        Tab.DUST -> true
+        Tab.CRAFT -> economy.craftRandomEnabled || economy.craftPokedexEnabled || economy.metaCards.values.any { it.dustCost != null }
+        Tab.MERGE -> economy.mergeEnabled
+        Tab.TRADE -> economy.tradeUpEnabled
+        Tab.GRADE -> economy.gradingEnabled
+        Tab.APPLY -> true
+    }
+
+    private fun enabled(t: Tab): Boolean = menu.allowed(t) && turnedOn(t)
+
+    /** Why a tab is locked, for its tooltip. */
+    private fun lockedReason(t: Tab): String {
+        if (!turnedOn(t)) return "Turned off on this server"
+        val addon = economy.addons.values.firstOrNull { t.action in it.unlocks }
+        return if (addon != null) "Needs the ${dev.pigalot.cobbleboosters.economy.BinderAddonItem.name(addon.id).string} add-on" else "Not in this Workshop"
+    }
+
+    private val dustAllowed get() = menu.allowed(Tab.DUST)
 
     private val tabLabels = mapOf(
         Tab.DUST to "Dust",
@@ -158,42 +187,45 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
         Tab.MERGE to "Merge",
         Tab.TRADE to "Trade-up",
         Tab.GRADE to "Grade",
-        Tab.APPLY to "Apply",
+        Tab.APPLY to "Apply"
     )
-
-    private val tabIcons = mapOf(
-        Tab.DUST to "gem",
-        Tab.CRAFT to "card",
-        Tab.MERGE to "merge",
-        Tab.TRADE to "up",
-        Tab.GRADE to "star",
-        Tab.APPLY to "plug",
-    )
+    private val tabIcons = mapOf(Tab.DUST to "gem", Tab.CRAFT to "card", Tab.MERGE to "merge", Tab.TRADE to "up", Tab.GRADE to "star", Tab.APPLY to "plug")
 
     private fun tabRects(): List<Pair<Tab, R>> {
         val widths = Tab.entries.map { 18 + width(tabLabels.getValue(it), smallText) }
         val total = widths.sum() + 3 * (widths.size - 1)
         var x = W / 2 - total / 2
-        return Tab.entries.mapIndexed { i, t -> (t to R(x, BAR_Y + 4, widths[i], 10)).also { x += widths[i] + 3 } }
+        return Tab.entries.mapIndexed { i, t -> (t to R(x, FY + 4, widths[i], 10)).also { x += widths[i] + 3 } }
     }
 
     private fun recess(): R {
         val rects = tabRects()
         val x0 = rects.first().second.x - 4
         val x1 = rects.last().second.let { it.x + it.w } + 4
-        return R(x0, BAR_Y + 2, x1 - x0, BAR_B - BAR_Y - 1)
+        return R(x0, FY + 2, x1 - x0, BAR_B - FY - 1)
     }
 
     private val hasOutput get() = tab == Tab.CRAFT || tab == Tab.MERGE || tab == Tab.TRADE
 
+    private val tierColor: Int get() = (CardDisplayRegistry.binderTier(menu.data.tier)?.color ?: 0xC6C6C6) or (0xFF shl 24)
+    private val titleColor: Int get() = if (workshop) Palette.shade(Palette.lerp(tierColor, Palette.LIGHT, 0.3f), 0.95f) else Palette.WHITE
+
     // ---- background ---------------------------------------------------------------------------------------------------
 
-    private data class BgKey(val tab: Tab, val workbench: Boolean, val enabled: List<Boolean>, val title: String, val pixelScale: Int, val pokedex: Boolean)
+    private data class BgKey(
+        val tab: Tab,
+        val workbench: Boolean,
+        val enabled: List<Boolean>,
+        val title: String,
+        val pixelScale: Int,
+        val pokedex: Boolean,
+        val tier: String,
+    )
 
     override fun renderBg(g: GuiGraphics, partialTick: Float, mouseX: Int, mouseY: Int) {
         search.visible = tab == Tab.CRAFT && economy.craftPokedexEnabled && enabled(Tab.CRAFT)
         if (!search.visible) search.isFocused = false
-        val key = BgKey(tab, menu.data.workbench, Tab.entries.map(::enabled), title.string, pixelScale, economy.craftPokedexEnabled)
+        val key = BgKey(tab, menu.data.workbench, Tab.entries.map(::enabled), title.string, pixelScale, economy.craftPokedexEnabled, menu.data.tier)
         background.draw(g, leftPos, topPos, key, W, H) { paintBackground(it) }
 
         val c = GuiCanvas(g, leftPos, topPos)
@@ -205,19 +237,30 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
                 enabled(t) -> Paint.Button.GREY
                 else -> Paint.Button.OFF
             }
-            button(g, c, r, tabLabels.getValue(t), tabIcons.getValue(t), kind, r.has(mx, my))
+            button(g, c, r, tabLabels.getValue(t), if (enabled(t)) tabIcons.getValue(t) else "lock", kind, r.has(mx, my))
         }
-        if (!menu.data.workbench) {
-            Paint.button(c, backButton.x, backButton.y, backButton.w, backButton.h, Paint.Button.RED, backButton.has(mx, my))
+        if (workshop) {
+            val hover = backButton.has(mx, my)
+            Paint.button(c, backButton.x, backButton.y, backButton.w, backButton.h, if (hover) Paint.Button.RED else Paint.Button.GREY, hover)
             Paint.icon(c, "back", backButton.x + 9, backButton.y + 3, Palette.WHITE)
         }
+        // Wallet and auto-dust beside the inventory.
+        val canDeposit = dustAllowed && economy.dustItemValue > 0
+        button(g, c, depositButton, "Deposit", null, if (canDeposit) Paint.Button.GREY else Paint.Button.OFF, depositButton.has(mx, my))
+        val canWithdraw = canDeposit && ClientWallet.wallet.dust >= economy.dustItemValue
+        button(g, c, withdrawButton, "Withdraw 64", null, if (canWithdraw) Paint.Button.GREY else Paint.Button.OFF, withdrawButton.has(mx, my))
+        toggleRow(g, c, autoDustRow, "Spares", economy.autoDustAllowed && dustAllowed, ClientWallet.wallet.autoDust, mx, my)
+
         when (tab) {
-            Tab.DUST -> dustButtons(g, c, mx, my)
-            Tab.CRAFT -> craftButtons(g, c, mx, my)
-            Tab.MERGE -> mergeButtons(g, c, mx, my)
-            Tab.TRADE -> tradeButtons(g, c, mx, my)
-            Tab.GRADE -> gradeButtons(g, c, mx, my)
-            Tab.APPLY -> applyButtons(g, c, mx, my)
+            Tab.DUST -> primary(g, c, "Dust", dustValue() > 0, mx, my)
+            Tab.CRAFT -> craftControls(g, c, mx, my)
+            Tab.MERGE -> primary(g, c, "Merge", mergeReady(), mx, my)
+            Tab.TRADE -> primary(g, c, "Trade up", tradeReady(), mx, my)
+            Tab.GRADE -> gradeControls(g, c, mx, my)
+            Tab.APPLY -> {
+                primary(g, c, "Apply", applyReady(), mx, my)
+                lockToggle(g, c, mx, my)
+            }
         }
     }
 
@@ -238,18 +281,66 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
         label(g, label, leftPos + x, topPos + y, color, s, shadow = kind == Paint.Button.RED || kind == Paint.Button.GREY)
     }
 
-    private fun action(g: GuiGraphics, c: Canvas, i: Int, text: String, ready: Boolean, mx: Double, my: Double, main: Boolean = i == 0) {
-        val kind = when {
-            !ready -> Paint.Button.OFF
-            main -> Paint.Button.RED
-            else -> Paint.Button.GREY
+    /** The tab's one action: red when it can be done, dimmed when it can't. */
+    private fun primary(g: GuiGraphics, c: Canvas, text: String, ready: Boolean, mx: Double, my: Double) =
+        button(g, c, action, text, null, if (ready) Paint.Button.RED else Paint.Button.OFF, action.has(mx, my))
+
+    /** A switch drawn like the binder's add-on rows: a small square (teal when on) and a label. */
+    private fun toggleRow(g: GuiGraphics, c: Canvas, r: R, text: String, enabled: Boolean, on: Boolean, mx: Double, my: Double) {
+        val hover = enabled && r.has(mx, my)
+        if (enabled) {
+            Paint.button(c, r.x, r.y + 2, 7, 7, if (on) Paint.Button.ON else Paint.Button.GREY, hover)
+        } else {
+            Paint.sunk(c, Shape.box(r.x, r.y + 2, 7, 7))
         }
-        button(g, c, actions[i], text, null, kind, actions[i].has(mx, my))
+        val state = if (enabled && on) "On" else "Off"
+        val color = if (!enabled) {
+            FAINT
+        } else if (hover) {
+            Palette.WHITE
+        } else {
+            Palette.LIGHT
+        }
+        label(g, fit("$text: $state", r.w - 12, smallText), leftPos + r.x + 11, topPos + r.y + 2, color, smallText, shadow = enabled)
+    }
+
+    private fun lockToggle(g: GuiGraphics, c: Canvas, mx: Double, my: Double) {
+        val target = menu.slots[WorkbenchMenu.TARGET].item
+        val card = EconomyService.kind(target)?.takeIf { it != "meta" } != null
+        val locked = CardStatus.of(target).locked
+        val hover = card && lockRow.has(mx, my)
+        if (card) {
+            Paint.button(c, lockRow.x, lockRow.y + 2, 7, 7, if (locked) Paint.Button.ON else Paint.Button.GREY, hover)
+        } else {
+            Paint.sunk(c, Shape.box(lockRow.x, lockRow.y + 2, 7, 7))
+        }
+        val text = if (!card) {
+            "Lock: no card"
+        } else if (locked) {
+            "Locked"
+        } else {
+            "Not locked"
+        }
+        label(
+            g,
+            text,
+            leftPos + lockRow.x + 11,
+            topPos + lockRow.y + 2,
+            if (!card) {
+                FAINT
+            } else if (hover) {
+                Palette.WHITE
+            } else {
+                Palette.LIGHT
+            },
+            smallText,
+            shadow = card
+        )
     }
 
     private fun paintBackground(c: ImageCanvas) {
         val extra = mutableListOf<Shape>()
-        // Header: name plate (folder tab with the name, long plate with dots), dust on the backing, raised step.
+        // Header: name plate (folder tab with the name, then a plate with dots), the dust total on the backing.
         val tw = 15 + width(title) + 5
         extra +=
             Shape.polygon(
@@ -266,113 +357,96 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
             0xFF828282.toInt(),
             0xFF6E6E6E.toInt(),
         )
-        Paint.icon(c, if (menu.data.workbench) "wrench" else "book", 9, TOP + 3, Palette.LIGHT)
-        val subW = width(subtitle(), smallText) + 12
-        if (NAME_RIGHT - 8 - (4 + maxOf(tw, subW) + 8) >
-            8
-        ) {
-            Paint.dots(c, 4 + maxOf(tw, subW) + 8, TOP + 9, NAME_RIGHT - 8 - (4 + maxOf(tw, subW) + 8), 9, Palette.DOTS_ON_PLATE)
-        }
-        // Right: the dust total sits on the backing; the plate steps up on the right for the back button.
+        Paint.icon(c, if (workshop) "book" else "wrench", 9, TOP + 3, if (workshop) titleColor else Palette.LIGHT)
+        val textEnd = 4 + maxOf(tw, width(subtitle(), smallText) + 12) + 8
+        if (NAME_RIGHT - 8 - textEnd > 8) Paint.dots(c, textEnd, TOP + 9, NAME_RIGHT - 8 - textEnd, 9, Palette.DOTS_ON_PLATE)
+        // Right of the name: the dust total sits on the backing over a 3 px ledge; a Workshop's plate steps up for the back button.
         val rx = NAME_RIGHT + 4
-        extra += Shape.box(rx - 2, TOP, W - 4 - 30 - rx + 2, HB - TOP)
-        Paint.plate(
-            c,
-            Shape.polygon(rx to HB - 3, W - 4 - 36 to HB - 3, W - 4 - 30 to TOP + 3, W - 4 to TOP + 3, W - 4 to HB, rx to HB),
-        )
-        if (menu.data.workbench) Paint.dots(c, W - 4 - 24, TOP + 7, 18, 10, Palette.DOTS_ON_PLATE)
-        Paint.icon(c, "gem", rx + 3, TOP + 6, DUST)
+        extra += Shape.box(rx - 2, TOP, W - 4 - rx + 2, HB - TOP)
+        if (workshop) {
+            Paint.plate(c, Shape.polygon(rx to HB - 3, W - 4 - 36 to HB - 3, W - 4 - 30 to TOP + 3, W - 4 to TOP + 3, W - 4 to HB, rx to HB))
+        } else {
+            Paint.plate(c, Shape.box(rx, HB - 3, W - 4 - rx, 3))
+        }
 
-        // Tab bar with its recess.
-        Paint.plate(
-            c,
-            Shape.polygon(8 to BAR_Y, W - 8 to BAR_Y, W - 4 to BAR_Y + 4, W - 4 to BAR_B, 4 to BAR_B, 4 to BAR_Y + 4),
-            0xFF838383.toInt(),
-            0xFF6C6C6C.toInt(),
-        )
+        // The frame: tab bar as its header (recess), then the three zones.
+        Paint.plate(c, Shape.polygon(8 to FY, W - 8 to FY, W - 4 to FY + 4, W - 4 to FB - 8, W - 12 to FB, 12 to FB, 4 to FB - 8, 4 to FY + 4))
         val r = recess()
-        Shape.polygon(r.x to r.y, r.x + r.w to r.y, r.x + r.w + 4 to BAR_B + 1, r.x - 4 to BAR_B + 1).fill(c, Palette.BACK)
-        Shape.polygon(r.x + 1 to r.y + 1, r.x + r.w - 1 to r.y + 1, r.x + r.w + 2 to BAR_B + 1, r.x - 2 to BAR_B + 1)
-            .gradient(c, 0xFF242424.toInt(), 0xFF2C2C2C.toInt())
-        Paint.dots(c, 10, BAR_Y + 4, r.x - 8 - 10 - 2, 9, 0xFF5C5C5C.toInt())
-        Paint.dots(c, r.x + r.w + 9, BAR_Y + 4, W - 10 - (r.x + r.w + 9), 9, 0xFF5C5C5C.toInt())
-
-        // Work frame and its three zones.
-        extra += Shape.box(2, BAR_B - 2, W - 4, FY - BAR_B + 4)
-        Paint.plate(c, Shape.polygon(4 to FY, W - 4 to FY, W - 4 to FB - 8, W - 12 to FB, 12 to FB, 4 to FB - 8))
+        Shape.polygon(r.x to r.y, r.x + r.w to r.y, r.x + r.w + 3 to BAR_B, r.x - 3 to BAR_B).fill(c, Palette.BACK)
+        Shape.polygon(
+            r.x + 1 to r.y + 1,
+            r.x + r.w - 1 to r.y + 1,
+            r.x + r.w + 1 to BAR_B,
+            r.x - 1 to BAR_B
+        ).gradient(c, 0xFF242424.toInt(), 0xFF2C2C2C.toInt())
+        Paint.dots(c, 10, FY + 4, r.x - 8 - 10 - 2, 9, Palette.DOTS_ON_PLATE)
+        Paint.dots(c, r.x + r.w + 9, FY + 4, W - 10 - (r.x + r.w + 9), 9, Palette.DOTS_ON_PLATE)
         paintZones(c)
 
-        // Lower plate, message tab hanging under the frame, inventory panel with dots either side.
-        val lo = FB + 2
-        extra += Shape.box(2, FB - 10, W - 4, 18)
-        Paint.plate(c, Shape.polygon(4 to lo + 6, 10 to lo, W - 10 to lo, W - 4 to lo + 6, W - 4 to H - 3, 4 to H - 3))
-        Paint.plate(c, Shape.polygon(40 to FB - 1, W - 40 to FB - 1, W - 46 to FB + 12, 46 to FB + 12), 0xFF747474.toInt(), 0xFF5E5E5E.toInt())
+        // Below the frame: a recess for the message, then wallet | inventory | auto-dust.
+        extra += Shape.box(2, FB - 10, W - 4, WorkbenchMenu.INV_PANEL_Y - FB + 12)
+        Paint.sunk(c, Shape.polygon(40 to FB + 1, W - 40 to FB + 1, W - 46 to FB + 13, 46 to FB + 13), 0xFF242424.toInt(), 0xFF2A2A2A.toInt())
         val px = WorkbenchMenu.INV_PANEL_X
         val py = WorkbenchMenu.INV_PANEL_Y
         Paint.plate(c, Shape.box(px, py, 176, H - 3 - py, 2), 0xFFD6D6D6.toInt(), 0xFFBABABA.toInt(), Palette.WHITE)
         for (row in 0 until 3) for (col in 0 until 9) Paint.slot(c, WorkbenchMenu.INV_X + col * 18, WorkbenchMenu.INV_Y + row * 18)
         for (col in 0 until 9) Paint.slot(c, WorkbenchMenu.INV_X + col * 18, WorkbenchMenu.INV_Y + 58)
-        Paint.dots(c, 8, py + 2, px - 4 - 8, H - 9 - py, Palette.DOTS_ON_PLATE)
-        Paint.dots(c, px + 176 + 4, py + 2, W - 8 - (px + 176 + 4), H - 9 - py, Palette.DOTS_ON_PLATE)
+        for ((f, icon, used) in listOf(Triple(flankL, "gem", withdrawButton.y + withdrawButton.h), Triple(flankR, "spark", autoDustRow.y + autoDustRow.h))) {
+            Paint.plate(c, Shape.box(f.x, f.y, f.w, f.h, 3, if (f === flankL) "tl bl" else "tr br"))
+            Paint.titleBar(c, f.x + 3, f.y + 3, f.w - 6, icon)
+            if (f.y + f.h - 6 - (used + 4) > 4) Paint.dots(c, f.x + 5, used + 4, f.w - 10, f.y + f.h - 6 - (used + 4), Palette.DOTS_ON_PLATE)
+        }
         Paint.backing(c, 2, extra)
     }
 
-    private fun subtitle(): String = if (menu.data.workbench) "Every action" else "Workshop"
+    private fun subtitle(): String {
+        val n = Tab.entries.count(::enabled)
+        return if (workshop) "Workshop · $n of 6" else "$n actions"
+    }
 
     private fun paintZones(c: Canvas) {
-        // Left: inputs.
-        Paint.sunk(c, Shape.box(LX, ZT, LW, ZB - ZT, 1))
-        // Middle: information (Craft uses it for its controls).
-        if (tab != Tab.CRAFT) {
-            Paint.titleBar(c, MX, ZT + 2, MW, "spark")
-            Paint.sunk(c, Shape.box(MX, ZT + 16, MW, ZB - ZT - 16, 1), 0xFF2C2C2C.toInt(), 0xFF383838.toInt())
+        // Left: inputs, titled.
+        Paint.sunk(c, Shape.box(LX, ZT, LW, ZB - ZT, 4, "bl"))
+        Paint.titleBar(c, LX + 3, ZT + 2, LW - 6, tabIcons.getValue(tab))
+        // Middle: live values (Craft uses it for its three groups).
+        if (tab == Tab.CRAFT) {
+            for (i in 0..2) Paint.titleBar(c, MX, groupY(i) + 2, MW, listOf("ball", "card", "spark")[i])
+            Paint.dots(c, MX + 4, groupY(2) + 32, MW - 8, ZB - (groupY(2) + 32) - 2, Palette.DOTS_ON_PLATE)
         } else {
-            Paint.dots(c, MX + 4, 66, MW - 8, 18, Palette.DOTS_ON_PLATE)
+            Paint.sunk(c, Shape.box(MX, ZT, MW, ZB - ZT, 1))
+            Paint.titleBar(c, MX + 3, ZT + 2, MW - 6, tabIcons.getValue(tab))
         }
-        // Right: result well, then the action buttons.
-        Paint.sunk(c, Shape.box(resultWell.x, resultWell.y, resultWell.w, resultWell.h, 2))
-        if (!hasOutput) Paint.watermark(c, resultWell.x + resultWell.w / 2, resultWell.y + resultWell.h / 2, 14, 0xFF3A3A3A.toInt())
-        val used = when (tab) {
-            Tab.DUST, Tab.GRADE -> 3
-            Tab.APPLY -> 2
-            Tab.MERGE, Tab.TRADE -> 1
-            Tab.CRAFT -> 0
+        // Right: result well, then the action; dots in the space under it.
+        Paint.sunk(c, Shape.box(resultWell.x, resultWell.y, resultWell.w, resultWell.h, 1))
+        Paint.titleBar(c, resultWell.x + 3, resultWell.y + 2, resultWell.w - 6, "box")
+        if (hasOutput) {
+            Paint.sleeve(c, WorkbenchMenu.OUTPUT_X, WorkbenchMenu.OUTPUT_Y, CARD_W, CARD_H)
+        } else if (tab == Tab.APPLY || tab == Tab.GRADE) {
+            Paint.watermark(c, resultWell.x + resultWell.w / 2, resultWell.y + 33, 14, 0xFF4E4E4E.toInt())
         }
-        val dotsTop = if (used == 0) ZT + 50 else actions[used - 1].let { it.y + it.h + 4 }
-        if (ZB - dotsTop > 4) Paint.dots(c, RX + 4, dotsTop, RW - 8, ZB - dotsTop, Palette.DOTS_ON_PLATE)
+        val dotsTop = if (tab == Tab.CRAFT) resultWell.y + resultWell.h + 4 else action.y + action.h + 4
+        if (ZB - dotsTop > 4) Paint.dots(c, RX + 4, dotsTop, RW - 8, ZB - dotsTop - 4, Palette.DOTS_ON_PLATE)
 
         when (tab) {
             Tab.DUST, Tab.MERGE, Tab.TRADE -> {
-                Paint.titleBar(c, LX + 4, ZT + 2, LW - 8, tabIcons.getValue(tab))
-                for (i in 0 until WorkbenchMenu.GRID) Paint.slot(c, WorkbenchMenu.GRID_X + (i % 6) * 18, WorkbenchMenu.GRID_Y + (i / 6) * 18)
-                if (tab != Tab.DUST) Paint.dots(c, LX + 6, 104, LW - 12, ZB - 108, 0xFF3C3C3C.toInt())
+                for (i in 0 until WorkbenchMenu.GRID) Paint.darkSlot(c, WorkbenchMenu.GRID_X + (i % 6) * 18, WorkbenchMenu.GRID_Y + (i / 6) * 18)
             }
             Tab.CRAFT -> {
-                Paint.titleBar(c, LX + 4, ZT + 2, LW - 8, "ball")
                 if (economy.craftPokedexEnabled) {
-                    Paint.sunk(c, Shape.box(searchBox.x, searchBox.y, searchBox.w, searchBox.h, 1), 0xFF1E1E1E.toInt(), 0xFF2A2A2A.toInt())
+                    Paint.sunk(c, Shape.box(searchBox.x, searchBox.y, searchBox.w, searchBox.h, 1), 0xFF2A2A2A.toInt(), 0xFF323232.toInt())
                     Paint.icon(c, "search", searchBox.x + 3, searchBox.y + 3, Palette.LIGHT)
                 } else {
-                    Paint.watermark(c, LX + LW / 2, ZT + 52, 22, 0xFF3A3A3A.toInt())
+                    Paint.watermark(c, LX + LW / 2, ZT + 55, 22, 0xFF4E4E4E.toInt())
                 }
             }
             Tab.GRADE, Tab.APPLY -> {
-                Paint.titleBar(c, LX + 4, ZT + 2, LW - 8, tabIcons.getValue(tab))
                 Paint.sleeve(c, WorkbenchMenu.TARGET_X, WorkbenchMenu.TARGET_Y, CARD_W, CARD_H)
                 if (tab == Tab.APPLY) {
                     Paint.sleeve(c, WorkbenchMenu.TOOL_X, WorkbenchMenu.TOOL_Y, CARD_W, CARD_H)
-                    Paint.icon(
-                        c,
-                        "plus",
-                        (WorkbenchMenu.TARGET_X + CARD_W + WorkbenchMenu.TOOL_X) / 2 - 3,
-                        WorkbenchMenu.TARGET_Y + CARD_H / 2 - 3,
-                        Palette.LIGHT
-                    )
+                    Paint.icon(c, "plus", WorkbenchMenu.TARGET_X + CARD_W + 4, WorkbenchMenu.TARGET_Y + CARD_H / 2 - 3, Palette.LIGHT)
                 }
-                Paint.dots(c, LX + 6, 114, LW - 12, ZB - 118, 0xFF3C3C3C.toInt())
             }
         }
-        if (hasOutput) Paint.sleeve(c, WorkbenchMenu.OUTPUT_X, WorkbenchMenu.OUTPUT_Y, CARD_W, CARD_H)
     }
 
     // ---- card slots (target, tool, output) drawn and hit-tested at card size ----------------------------------------
@@ -399,11 +473,18 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
         return super.isHovering(x, y, w, h, mouseX, mouseY)
     }
 
-    // ---- per tab: buttons -------------------------------------------------------------------------------------------
+    // ---- per tab ----------------------------------------------------------------------------------------------------
 
     private fun gridCards() = (0 until WorkbenchMenu.GRID).map { menu.slots[it].item }.filter { !it.isEmpty }
 
     private fun dust(n: Number) = "%,d".format(n.toLong())
+
+    /** A dust amount for tight spaces: 99,999 in full, then 123.4k, then 1.2M. */
+    private fun shortDust(n: Long) = when {
+        n < 100_000 -> dust(n)
+        n < 1_000_000 -> "%.1fk".format(n / 1000.0)
+        else -> "%.1fM".format(n / 1_000_000.0)
+    }
 
     private fun dustOf(stack: ItemStack): Int {
         val kind = EconomyService.kind(stack) ?: return 0
@@ -415,17 +496,6 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
     private fun dustValue(): Long {
         val cards = gridCards()
         return cards.sumOf(::dustOf).toLong() + cards.filter { it.`is`(ModItems.CARD_DUST) }.sumOf { it.count * economy.dustItemValue }.toLong()
-    }
-
-    private fun dustButtons(g: GuiGraphics, c: Canvas, mx: Double, my: Double) {
-        val value = dustValue()
-        action(g, c, 0, "Dust", value > 0, mx, my)
-        action(g, c, 1, "Deposit dust", economy.dustItemValue > 0, mx, my)
-        action(g, c, 2, "Withdraw 64", economy.dustItemValue > 0 && ClientWallet.wallet.dust >= economy.dustItemValue, mx, my)
-        if (economy.autoDustAllowed) {
-            val on = ClientWallet.wallet.autoDust
-            button(g, c, autoDust, "Auto-dust spares: ${if (on) "On" else "Off"}", null, if (on) Paint.Button.ON else Paint.Button.GREY, autoDust.has(mx, my))
-        }
     }
 
     /** Species the Pokédex allows, with lower-case names; rebuilt at most once a second (the screen draws every frame). */
@@ -457,12 +527,34 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
 
     private val listRows get() = speciesList.h / 10
 
-    private fun craftButtons(g: GuiGraphics, c: Canvas, mx: Double, my: Double) {
+    /** A cost on a button: gem icon and amount, dimmed when it can't be afforded. */
+    private fun costButton(g: GuiGraphics, c: Canvas, r: R, cost: Long, ready: Boolean, mx: Double, my: Double) =
+        button(g, c, r, shortDust(cost), "gem_full", if (ready) Paint.Button.GREY else Paint.Button.OFF, r.has(mx, my))
+
+    /** A selector: a dark field with arrows at each end and the choice in the middle. */
+    private fun selector(g: GuiGraphics, c: Canvas, r: R, text: String, mx: Double, my: Double) {
+        Paint.sunk(c, Shape.box(r.x, r.y, r.w, r.h, 1), 0xFF2A2A2A.toInt(), 0xFF323232.toInt())
+        val leftHover = r.has(mx, my) && mx < r.x + r.w / 2
+        val rightHover = r.has(mx, my) && mx >= r.x + r.w / 2
+        Paint.icon(c, "left", r.x + 3, r.y + 3, if (leftHover) Palette.WHITE else Palette.RIM)
+        Paint.icon(c, "right", r.x + r.w - 7, r.y + 3, if (rightHover) Palette.WHITE else Palette.RIM)
+        val s = smallText
+        val label = fit(text, r.w - 20, s)
+        label(g, label, leftPos + r.x + (r.w - width(label, s)) / 2, topPos + r.y + 3, Palette.WHITE, s)
+    }
+
+    private fun craftControls(g: GuiGraphics, c: Canvas, mx: Double, my: Double) {
         val have = ClientWallet.wallet.dust
+        // Random, with the pity count as a bar.
         if (economy.craftRandomEnabled) {
-            val kind = if (have >= economy.craftRandomCost) Paint.Button.RED else Paint.Button.OFF
-            button(g, c, craftRandom, "Random · ${dust(economy.craftRandomCost)}", null, kind, craftRandom.has(mx, my))
+            Paint.sunk(c, Shape.box(randomBar.x, randomBar.y, randomBar.w, randomBar.h, 1), 0xFF2A2A2A.toInt(), 0xFF323232.toInt())
+            if (economy.pityAfter > 0) {
+                val fill = ((randomBar.w - 4) * ClientWallet.wallet.pity / economy.pityAfter).coerceIn(0, randomBar.w - 4)
+                c.rect(randomBar.x + 2, randomBar.y + randomBar.h - 4, fill, 2, DUST)
+            }
+            costButton(g, c, randomButton, economy.craftRandomCost.toLong(), have >= economy.craftRandomCost, mx, my)
         }
+        // Pokédex: species on the left, rarity and craft here.
         if (economy.craftPokedexEnabled) {
             val list = knownSpecies()
             speciesScroll = speciesScroll.coerceIn(0, maxOf(0, list.size - listRows))
@@ -471,19 +563,21 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
                 val selected = sp.resourceIdentifier == selectedSpecies
                 if (selected) c.rect(speciesList.x, ry, speciesList.w, 10, Palette.TEAL)
                 val hover = !selected && mx >= speciesList.x && mx < speciesList.x + speciesList.w && my >= ry && my < ry + 10
-                if (hover) c.rect(speciesList.x, ry, speciesList.w, 10, 0xFF444444.toInt())
+                if (hover) c.rect(speciesList.x, ry, speciesList.w, 10, 0xFF4E4E4E.toInt())
                 val text = fit("#${sp.nationalPokedexNumber} ${sp.translatedName.string}", speciesList.w - 6, smallText)
                 label(g, text, leftPos + speciesList.x + 3, topPos + ry + 2, if (selected) Palette.TEAL_TEXT else Palette.WHITE, smallText)
             }
-            if (list.isEmpty()) label(g, "No Pokédex entries", leftPos + speciesList.x + 3, topPos + speciesList.y + 2, DIM, smallText)
+            if (list.isEmpty()) {
+                Paint.watermark(c, LX + LW / 2, speciesList.y + 34, 20, 0xFF4E4E4E.toInt())
+                label(g, "No Pokédex entries yet", leftPos + speciesList.x + 3, topPos + speciesList.y + 2, FAINT, smallText)
+            }
             val rarities = pokedexRarities()
             if (rarities.isNotEmpty()) {
                 rarityIndex = rarityIndex.coerceIn(0, rarities.size - 1)
                 val r = rarities[rarityIndex]
-                button(g, c, rarityCycle, "Rarity: ${CardDisplayRegistry.rarityName(r).string}", null, Paint.Button.GREY, rarityCycle.has(mx, my))
+                selector(g, c, raritySelect, CardDisplayRegistry.rarityName(r).string, mx, my)
                 val cost = economy.craftPokedexCost.getValue(r)
-                val kind = if (selectedSpecies != null && have >= cost) Paint.Button.RED else Paint.Button.OFF
-                button(g, c, craftPokedex, "Craft · ${dust(cost)}", null, kind, craftPokedex.has(mx, my))
+                costButton(g, c, pokedexButton, cost.toLong(), selectedSpecies != null && have >= cost, mx, my)
             }
         }
         val metas = craftableMetas()
@@ -491,9 +585,8 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
             metaIndex = metaIndex.coerceIn(0, metas.size - 1)
             val m = metas[metaIndex]
             val name = dev.pigalot.cobbleboosters.card.TrainerCardItem.name(m.id, dev.pigalot.cobbleboosters.card.CustomCardKind.META).string
-            button(g, c, metaCycle, name, null, Paint.Button.GREY, metaCycle.has(mx, my))
-            val kind = if (have >= m.dustCost!!) Paint.Button.RED else Paint.Button.OFF
-            button(g, c, craftMeta, "Craft meta · ${dust(m.dustCost!!)}", null, kind, craftMeta.has(mx, my))
+            selector(g, c, metaSelect, name, mx, my)
+            costButton(g, c, metaButton, m.dustCost!!.toLong(), have >= m.dustCost!!, mx, my)
         }
     }
 
@@ -507,157 +600,199 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
         return cards.size to f
     }
 
-    private fun mergeButtons(g: GuiGraphics, c: Canvas, mx: Double, my: Double) {
-        val group = mergeGroup()
-        val step = group?.let { economy.mergeSteps[it.second.rarity] }
-        val ready = group != null &&
-            step != null &&
-            group.first == step.count &&
-            ClientWallet.wallet.dust >= step.dust &&
-            gridCards().none { CardStatus.of(it).locked }
-        action(g, c, 0, if (step != null) "Merge · ${dust(step.dust)}" else "Merge", ready, mx, my)
+    private fun mergeReady(): Boolean {
+        val group = mergeGroup() ?: return false
+        val step = economy.mergeSteps[group.second.rarity] ?: return false
+        return group.first == step.count && ClientWallet.wallet.dust >= step.dust && gridCards().none { CardStatus.of(it).locked }
     }
 
-    private fun tradeButtons(g: GuiGraphics, c: Canvas, mx: Double, my: Double) {
+    private fun tradeReady(): Boolean {
         val cards = gridCards()
-        val rarity = cards.firstOrNull()?.get(ModComponents.CARD)?.rarity
-        val need = rarity?.let { economy.tradeUpSteps[it] }
-        val ready = need != null &&
-            cards.size == need &&
+        val rarity = cards.firstOrNull()?.get(ModComponents.CARD)?.rarity ?: return false
+        val need = economy.tradeUpSteps[rarity] ?: return false
+        return cards.size == need &&
             cards.all { it.get(ModComponents.CARD)?.rarity == rarity && !CardStatus.of(it).locked } &&
             ClientWallet.wallet.dust >= economy.tradeUpDust
-        action(g, c, 0, "Trade up" + if (economy.tradeUpDust > 0) " · ${dust(economy.tradeUpDust)}" else "", ready, mx, my)
     }
 
-    private fun gradeButtons(g: GuiGraphics, c: Canvas, mx: Double, my: Double) {
+    /** Grade shows only the action that applies: grade an ungraded card, or try to raise a graded one. */
+    private fun gradeControls(g: GuiGraphics, c: Canvas, mx: Double, my: Double) {
         val target = menu.slots[WorkbenchMenu.TARGET].item
         val card = EconomyService.kind(target)?.takeIf { it != "meta" } != null
         val status = CardStatus.of(target)
         val have = ClientWallet.wallet.dust
-        action(g, c, 0, "Grade · ${dust(economy.gradingCost)}", card && status.grade == 0 && have >= economy.gradingCost, mx, my)
-        val up = economy.gradeUpgrades[status.grade]
-        val upLabel = if (up != null && status.grade in 1..9) "Upgrade · ${dust(up.cost)}" else "Upgrade"
-        action(g, c, 1, upLabel, card && up != null && status.grade in 1..9 && have >= up.cost, mx, my)
-        action(g, c, 2, if (status.locked) "Unlock" else "Lock", card, mx, my)
+        if (card && status.grade > 0) {
+            val up = economy.gradeUpgrades[status.grade]?.takeIf { status.grade in 1..9 }
+            primary(g, c, if (up != null) "Upgrade" else "Max grade", up != null && have >= up.cost, mx, my)
+        } else {
+            primary(g, c, "Grade", card && have >= economy.gradingCost, mx, my)
+        }
+        lockToggle(g, c, mx, my)
     }
 
-    private fun applyButtons(g: GuiGraphics, c: Canvas, mx: Double, my: Double) {
+    private fun applyReady(): Boolean {
         val tool = menu.slots[WorkbenchMenu.TOOL].item
         // In a Workshop an add-on goes on the Workshop's own binder, so it needs nothing in the target slot.
-        val forThisBinder = !menu.data.workbench && tool.`is`(ModItems.BINDER_ADDON)
-        val ready = !tool.isEmpty && (forThisBinder || !menu.slots[WorkbenchMenu.TARGET].item.isEmpty)
-        action(g, c, 0, "Apply", ready, mx, my)
-        action(g, c, 1, "Lock / unlock", !menu.slots[WorkbenchMenu.TARGET].item.isEmpty, mx, my)
+        val forThisBinder = workshop && tool.`is`(ModItems.BINDER_ADDON)
+        return !tool.isEmpty && (forThisBinder || !menu.slots[WorkbenchMenu.TARGET].item.isEmpty)
     }
 
     // ---- labels ---------------------------------------------------------------------------------------------------------
 
     private fun bold(text: String): Component = Component.literal(text).withStyle(ChatFormatting.BOLD)
 
-    /** Lines of information in the middle zone, top to bottom. */
-    private fun info(g: GuiGraphics, lines: List<Pair<String, Int>>) {
+    /** A title bar's text and an optional count on its right (left out if they'd touch). */
+    private fun titled(g: GuiGraphics, x: Int, y: Int, w: Int, title: String, count: String? = null) {
+        val s = smallText
+        label(g, bold(title), x + 13, y + 3, Palette.WHITE, s)
+        if (count != null) {
+            val cw = width(count, s)
+            if (x + 13 + width(bold(title), s) + 4 <= x + w - 4 - cw) label(g, count, x + w - 4 - cw, y + 3, Palette.LIGHT, s)
+        }
+    }
+
+    /** Value lines in the middle zone. */
+    private fun values(g: GuiGraphics, lines: List<Pair<String, Int>>) {
         val s = smallText
         val pitch = if (s < 1f) 9 else 10
-        lines.forEachIndexed { i, (text, color) -> label(g, fit(text, MW - 8, s), MX + 4, ZT + 20 + i * pitch, color, s) }
+        lines.forEachIndexed { i, (text, color) -> label(g, fit(text, MW - 10, s), MX + 5, ZT + 17 + i * pitch, color, s, shadow = color != FAINT) }
+    }
+
+    /** A gem and an amount, at ([x], [y]). */
+    private fun cost(g: GuiGraphics, x: Int, y: Int, amount: Long, color: Int = DUST) {
+        Paint.icon(GuiCanvas(g), "gem_full", x, y, color)
+        label(g, shortDust(amount), x + 10, y, color, smallText, shadow = true)
     }
 
     override fun renderLabels(g: GuiGraphics, mouseX: Int, mouseY: Int) {
         val s = smallText
         val w = ClientWallet.wallet
-        // Header.
-        label(g, title, 19, TOP + 2, Palette.WHITE, shadow = true)
+        // Header: name and subtitle; the dust total right-aligned on the backing.
+        label(g, title, 19, TOP + 2, titleColor, shadow = true)
         label(g, subtitle(), 10, TOP + 11, Palette.TEXT_DARK, s)
-        label(g, bold("${dust(w.dust)} dust"), NAME_RIGHT + 14, TOP + 5, DUST, shadow = true)
+        val total = bold(shortDust(w.dust))
+        val right = if (workshop) W - 4 - 36 else W - 8
+        val tx = right - width(total)
+        label(g, total, tx, TOP + 5, DUST, shadow = true)
+        Paint.icon(GuiCanvas(g), "gem_full", tx - 10, TOP + 5, DUST)
 
-        // Hover highlight on the card-sized slots (vanilla's is only 16x16).
         hoveredSlot?.takeIf { bigSlot(it) }?.let { g.fill(RenderType.guiOverlay(), it.x, it.y, it.x + CARD_W, it.y + CARD_H, 0x60FFFFFF) }
 
-        val zoneTitle = when (tab) {
-            Tab.DUST -> "Cards to dust"
-            Tab.CRAFT -> "Pokédex"
-            Tab.MERGE -> "Copies"
-            Tab.TRADE -> "Cards"
-            Tab.GRADE -> "Card"
-            Tab.APPLY -> "Card + tool"
-        }
-        label(g, bold(zoneTitle), LX + 17, ZT + 4, Palette.WHITE, s)
-        if (tab != Tab.CRAFT) label(g, bold(infoTitle()), MX + 13, ZT + 4, Palette.WHITE, s)
+        titled(g, flankL.x + 3, flankL.y + 3, flankL.w - 6, "Wallet")
+        titled(g, flankR.x + 3, flankR.y + 3, flankR.w - 6, "Auto-dust")
+        titled(g, resultWell.x + 3, resultWell.y + 2, resultWell.w - 6, if (tab == Tab.DUST) "Value" else "Result")
 
         when (tab) {
             Tab.DUST -> {
-                val lines = mutableListOf("Rarer, graded, foil and" to DIM, "shiny cards give more." to DIM, "Locked cards are skipped." to DIM)
-                if (economy.dustItemValue > 0) lines += "1 dust item = ${economy.dustItemValue} dust" to DIM
-                info(g, lines)
-                centreValue(g, "+${dust(dustValue())}", DUST)
+                val cards = gridCards()
+                titled(g, LX + 3, ZT + 2, LW - 6, "Cards to dust", "${cards.size}")
+                titled(g, MX + 3, ZT + 2, MW - 6, "You get")
+                val cardCount = cards.count { EconomyService.kind(it) != null }
+                val items = cards.filter { it.`is`(ModItems.CARD_DUST) }.sumOf { it.count }
+                val locked = cards.count { CardStatus.of(it).locked }
+                val lines = mutableListOf<Pair<String, Int>>()
+                lines += "$cardCount card${if (cardCount == 1) "" else "s"}" to Palette.WHITE
+                if (items > 0) lines += "$items dust item${if (items == 1) "" else "s"}" to Palette.WHITE
+                if (locked > 0) lines += "$locked locked: skipped" to BAD
+                values(g, lines)
+                val v = bold("+${shortDust(dustValue())}")
+                val vx = resultWell.x + (resultWell.w - width(v) - 10) / 2 + 10
+                label(g, v, vx, resultWell.y + 28, DUST, shadow = true)
+                Paint.icon(GuiCanvas(g), "gem_full", vx - 10, resultWell.y + 28, DUST)
             }
             Tab.CRAFT -> {
-                if (economy.craftRandomEnabled && economy.pityAfter > 0) {
-                    label(g, fit("Pity ${w.pity}/${economy.pityAfter} until Double Rare+", MW - 8, s), MX + 4, 68, DIM, s)
-                }
-                label(g, "Made card", resultWell.x + (resultWell.w - width("Made card", s)) / 2, resultWell.y + resultWell.h + 2, DIM, s)
+                titled(g, LX + 3, ZT + 2, LW - 6, "Pokédex", if (economy.craftPokedexEnabled) "${knownSpecies().size}" else null)
+                titled(g, MX, groupY(0) + 2, MW, "Random", if (economy.pityAfter > 0) "${w.pity}/${economy.pityAfter}" else null)
+                titled(g, MX, groupY(1) + 2, MW, "Pick a Pokémon")
+                titled(g, MX, groupY(2) + 2, MW, "Meta card")
+                if (economy.craftRandomEnabled) label(g, "Pity", randomBar.x + 4, randomBar.y + 2, FAINT, s)
+                if (!economy.craftRandomEnabled) label(g, "Off on this server", MX + 4, groupY(0) + 18, FAINT, s)
+                if (!economy.craftPokedexEnabled) label(g, "Off on this server", MX + 4, groupY(1) + 18, FAINT, s)
+                if (craftableMetas().isEmpty()) label(g, "None to craft", MX + 4, groupY(2) + 18, FAINT, s)
             }
             Tab.MERGE -> {
                 val group = mergeGroup()
                 val step = group?.let { economy.mergeSteps[it.second.rarity] }
-                val lines = mutableListOf("Same Pokémon and rarity." to DIM)
+                titled(g, LX + 3, ZT + 2, LW - 6, "Copies", if (group != null && step != null) "${group.first}/${step.count}" else null)
+                titled(g, MX + 3, ZT + 2, MW - 6, "Makes")
                 if (group != null && step != null) {
-                    lines += "${group.first} / ${step.count} copies" to (if (group.first == step.count) GOOD else Palette.WHITE)
-                    nextRarityName(group.second.rarity)?.let { lines += "Makes: $it" to Palette.WHITE }
-                    lines += "Keeps the best effects." to DIM
+                    val lines = mutableListOf<Pair<String, Int>>()
+                    nextRarityName(group.second.rarity)?.let { lines += it to Palette.WHITE }
+                    lines += "Keeps the best effects" to FAINT
+                    values(g, lines)
+                    cost(g, MX + 5, ZB - 14, step.dust.toLong(), if (w.dust >= step.dust) DUST else BAD)
                 } else if (gridCards().isNotEmpty()) {
-                    lines += (if (group == null) "Cards don't match" else "Can't merge this rarity") to BAD
+                    values(g, listOf((if (group == null) "Cards don't match" else "Can't merge this rarity") to BAD))
                 }
-                info(g, lines)
             }
             Tab.TRADE -> {
                 val cards = gridCards()
                 val rarity = cards.firstOrNull()?.get(ModComponents.CARD)?.rarity
                 val need = rarity?.let { economy.tradeUpSteps[it] }
-                val lines = mutableListOf("Any Pokémon, one rarity." to DIM)
+                titled(g, LX + 3, ZT + 2, LW - 6, "Cards", if (need != null) "${cards.size}/$need" else null)
+                titled(g, MX + 3, ZT + 2, MW - 6, "Makes")
                 if (rarity != null && need != null) {
-                    lines += "${cards.size} / $need cards" to (if (cards.size == need) GOOD else Palette.WHITE)
-                    nextRarityName(rarity)?.let { lines += "Makes: a random $it" to Palette.WHITE }
+                    values(g, listOf((nextRarityName(rarity)?.let { "A random $it" } ?: "-") to Palette.WHITE))
+                    if (economy.tradeUpDust > 0) cost(g, MX + 5, ZB - 14, economy.tradeUpDust.toLong(), if (w.dust >= economy.tradeUpDust) DUST else BAD)
                 }
-                info(g, lines)
             }
-            Tab.GRADE -> {
-                val status = CardStatus.of(menu.slots[WorkbenchMenu.TARGET].item)
-                val lines = mutableListOf<Pair<String, Int>>()
-                lines += (if (status.grade > 0) "Grade ${status.grade}" else "Ungraded") to Palette.WHITE
-                if (status.grade > 0) lines += "Effects x%.2f".format(economy.gradeMultiplier(status.grade)) to GOOD
-                economy.gradeUpgrades[status.grade]?.takeIf { status.grade in 1..9 }?.let {
-                    lines +=
-                        "Upgrade: ${(it.success * 100).toInt()}% chance" to Palette.WHITE
-                }
-                lines += "A failed upgrade keeps" to DIM
-                lines += "the grade." to DIM
-                info(g, lines)
-                centreValue(g, if (status.grade > 0) "${status.grade}" else "-", Palette.WHITE)
+            Tab.GRADE -> gradeLabels(g, w.dust)
+            Tab.APPLY -> {
+                titled(g, LX + 3, ZT + 2, LW - 6, "Card + tool")
+                titled(g, MX + 3, ZT + 2, MW - 6, "Effect")
+                values(g, applyLines())
             }
-            Tab.APPLY -> info(g, applyLines())
         }
 
-        // The last message, in the tab under the frame.
+        // The last message, or the tab's rule when nothing has happened.
         val age = net.minecraft.Util.getMillis() - ClientWallet.messageAt
-        if (w.message.string.isNotEmpty() && age < 6000) {
-            val text = fit(w.message.string, W - 100, s)
-            label(g, text, W / 2 - width(text, s) / 2, FB + 2, if (w.success) GOOD else BAD, s, shadow = true)
+        val recent = w.message.string.isNotEmpty() && age < 6000
+        val text = if (recent) w.message.string else rule()
+        val color = if (!recent) {
+            FAINT
+        } else if (w.success) {
+            GOOD
+        } else {
+            BAD
+        }
+        val fitted = fit(text, W - 100, s)
+        label(g, fitted, W / 2 - width(fitted, s) / 2, FB + 4, color, s, shadow = recent)
+    }
+
+    private fun gradeLabels(g: GuiGraphics, have: Long) {
+        val s = smallText
+        val target = menu.slots[WorkbenchMenu.TARGET].item
+        val status = CardStatus.of(target)
+        titled(g, LX + 3, ZT + 2, LW - 6, "Card")
+        // The grade itself, large, beside the card.
+        val gx = WorkbenchMenu.TARGET_X + CARD_W + 12
+        if (!target.isEmpty) {
+            label(g, bold(if (status.grade > 0) "${status.grade}" else "-"), gx, WorkbenchMenu.TARGET_Y + 4, Palette.WHITE, 2f, shadow = true)
+            val sub = if (status.grade > 0) "x%.2f".format(economy.gradeMultiplier(status.grade)) else "Ungraded"
+            label(g, sub, gx, WorkbenchMenu.TARGET_Y + 24, if (status.grade > 0) GOOD else FAINT, s)
+        }
+        val up = economy.gradeUpgrades[status.grade]?.takeIf { status.grade in 1..9 }
+        titled(g, MX + 3, ZT + 2, MW - 6, if (status.grade > 0) "Upgrade" else "Grading")
+        when {
+            status.grade > 0 && up != null -> {
+                values(g, listOf("${(up.success * 100).toInt()}% chance of +1" to Palette.WHITE, "A miss keeps the grade" to FAINT))
+                cost(g, MX + 5, ZB - 14, up.cost.toLong(), if (have >= up.cost) DUST else BAD)
+            }
+            status.grade >= 10 -> values(g, listOf("Already the top grade" to FAINT))
+            else -> {
+                values(g, listOf("Grades a card 1 to 10" to Palette.WHITE, "Higher: stronger effects" to FAINT))
+                cost(g, MX + 5, ZB - 14, economy.gradingCost.toLong(), if (have >= economy.gradingCost) DUST else BAD)
+            }
         }
     }
 
-    private fun infoTitle() = when (tab) {
-        Tab.DUST -> "Dusting"
-        Tab.MERGE -> "Merge"
-        Tab.TRADE -> "Trade-up"
-        Tab.GRADE -> "Grading"
-        Tab.APPLY -> "Effect"
-        Tab.CRAFT -> ""
-    }
-
-    /** A value shown large in the result well (dust total, grade). */
-    private fun centreValue(g: GuiGraphics, text: String, color: Int) {
-        val c = bold(text)
-        label(g, c, resultWell.x + (resultWell.w - width(c)) / 2, resultWell.y + resultWell.h / 2 - 4, color, shadow = true)
+    private fun rule(): String = when (tab) {
+        Tab.DUST -> "Rarer, graded and foil cards give more dust"
+        Tab.CRAFT -> "Craft at random, or pick a Pokémon you've caught"
+        Tab.MERGE -> "Copies of one Pokémon, at one rarity"
+        Tab.TRADE -> "Any Pokémon, all at one rarity"
+        Tab.GRADE -> "A higher grade makes a card's effects stronger"
+        Tab.APPLY -> if (workshop) "Meta card on a card, or an add-on on this binder" else "Meta card on a card, or an add-on on a binder"
     }
 
     private fun applyLines(): List<Pair<String, Int>> {
@@ -672,19 +807,15 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
                 meta.foil?.let { dev.pigalot.cobbleboosters.card.CardStatusText.foilName(it.toString()) } ?: "",
             )
             lines += line.string to Palette.WHITE
-            if (meta.requiresFoil) lines += "Needs a foil card" to DIM
-            if (meta.requiresGrade) lines += "Needs a graded card" to DIM
-            meta.maxRarity?.let { lines += "Up to ${CardDisplayRegistry.rarityName(it).string}" to DIM }
+            if (meta.requiresFoil) lines += "Needs a foil card" to FAINT
+            if (meta.requiresGrade) lines += "Needs a graded card" to FAINT
+            meta.maxRarity?.let { lines += "Up to ${CardDisplayRegistry.rarityName(it).string}" to FAINT }
         }
         tool.get(ModComponents.BINDER_ADDON)?.let { id ->
             lines += dev.pigalot.cobbleboosters.economy.BinderAddonItem.name(id).string to Palette.WHITE
-            lines += (if (menu.data.workbench) "Goes on the binder" else "Goes on this binder") to DIM
+            lines += (if (workshop) "Goes on this binder" else "Goes on the binder") to FAINT
         }
-        if (lines.isEmpty()) {
-            lines += "Card on the left, meta" to DIM
-            lines += "card or add-on on the" to DIM
-            lines += "right, then Apply." to DIM
-        }
+        if (lines.isEmpty()) lines += "Put a meta card or add-on in" to FAINT
         return lines
     }
 
@@ -692,6 +823,18 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
         val list = CardDisplayRegistry.current.rarities.sortedBy { it.order }
         val i = list.indexOfFirst { it.id == id }
         return list.getOrNull(i + 1)?.let { CardDisplayRegistry.rarityName(it.id).string }
+    }
+
+    override fun renderOverlay(g: GuiGraphics, mouseX: Int, mouseY: Int, designX: Int, designY: Int) {
+        val mx = (designX - leftPos).toDouble()
+        val my = (designY - topPos).toDouble()
+        for ((t, r) in tabRects()) {
+            if (r.has(mx, my) && !enabled(t)) {
+                g.renderTooltip(font, Component.literal(lockedReason(t)), mouseX, mouseY)
+                return
+            }
+        }
+        super.renderOverlay(g, mouseX, mouseY, designX, designY)
     }
 
     // ---- input ------------------------------------------------------------------------------------------------------------
@@ -704,7 +847,7 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
     override fun onClick(x: Double, y: Double, button: Int): Boolean {
         val mx = x - leftPos
         val my = y - topPos
-        if (!menu.data.workbench && backButton.has(mx, my)) {
+        if (workshop && backButton.has(mx, my)) {
             press(WorkbenchMenu.BUTTON_BACK)
             return true
         }
@@ -719,26 +862,35 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
             return true
         }
         search.isFocused = false
+        if (depositButton.has(mx, my)) {
+            press(WorkbenchMenu.BUTTON_DEPOSIT)
+            return true
+        }
+        if (withdrawButton.has(mx, my)) {
+            press(WorkbenchMenu.BUTTON_WITHDRAW)
+            return true
+        }
+        if (autoDustRow.has(mx, my) && economy.autoDustAllowed) {
+            press(WorkbenchMenu.BUTTON_AUTO_DUST)
+            return true
+        }
         val handled = when (tab) {
-            Tab.DUST -> when {
-                actions[0].has(mx, my) -> press(WorkbenchMenu.BUTTON_DUST).let { true }
-                actions[1].has(mx, my) -> press(WorkbenchMenu.BUTTON_DEPOSIT).let { true }
-                actions[2].has(mx, my) -> press(WorkbenchMenu.BUTTON_WITHDRAW).let { true }
-                economy.autoDustAllowed && autoDust.has(mx, my) -> press(WorkbenchMenu.BUTTON_AUTO_DUST).let { true }
-                else -> false
-            }
+            Tab.DUST -> action.has(mx, my).also { if (it) press(WorkbenchMenu.BUTTON_DUST) }
             Tab.CRAFT -> craftClick(mx, my)
-            Tab.MERGE -> actions[0].has(mx, my).also { if (it) press(WorkbenchMenu.BUTTON_MERGE) }
-            Tab.TRADE -> actions[0].has(mx, my).also { if (it) press(WorkbenchMenu.BUTTON_TRADE) }
+            Tab.MERGE -> action.has(mx, my).also { if (it) press(WorkbenchMenu.BUTTON_MERGE) }
+            Tab.TRADE -> action.has(mx, my).also { if (it) press(WorkbenchMenu.BUTTON_TRADE) }
             Tab.GRADE -> when {
-                actions[0].has(mx, my) -> press(WorkbenchMenu.BUTTON_GRADE).let { true }
-                actions[1].has(mx, my) -> press(WorkbenchMenu.BUTTON_GRADE_UP).let { true }
-                actions[2].has(mx, my) -> press(WorkbenchMenu.BUTTON_LOCK).let { true }
+                action.has(mx, my) -> {
+                    val graded = CardStatus.of(menu.slots[WorkbenchMenu.TARGET].item).grade > 0
+                    press(if (graded) WorkbenchMenu.BUTTON_GRADE_UP else WorkbenchMenu.BUTTON_GRADE)
+                    true
+                }
+                lockRow.has(mx, my) -> press(WorkbenchMenu.BUTTON_LOCK).let { true }
                 else -> false
             }
             Tab.APPLY -> when {
-                actions[0].has(mx, my) -> press(WorkbenchMenu.BUTTON_APPLY).let { true }
-                actions[1].has(mx, my) -> press(WorkbenchMenu.BUTTON_LOCK).let { true }
+                action.has(mx, my) -> press(WorkbenchMenu.BUTTON_APPLY).let { true }
+                lockRow.has(mx, my) -> press(WorkbenchMenu.BUTTON_LOCK).let { true }
                 else -> false
             }
         }
@@ -746,7 +898,7 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
     }
 
     private fun craftClick(mx: Double, my: Double): Boolean {
-        if (economy.craftRandomEnabled && craftRandom.has(mx, my)) {
+        if (economy.craftRandomEnabled && randomButton.has(mx, my)) {
             press(WorkbenchMenu.BUTTON_CRAFT_RANDOM)
             return true
         }
@@ -757,11 +909,12 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
                 return true
             }
             val rarities = pokedexRarities()
-            if (rarityCycle.has(mx, my) && rarities.isNotEmpty()) {
-                rarityIndex = (rarityIndex + 1) % rarities.size
+            if (raritySelect.has(mx, my) && rarities.isNotEmpty()) {
+                val step = if (mx < raritySelect.x + raritySelect.w / 2) -1 else 1
+                rarityIndex = Math.floorMod(rarityIndex + step, rarities.size)
                 return true
             }
-            if (craftPokedex.has(mx, my)) {
+            if (pokedexButton.has(mx, my)) {
                 val s = selectedSpecies ?: return true
                 val r = rarities.getOrNull(rarityIndex) ?: return true
                 ClientPlayNetworking.send(WorkbenchCraftPayload(WorkbenchCraftPayload.POKEDEX, s, r))
@@ -770,11 +923,12 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
         }
         val metas = craftableMetas()
         if (metas.isNotEmpty()) {
-            if (metaCycle.has(mx, my)) {
-                metaIndex = (metaIndex + 1) % metas.size
+            if (metaSelect.has(mx, my)) {
+                val step = if (mx < metaSelect.x + metaSelect.w / 2) -1 else 1
+                metaIndex = Math.floorMod(metaIndex + step, metas.size)
                 return true
             }
-            if (craftMeta.has(mx, my)) {
+            if (metaButton.has(mx, my)) {
                 val m = metas[metaIndex.coerceIn(0, metas.size - 1)]
                 ClientPlayNetworking.send(WorkbenchCraftPayload(WorkbenchCraftPayload.META, m.id, m.card.rarity))
                 return true
