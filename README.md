@@ -57,4 +57,4 @@ The mod jar is `build/libs/cobbleboosters-<version>.jar` (the `-sources`, `-pack
 
 ## Licence
 
-Not decided yet. The placeholder in `fabric.mod.json` is All-Rights-Reserved.
+[Mozilla Public License 2.0](LICENSE), the same licence as Cobblemon's code. You can use CobbleBoosters in modpacks and build on it; if you change its files and share the result, those changed files stay under the MPL. CobbleBoosters ships no Cobblemon assets: cards draw the Pokémon models from the player's own Cobblemon install.

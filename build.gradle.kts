@@ -191,6 +191,11 @@ tasks.register<net.fabricmc.loom.task.RemapJarTask>("packbotJar") {
 }
 
 tasks {
+    // The licence travels inside the jar (MPL-2.0 asks for it to go with the code).
+    named<Jar>("jar") {
+        from("LICENSE") { rename { "LICENSE_cobbleboosters" } }
+    }
+
     // Forward console input so server commands can be piped in for scripted checks.
     named<JavaExec>("runServer") {
         standardInput = System.`in`
