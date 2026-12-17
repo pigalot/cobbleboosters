@@ -31,13 +31,12 @@ data class CardDropRule(
     val selector: SpeciesSelector,
     val multipliers: List<SpeciesWeight>,
     val shinyMultiplier: Double,
-    val rarity: BoosterSlot,
+    val rarity: RaritySpec,
     val includeNpc: Boolean,
     val delivery: DropDelivery,
 ) {
     companion object {
         fun parse(id: ResourceLocation, o: JsonObject, rarityIds: Set<ResourceLocation>): CardDropRule {
-            fun rarity(s: String) = parseId(s).also { require(it in rarityIds) { "unknown rarity $it" } }
             val trigger = DropTrigger.of(o.get("trigger")?.asString ?: throw IllegalArgumentException("missing \"trigger\""))
             val chance = o.get("chance")?.asDouble ?: throw IllegalArgumentException("missing \"chance\"")
             require(chance in 0.0..1.0) { "chance must be between 0 and 1" }
@@ -51,12 +50,7 @@ data class CardDropRule(
                     SpeciesWeight(SpeciesSelector.parse(wo.get("selector")), wo.get("multiplier")?.asDouble ?: 1.0)
                 } ?: emptyList(),
                 shinyMultiplier = o.get("shiny_multiplier")?.asDouble ?: 1.0,
-                rarity = BoosterSlot(
-                    count = 1,
-                    rarityWeights = o.getAsJsonObject("rarity")?.entrySet()?.associate { (k, v) -> rarity(k) to v.asInt },
-                    minRarity = o.get("min_rarity")?.asString?.let(::rarity),
-                    maxRarity = o.get("max_rarity")?.asString?.let(::rarity),
-                ),
+                rarity = RaritySpec.parse(o, rarityIds),
                 includeNpc = o.get("include_npc")?.asBoolean ?: true,
                 delivery = o.get("deliver")?.asString?.let { d ->
                     DropDelivery.entries.firstOrNull { it.id == d } ?: throw IllegalArgumentException("deliver must be inventory or ground")

@@ -1,6 +1,5 @@
 package dev.pigalot.cobbleboosters.data
 
-import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import net.minecraft.resources.ResourceLocation
 
@@ -49,7 +48,7 @@ data class TrainerCardDefinition(
                 val effect = parseId(e.get("effect")?.asString ?: throw IllegalArgumentException("effect entry missing \"effect\""))
                 require(effect in effectIds) { "unknown effect $effect" }
                 // A legacy [min, max] range counts as its midpoint: values are fixed.
-                val r = range(e.get("value") ?: throw IllegalArgumentException("effect $effect missing \"value\""))
+                val r = parseRange(e.get("value") ?: throw IllegalArgumentException("effect $effect missing \"value\""))
                 TrainerEffect(effect, Math.round((r.start + r.endInclusive) / 2 * 10_000) / 10_000.0)
             } ?: emptyList()
             return TrainerCardDefinition(
@@ -63,18 +62,9 @@ data class TrainerCardDefinition(
                 rarity = rarity,
                 effects = effects,
                 weight = o.get("weight")?.asInt ?: 10,
-                color = o.get("color")?.asString?.removePrefix("#")?.toInt(16) ?: 0x8FA3B8,
+                color = o.get("color")?.asString?.let(::parseColor) ?: 0x8FA3B8,
                 icon = o.get("icon")?.asString?.let(ResourceLocation::parse),
             )
         }
-
-        private fun range(el: JsonElement): ClosedFloatingPointRange<Double> =
-            if (el.isJsonArray) {
-                val a = el.asJsonArray[0].asDouble
-                val b = el.asJsonArray[1].asDouble
-                minOf(a, b)..maxOf(a, b)
-            } else {
-                el.asDouble..el.asDouble
-            }
     }
 }

@@ -38,7 +38,7 @@ enum class CustomCardKind(val id: String, val defaultCategory: String) {
     fun definitions(): Map<ResourceLocation, TrainerCardDefinition> = when (this) {
         TRAINER -> CardDataManager.data.trainerCards
         ITEM -> CardDataManager.data.itemCards
-        META -> CardDataManager.economy.metaCards.mapValues { it.value.card }
+        META -> CardDataManager.economy.metaTrainerCards
     }
 
     fun display(id: ResourceLocation): TrainerDisplay? = when (this) {

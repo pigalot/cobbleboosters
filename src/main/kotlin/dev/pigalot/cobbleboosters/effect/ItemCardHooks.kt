@@ -111,7 +111,7 @@ object ItemCardHooks {
         val level = player.serverLevel()
         val glowNow = mutableSetOf<UUID>()
 
-        for (slot in 0 until 6) {
+        for (slot in 0 until PartyCardEffects.PARTY_SIZE) {
             val pokemon = party.get(slot) ?: continue
             val params = cosmeticParams(bySlot[slot] ?: emptyMap())
             val entity = pokemon.entity
@@ -139,7 +139,7 @@ object ItemCardHooks {
         }
         if (checkState) {
             // A Pokémon that left the party (to the PC, traded, released) loses its card aspects, and we stop tracking it.
-            val inParty = (0 until 6).mapNotNull { party.get(it)?.uuid }.toSet()
+            val inParty = (0 until PartyCardEffects.PARTY_SIZE).mapNotNull { party.get(it)?.uuid }.toSet()
             for (uuid in state.aspects.keys - inParty) {
                 state.aspects.remove(uuid)
                 safely { Cobblemon.storage.getPC(player)[uuid]?.updateAspects() }
@@ -147,7 +147,7 @@ object ItemCardHooks {
         }
         // Remove glow we added from Pokémon that lost their glow card.
         for (uuid in state.glowing - glowNow) {
-            (0 until 6).mapNotNull { party.get(it) }.firstOrNull { it.uuid == uuid }?.entity?.setGlowingTag(false)
+            (0 until PartyCardEffects.PARTY_SIZE).mapNotNull { party.get(it) }.firstOrNull { it.uuid == uuid }?.entity?.setGlowingTag(false)
         }
         state.glowing.clear()
         state.glowing += glowNow

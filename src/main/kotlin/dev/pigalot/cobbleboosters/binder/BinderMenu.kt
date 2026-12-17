@@ -2,6 +2,8 @@ package dev.pigalot.cobbleboosters.binder
 
 import dev.pigalot.cobbleboosters.card.PokemonCardItem
 import dev.pigalot.cobbleboosters.card.TrainerCardItem
+import dev.pigalot.cobbleboosters.effect.PartyCardEffects
+import dev.pigalot.cobbleboosters.giveOrDrop
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModMenus
 import io.netty.buffer.ByteBuf
@@ -20,6 +22,7 @@ import net.minecraft.world.item.component.ItemContainerContents
 
 /** Sent to the client when a binder (or the Card Cabinet) opens. */
 data class BinderOpenData(
+    /** Inventory slot of the open binder (locked in place), or [BinderItem.WORN]: a worn binder, or the Card Cabinet. */
     val lockedSlot: Int,
     val tier: String,
     val pages: Int,
@@ -87,7 +90,9 @@ class BinderMenu private constructor(
     companion object {
         const val MAX_PAGES = 20
         const val TRAINER_MAX = 9
-        const val ITEM_SLOTS = 6
+
+        /** Item card slots: one per party slot. */
+        const val ITEM_SLOTS = PartyCardEffects.PARTY_SIZE
         const val TRAINER_START = 0
         const val ITEM_START = TRAINER_START + TRAINER_MAX
         const val POCKET_START = ITEM_START + ITEM_SLOTS
@@ -154,8 +159,7 @@ class BinderMenu private constructor(
                     else -> i - POCKET_START < tier.pockets
                 }
                 if (inTier || items[i].isEmpty) continue
-                val stack = items[i]
-                if (!player.inventory.add(stack.copy())) player.drop(stack.copy(), false)
+                player.giveOrDrop(items[i].copy())
                 items[i] = ItemStack.EMPTY
                 changed = true
             }
@@ -195,7 +199,7 @@ class BinderMenu private constructor(
     init {
         container.startOpen(playerInventory.player)
         for (i in 0 until SPREAD_SLOTS) {
-            addSlot(PocketSlot(i, BinderLayout.pocketX(i / 9, i % 9), BinderLayout.pocketY(i % 9)))
+            addSlot(PageSlot(BinderLayout.pocketX(i / 9, i % 9), BinderLayout.pocketY(i % 9), Tab.BINDER) { pocketIndex(i) })
         }
         val trainers = maxOf(1, data.trainerSlots)
         for (i in 0 until TRAINER_MAX) {
@@ -207,7 +211,7 @@ class BinderMenu private constructor(
             addSlot(TieredSlot(ITEM_START + i, BinderLayout.itemCardX(), BinderLayout.itemCardY(i), ::isItemCard) { tab == Tab.BINDER && i < data.itemSlots })
         }
         for (i in 0 until 9) {
-            addSlot(StripSlot(i, BinderLayout.stripX(i), BinderLayout.stripY(i)))
+            addSlot(PageSlot(BinderLayout.stripX(i), BinderLayout.stripY(i), Tab.COLLECTION) { stripPage * 9 + i })
         }
         for (row in 0 until 3) {
             for (col in 0 until 9) {
@@ -309,10 +313,14 @@ class BinderMenu private constructor(
 
     // ---- slots ---------------------------------------------------------------------------------------------------
 
-    /** A pocket of the open spread; which binder position it shows depends on [spread]. */
-    private inner class PocketSlot(private val spreadSlot: Int, x: Int, y: Int) : Slot(container, 0, x, y) {
-        private val pos get() = POCKET_START + pocketIndex(spreadSlot)
-        private val inTier get() = pocketIndex(spreadSlot) < data.pages * 9
+    /**
+     * A Pokémon card pocket whose binder position follows a page: the open spread's pockets (on the Binder tab,
+     * following [spread]) and the Collection tab's strip (one page, [stripPage], so cards can be moved between the
+     * binder and the collection). [pocket] is the pocket index (0 = the first pocket of the first page).
+     */
+    private inner class PageSlot(x: Int, y: Int, private val shownOn: Tab, private val pocket: () -> Int) : Slot(container, 0, x, y) {
+        private val pos get() = POCKET_START + pocket()
+        private val inTier get() = pocket() < data.pages * 9
         override fun getItem(): ItemStack = if (inTier) container.getItem(pos) else ItemStack.EMPTY
         override fun set(stack: ItemStack) {
             if (!inTier) return
@@ -322,28 +330,7 @@ class BinderMenu private constructor(
         override fun remove(amount: Int): ItemStack = if (inTier) container.removeItem(pos, amount) else ItemStack.EMPTY
         override fun getContainerSlot() = pos
         override fun mayPlace(stack: ItemStack) = inTier && isCard(stack)
-        override fun isActive() = tab == Tab.BINDER && inTier
-        override fun isHighlightable() = false
-        override fun setChanged() {
-            container.setChanged()
-            contentsDirty = true
-        }
-    }
-
-    /** The Collection tab's strip: one binder page ([stripPage]), so cards can be moved between the two. */
-    private inner class StripSlot(private val cell: Int, x: Int, y: Int) : Slot(container, 0, x, y) {
-        private val pos get() = POCKET_START + stripPage * 9 + cell
-        private val inTier get() = stripPage < data.pages
-        override fun getItem(): ItemStack = if (inTier) container.getItem(pos) else ItemStack.EMPTY
-        override fun set(stack: ItemStack) {
-            if (!inTier) return
-            container.setItem(pos, stack)
-            setChanged()
-        }
-        override fun remove(amount: Int): ItemStack = if (inTier) container.removeItem(pos, amount) else ItemStack.EMPTY
-        override fun getContainerSlot() = pos
-        override fun mayPlace(stack: ItemStack) = inTier && isCard(stack)
-        override fun isActive() = tab == Tab.COLLECTION && inTier
+        override fun isActive() = tab == shownOn && inTier
         override fun isHighlightable() = false
         override fun setChanged() {
             container.setChanged()
@@ -384,6 +371,4 @@ class BinderMenu private constructor(
             binder.set(ModComponents.BINDER_CONTENTS, ItemContainerContents.fromItems(items))
         }
     }
-
-    /** The player who has this menu open (server side). */
 }

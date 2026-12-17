@@ -7,6 +7,7 @@ import dev.pigalot.cobbleboosters.data.BoosterDefinition
 import dev.pigalot.cobbleboosters.data.BoosterSlot
 import dev.pigalot.cobbleboosters.data.CardDataSet
 import dev.pigalot.cobbleboosters.data.Rarity
+import dev.pigalot.cobbleboosters.data.RaritySpec
 import dev.pigalot.cobbleboosters.data.SpeciesInfo
 import dev.pigalot.cobbleboosters.data.TrainerCardDefinition
 import dev.pigalot.cobbleboosters.data.Weighted
@@ -32,7 +33,7 @@ fun List<PulledCard>.trainerCards() = filterIsInstance<PulledCard.Trainer>().map
 class BoosterOpener(
     private val data: CardDataSet,
     private val roller: CardRoller = CardRoller(data),
-    /** Meta card definitions for `"kind": "meta"` slots (from the economy data). */
+    /** Meta card definitions for `"kind": "meta"` slots (from the economy data, `EconomyData.metaTrainerCards`). */
     private val metaCards: Map<ResourceLocation, TrainerCardDefinition> = emptyMap(),
 ) {
 
@@ -58,17 +59,17 @@ class BoosterOpener(
         for (slot in booster.slots) {
             repeat(slot.count) {
                 if (slot.chance < 1.0 && random.nextDouble() >= slot.chance) return@repeat
-                if (slot.trainer || slot.itemCard || slot.metaCard) {
-                    val defs = when {
-                        slot.itemCard -> data.itemCards
-                        slot.metaCard -> metaCards
+                if (slot.kind != BoosterSlot.Kind.POKEMON) {
+                    val defs = when (slot.kind) {
+                        BoosterSlot.Kind.ITEM -> data.itemCards
+                        BoosterSlot.Kind.META -> metaCards
                         else -> data.trainerCards
                     }
                     pickTrainer(slot, defs, booster.duplicates, usedTrainers, random)?.let { def ->
                         val rolled = TrainerCardData.of(def)
-                        cards += when {
-                            slot.itemCard -> PulledCard.Item(rolled)
-                            slot.metaCard -> PulledCard.Meta(rolled)
+                        cards += when (slot.kind) {
+                            BoosterSlot.Kind.ITEM -> PulledCard.Item(rolled)
+                            BoosterSlot.Kind.META -> PulledCard.Meta(rolled)
                             else -> PulledCard.Trainer(rolled)
                         }
                         usedTrainers += def.id
@@ -76,7 +77,7 @@ class BoosterOpener(
                     return@repeat
                 }
                 if (pool.isEmpty()) return@repeat
-                val rarity = pickRarity(slot, random)
+                val rarity = pickRarity(slot.rarity, random)
                 var candidates = if (booster.duplicates) pool else pool.filter { it.id !in used }
                 if (candidates.isEmpty()) candidates = pool // pack bigger than its species list: allow repeats
                 var forced = rarity
@@ -102,26 +103,26 @@ class BoosterOpener(
         used: Set<ResourceLocation>,
         random: Random,
     ): TrainerCardDefinition? {
-        var candidates = defs.values.filter { t ->
-            (slot.trainerCards == null || t.id in slot.trainerCards) && t.weight > 0
-        }
-        slot.rarityWeights?.let { w -> candidates = candidates.filter { it.rarity in w.keys } }
-        val min = slot.minRarity?.let { data.raritiesById[it]?.order } ?: Int.MIN_VALUE
-        val max = slot.maxRarity?.let { data.raritiesById[it]?.order } ?: Int.MAX_VALUE
+        val listed = slot.cards
+        var candidates = defs.values.filter { t -> (listed == null || t.id in listed) && t.weight > 0 }
+        val spec = slot.rarity
+        spec.weights?.let { w -> candidates = candidates.filter { it.rarity in w.keys } }
+        val min = spec.min?.let { data.raritiesById[it]?.order } ?: Int.MIN_VALUE
+        val max = spec.max?.let { data.raritiesById[it]?.order } ?: Int.MAX_VALUE
         candidates = candidates.filter { (data.raritiesById[it.rarity]?.order ?: 0) in min..max }
         if (!duplicates) candidates.filter { it.id !in used }.takeIf { it.isNotEmpty() }?.let { candidates = it }
         return weighted(candidates, random) { it.weight.toDouble() }
     }
 
     /** null = let the species roll its own rarity. */
-    private fun pickRarity(slot: BoosterSlot, random: Random): Rarity? {
-        slot.rarityWeights?.let { weights ->
+    private fun pickRarity(spec: RaritySpec, random: Random): Rarity? {
+        spec.weights?.let { weights ->
             val options = weights.mapNotNull { (id, w) -> data.raritiesById[id]?.let { it to w.toDouble() } }
             return weighted(options, random) { it.second }?.first
         }
-        if (slot.minRarity == null && slot.maxRarity == null) return null
-        val min = slot.minRarity?.let { data.raritiesById[it]?.order } ?: Int.MIN_VALUE
-        val max = slot.maxRarity?.let { data.raritiesById[it]?.order } ?: Int.MAX_VALUE
+        if (spec.isAny) return null
+        val min = spec.min?.let { data.raritiesById[it]?.order } ?: Int.MIN_VALUE
+        val max = spec.max?.let { data.raritiesById[it]?.order } ?: Int.MAX_VALUE
         val options = data.rarities.filter { it.order in min..max && it.weight > 0 }
         return weighted(options, random) { it.weight.toDouble() }
     }

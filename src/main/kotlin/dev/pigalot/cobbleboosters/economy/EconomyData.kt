@@ -4,6 +4,7 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import dev.pigalot.cobbleboosters.card.CardStatus
 import dev.pigalot.cobbleboosters.data.TrainerCardDefinition
+import dev.pigalot.cobbleboosters.data.parseColor
 import dev.pigalot.cobbleboosters.data.parseId
 import net.minecraft.resources.ResourceLocation
 
@@ -26,11 +27,11 @@ data class FoilType(
 /** A meta card: `data/<ns>/cobbleboosters/meta_card/<name>.json`. Display fields as trainer cards, plus what it does. */
 data class MetaCardDefinition(
     val card: TrainerCardDefinition,
-    /** rarity_up, foil, grade_up, reroll_effects, make_shiny. */
+    /** One of [ACTIONS]. */
     val action: String,
     val steps: Int,
     val foil: ResourceLocation?,
-    /** Card kinds it works on: pokemon, trainer, item. */
+    /** Card kinds it works on: some of [TARGETS]. */
     val targets: Set<String>,
     val minRarity: ResourceLocation?,
     val maxRarity: ResourceLocation?,
@@ -40,6 +41,14 @@ data class MetaCardDefinition(
     val dustCost: Int?,
 ) {
     val id get() = card.id
+
+    companion object {
+        /** What a meta card can do (`action.type`). */
+        val ACTIONS = setOf("rarity_up", "foil", "grade_up", "reroll_effects", "make_shiny")
+
+        /** Card kinds a meta card can be used on (`action.targets`). */
+        val TARGETS = setOf("pokemon", "trainer", "item")
+    }
 }
 
 /** A binder add-on: `data/<ns>/cobbleboosters/binder_addon/<name>.json`. */
@@ -48,11 +57,31 @@ data class BinderAddon(
     val name: String,
     val description: String,
     val color: Int,
-    /** Workshop actions (and "collection") it unlocks in the binder it is applied to. */
+    /** What it unlocks in the binder it is applied to: some of [UNLOCKS]. */
     val unlocks: Set<String>,
     /** Lowest binder tier it can be applied to (null = any). */
     val minTier: String?,
-)
+) {
+    companion object {
+        /** The Collection tab, as an unlock. */
+        const val COLLECTION = "collection"
+
+        /** What an add-on can unlock: the Collection tab or a Workbench action (a tab of the binder's Workshop). */
+        val UNLOCKS: List<String> = listOf(COLLECTION) + WorkbenchMenu.Tab.entries.map { it.action }
+    }
+}
+
+/** `merge.keep`: which effects a merged card gets. */
+enum class MergeKeep(val id: String) {
+    /** The strongest copy's effects, moved to the new rarity. */
+    BEST_EFFECTS("best_effects"),
+
+    /** New effects. */
+    REROLL("reroll"),
+
+    /** The best value of every effect any copy has, as many as the new rarity rolls. */
+    COMBINE("combine"),
+}
 
 data class MergeStep(val count: Int, val dust: Int)
 
@@ -74,12 +103,11 @@ data class EconomyData(
     val pityAfter: Int = 0,
     val pityMinRarity: ResourceLocation? = null,
     val craftPokedexEnabled: Boolean = false,
-    /** "caught" or "seen". */
+    /** One of [POKEDEX_REQUIRES]: "caught" or "seen". */
     val craftPokedexRequires: String = "caught",
     val craftPokedexCost: Map<ResourceLocation, Int> = emptyMap(),
     val mergeEnabled: Boolean = false,
-    /** best_effects, reroll or combine. */
-    val mergeKeep: String = "best_effects",
+    val mergeKeep: MergeKeep = MergeKeep.BEST_EFFECTS,
     val mergeSteps: Map<ResourceLocation, MergeStep> = emptyMap(),
     val tradeUpEnabled: Boolean = false,
     val tradeUpSteps: Map<ResourceLocation, Int> = emptyMap(),
@@ -98,6 +126,9 @@ data class EconomyData(
 ) {
     data class Shiny(val chance: Double = 0.0, val fromShinyCatch: Boolean = true, val multiplier: Double = 1.0)
 
+    /** Each meta card's card part (display fields, rarity, weight), as boosters and the META card kind read it. */
+    val metaTrainerCards: Map<ResourceLocation, TrainerCardDefinition> = metaCards.mapValues { it.value.card }
+
     /** Dust for one card: rarity value x kind multiplier x (1 + grade bonus x grade) x foil and shiny multipliers. */
     fun dustValue(kind: String, rarity: ResourceLocation, status: CardStatus): Int {
         val base = dustValue[rarity] ?: return 0
@@ -114,7 +145,19 @@ data class EconomyData(
     companion object {
         val EMPTY = EconomyData()
 
-        private fun color(s: String?) = s?.removePrefix("#")?.toIntOrNull(16) ?: 0xFFFFFF
+        /** Card kinds, as `dust.kind_multiplier` keys them. */
+        val CARD_KINDS = setOf("pokemon", "trainer", "item", "meta")
+
+        /** `craft_pokedex.requires`: what the player's Pokédex must know of the species. */
+        val POKEDEX_REQUIRES = setOf("caught", "seen")
+
+        /** A [key] that must be one of [allowed]: anything else is reported and [default] is used. */
+        private fun choice(o: JsonObject, key: String, allowed: Collection<String>, default: String, errors: MutableList<String>, what: String): String {
+            val v = o.get(key)?.asString ?: return default
+            if (v in allowed) return v
+            errors += "$what: unknown value \"$v\" (allowed: ${allowed.joinToString()})"
+            return default
+        }
 
         private fun rarityMap(o: JsonObject?, rarities: Set<ResourceLocation>, errors: MutableList<String>, what: String): Map<ResourceLocation, Int> =
             o?.entrySet()?.mapNotNull { (k, v) ->
@@ -141,19 +184,29 @@ data class EconomyData(
             fun enabled(s: JsonObject) = s.get("enabled")?.asBoolean ?: true
             return EconomyData(
                 dustValue = rarityMap(dust.getAsJsonObject("value"), rarities, errors, "dust.value"),
-                kindMultiplier = dust.getAsJsonObject("kind_multiplier")?.entrySet()?.associate { (k, v) -> k to v.asDouble } ?: emptyMap(),
+                kindMultiplier = dust.getAsJsonObject("kind_multiplier")?.entrySet()?.mapNotNull { (k, v) ->
+                    if (k in CARD_KINDS) {
+                        k to v.asDouble
+                    } else {
+                        errors += "dust.kind_multiplier: unknown card kind \"$k\" (allowed: ${CARD_KINDS.joinToString()})"
+                        null
+                    }
+                }?.toMap() ?: emptyMap(),
                 gradeBonus = dust.get("grade_bonus")?.asDouble ?: 0.1,
                 shinyDustMultiplier = dust.get("shiny_multiplier")?.asDouble ?: 3.0,
                 dustItemValue = (dust.get("item_value")?.asInt ?: 10).coerceAtLeast(0),
                 craftRandomEnabled = o.has("craft_random") && enabled(cr),
                 craftRandomCost = cr.get("cost")?.asInt ?: 150,
                 pityAfter = pity?.get("after")?.asInt ?: 0,
-                pityMinRarity = pity?.get("min_rarity")?.asString?.let(::parseId)?.takeIf { it in rarities },
+                pityMinRarity = pity?.get("min_rarity")?.asString?.let(::parseId)?.takeIf { id ->
+                    (id in rarities).also { if (!it) errors += "craft_random.pity.min_rarity: unknown rarity $id" }
+                },
                 craftPokedexEnabled = o.has("craft_pokedex") && enabled(cp),
-                craftPokedexRequires = cp.get("requires")?.asString ?: "caught",
+                craftPokedexRequires = choice(cp, "requires", POKEDEX_REQUIRES, "caught", errors, "craft_pokedex.requires"),
                 craftPokedexCost = rarityMap(cp.getAsJsonObject("cost"), rarities, errors, "craft_pokedex.cost"),
                 mergeEnabled = o.has("merge") && enabled(merge),
-                mergeKeep = merge.get("keep")?.asString ?: "best_effects",
+                mergeKeep = choice(merge, "keep", MergeKeep.entries.map { it.id }, MergeKeep.BEST_EFFECTS.id, errors, "merge.keep")
+                    .let { k -> MergeKeep.entries.first { it.id == k } },
                 mergeSteps = merge.getAsJsonObject("steps")?.entrySet()?.mapNotNull { (k, v) ->
                     val id = parseId(k)
                     if (id !in rarities) {
@@ -190,10 +243,10 @@ data class EconomyData(
             multiplier = o.get("multiplier")?.asDouble ?: 1.0,
             dustMultiplier = o.get("dust_multiplier")?.asDouble ?: 1.0,
             foilEffects = o.get("foil_effects")?.asInt ?: 0,
-            chance = o.getAsJsonObject("chance")?.entrySet()?.mapNotNull { (k, v) ->
-                parseId(k).takeIf { it in rarities }?.let { it to v.asDouble }
-            }?.toMap() ?: emptyMap(),
-            color = color(o.get("shine")?.asString),
+            chance = o.getAsJsonObject("chance")?.entrySet()?.associate { (k, v) ->
+                parseId(k).also { require(it in rarities) { "chance: unknown rarity $it" } } to v.asDouble
+            } ?: emptyMap(),
+            color = o.get("shine")?.asString?.let(::parseColor) ?: 0xFFFFFF,
             pattern = o.get("pattern")?.asString ?: "sweep",
         )
 
@@ -201,7 +254,7 @@ data class EconomyData(
             val card = TrainerCardDefinition.parse(id, o, rarities, emptySet(), defaultCategory = "Special")
             val action = o.getAsJsonObject("action") ?: throw IllegalArgumentException("missing \"action\"")
             val type = action.get("type")?.asString ?: throw IllegalArgumentException("action needs \"type\"")
-            require(type in setOf("rarity_up", "foil", "grade_up", "reroll_effects", "make_shiny")) { "unknown action type $type" }
+            require(type in MetaCardDefinition.ACTIONS) { "unknown action type \"$type\" (allowed: ${MetaCardDefinition.ACTIONS.joinToString()})" }
             val foil = action.get("foil")?.asString?.let(::parseId)
             if (type == "foil") require(foil != null && foil in foils) { "foil action needs a known \"foil\"" }
             fun rarity(key: String) = action.get(key)?.asString?.let(::parseId)?.also { require(it in rarities) { "unknown rarity $it" } }
@@ -210,7 +263,11 @@ data class EconomyData(
                 action = type,
                 steps = action.get("steps")?.asInt ?: 1,
                 foil = foil,
-                targets = action.getAsJsonArray("targets")?.map { it.asString }?.toSet() ?: setOf("pokemon"),
+                targets = action.getAsJsonArray("targets")?.map { t ->
+                    t.asString.also {
+                        require(it in MetaCardDefinition.TARGETS) { "unknown target \"$it\" (allowed: ${MetaCardDefinition.TARGETS.joinToString()})" }
+                    }
+                }?.toSet() ?: setOf("pokemon"),
                 minRarity = rarity("min_rarity"),
                 maxRarity = rarity("max_rarity"),
                 requiresFoil = action.get("requires_foil")?.asBoolean ?: false,
@@ -223,8 +280,10 @@ data class EconomyData(
             id = id,
             name = o.get("name")?.asString ?: id.path,
             description = o.get("description")?.asString ?: "",
-            color = color(o.get("color")?.asString),
-            unlocks = o.getAsJsonArray("unlocks")?.map { it.asString }?.toSet() ?: emptySet(),
+            color = o.get("color")?.asString?.let(::parseColor) ?: 0xFFFFFF,
+            unlocks = o.getAsJsonArray("unlocks")?.map { u ->
+                u.asString.also { require(it in BinderAddon.UNLOCKS) { "unknown unlock \"$it\" (allowed: ${BinderAddon.UNLOCKS.joinToString()})" } }
+            }?.toSet() ?: emptySet(),
             minTier = o.get("min_tier")?.asString,
         )
 

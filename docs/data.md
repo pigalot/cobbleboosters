@@ -220,7 +220,8 @@ A slot gives `count` cards:
 - Without `rarity`, `min_rarity` and `max_rarity` use the normal rarity weights within that range.
 - With neither, each species rolls its own rarity.
 - `chance` (0 to 1) is the chance for each card in the slot to appear.
-- `kind` makes the slot give hand-made cards instead of Pokémon cards: `trainer` (choose from `trainer_cards`), `item` (`item_cards`) or `meta` (`meta_cards`). Without a list, any card of that kind can appear, picked by its `weight`. The rarity fields then filter by the card's own rarity.
+- `kind` is `pokemon` (the default), or `trainer`, `item` or `meta` for hand-made cards. Each hand-made kind can list the cards to choose from under its own key: `trainer_cards`, `item_cards` or `meta_cards`. Without a list, any card of that kind can appear, picked by its `weight`. The rarity fields then filter by the card's own rarity.
+- An unknown `kind`, a list key that doesn't match the slot's `kind`, or an unknown id in a list is a load error, and the booster is left out. Meta card ids are checked once the economy data has loaded; the error names the booster the same way. A listed card that was left out for a missing mod (`requires`) is dropped from the list quietly.
 
 Species rules still apply. If a slot asks for Common, species that can't be Common are skipped for that slot.
 

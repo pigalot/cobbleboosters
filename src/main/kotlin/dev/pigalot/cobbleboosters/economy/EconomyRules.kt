@@ -47,12 +47,6 @@ class EconomyRules(val economy: EconomyData, val data: CardDataSet, val roller: 
     // ---- merge -----------------------------------------------------------------------------------------------------
 
     /**
-     * Merges copies of one species and rarity into one card of the next rarity. [cards] must be exactly the step's
-     * `count`; locked cards can't be merged. Effects follow `merge.keep`: `best_effects` (the strongest copy's,
-     * moved to the new rarity's ranges), `reroll` (new effects) or `combine` (the best value of every effect any
-     * copy has, as many as the new rarity rolls).
-     */
-    /**
      * How strong an effect is for its rarity: its value over the data value there (1 for an ordinary card), so a perk's
      * level and percent and flat values compare fairly. Effects without a data value fall back to their size.
      */
@@ -61,6 +55,12 @@ class EconomyRules(val economy: EconomyData, val data: CardDataSet, val roller: 
         return abs(e.value / base)
     }
 
+    /**
+     * Merges copies of one species and rarity into one card of the next rarity. [cards] must be exactly the step's
+     * `count`; locked cards can't be merged. Effects follow `merge.keep`: `best_effects` (the strongest copy's,
+     * moved to the new rarity's ranges), `reroll` (new effects) or `combine` (the best value of every effect any
+     * copy has, as many as the new rarity rolls).
+     */
     fun merge(species: SpeciesInfo, cards: List<PokemonCard>, random: Random): Outcome<CardData> {
         if (!economy.mergeEnabled) return Outcome.Fail("disabled")
         if (cards.isEmpty()) return Outcome.Fail("merge.empty")
@@ -73,15 +73,15 @@ class EconomyRules(val economy: EconomyData, val data: CardDataSet, val roller: 
         val to = nextRarity(first.rarity) ?: return Outcome.Fail("max_rarity")
         if (!allows(species, to.id)) return Outcome.Fail("species_rarity")
         val effects = when (economy.mergeKeep) {
-            "reroll" -> roller.rollEffects(species, to, random)
-            "combine" -> {
+            MergeKeep.REROLL -> roller.rollEffects(species, to, random)
+            MergeKeep.COMBINE -> {
                 val best = cards.flatMap { it.card.effects }.groupBy { it.effect }
                     .map { (_, list) -> list.maxBy { strength(it, from) } }
                     .sortedByDescending { strength(it, from) }
                     .take(maxOf(to.effectRolls, from.effectRolls))
                 roller.rescale(species, best, from, to, random)
             }
-            else -> {
+            MergeKeep.BEST_EFFECTS -> {
                 val strongest = cards.maxBy { c -> c.card.effects.sumOf { strength(it, from) } }
                 roller.rescale(species, strongest.card.effects, from, to, random)
             }

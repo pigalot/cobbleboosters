@@ -5,6 +5,7 @@ import dev.pigalot.cobbleboosters.collection.CollectionService
 import dev.pigalot.cobbleboosters.config.ModConfig
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
+import dev.pigalot.cobbleboosters.economy.BinderAddon
 import dev.pigalot.cobbleboosters.economy.EconomyService
 import dev.pigalot.cobbleboosters.economy.WorkbenchOpenData
 import dev.pigalot.cobbleboosters.economy.Workbenches
@@ -81,7 +82,11 @@ class BinderItem(properties: Properties) : Item(properties) {
             return true
         }
 
-        /** [open]'s slot for a binder worn in the accessory slot rather than held in the inventory. */
+        /**
+         * [open]'s slot for a binder worn in the accessory slot rather than held in the inventory. Menus use it as
+         * their locked slot whenever no inventory slot needs locking (a worn binder, the Workbench block, the Card
+         * Cabinet).
+         */
         const val WORN = -1
 
         /**
@@ -104,7 +109,7 @@ class BinderItem(properties: Properties) : Item(properties) {
             val data = BinderOpenData(
                 slot, tier.id, tier.pages, tier.trainerSlots, tier.itemSlots,
                 CollectionService.personalEnabled(), team != null, team?.name ?: "",
-                collectionTab = config.binderTabWithoutAddon || "collection" in unlocks,
+                collectionTab = config.binderTabWithoutAddon || BinderAddon.COLLECTION in unlocks,
                 workshop = workshopActions.isNotEmpty(),
             )
             player.openMenu(object : ExtendedScreenHandlerFactory<BinderOpenData> {

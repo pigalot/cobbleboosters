@@ -91,7 +91,7 @@ data class PerkDefinition(
                         ?: throw IllegalArgumentException("stacking must be \"sum\" or \"highest\", not \"$s\"")
                 } ?: PerkStacking.SUM,
                 levels = levels,
-                color = o.get("color")?.asString?.removePrefix("#")?.toInt(16),
+                color = o.get("color")?.asString?.let(::parseColor),
                 levelRarities = levelRarities,
             )
         }

@@ -1,7 +1,9 @@
 package dev.pigalot.cobbleboosters.economy
 
+import dev.pigalot.cobbleboosters.binder.BinderItem
 import dev.pigalot.cobbleboosters.collection.CollectionStore
 import dev.pigalot.cobbleboosters.data.CardDataManager
+import dev.pigalot.cobbleboosters.giveOrDrop
 import dev.pigalot.cobbleboosters.registry.ModItems
 import dev.pigalot.cobbleboosters.registry.ModMenus
 import io.netty.buffer.ByteBuf
@@ -20,7 +22,8 @@ import net.minecraft.world.item.ItemStack
 /**
  * Sent when a Workbench (block) or binder Workshop opens.
  * @property actions tabs this menu allows: dust, craft, merge, trade_up, grade, apply.
- * @property lockedSlot inventory slot of the binder for a Workshop (can't be moved), -1 for the block.
+ * @property lockedSlot inventory slot of the Workshop's binder (it can't be moved while open), or [BinderItem.WORN] when no
+ *   inventory slot holds it: the Workbench block, or the Workshop of a binder worn in the accessory slot.
  * @property workbench true for the block. In a Workshop, add-ons go on the Workshop's own binder, not the target slot.
  * @property tier the Workshop binder's tier (for the title colour), empty for the block.
  */
@@ -38,7 +41,8 @@ data class WorkbenchOpenData(val actions: List<String>, val lockedSlot: Int, val
             ::WorkbenchOpenData,
         )
 
-        val ALL = listOf("dust", "craft", "merge", "trade_up", "grade", "apply")
+        /** Every Workbench action, in tab order ([WorkbenchMenu.Tab] is the source). */
+        val ALL = WorkbenchMenu.Tab.entries.map { it.action }
     }
 }
 
@@ -58,6 +62,10 @@ class WorkbenchMenu(
     private val binder: ItemStack? = null,
 ) : AbstractContainerMenu(ModMenus.WORKBENCH, syncId) {
 
+    /**
+     * The Workbench's tabs. [action] is the action's id in add-on `unlocks`, [WorkbenchOpenData.actions] and lang keys;
+     * this is the one list of Workbench actions.
+     */
     enum class Tab(val action: String) { DUST("dust"), CRAFT("craft"), MERGE("merge"), TRADE("trade_up"), GRADE("grade"), APPLY("apply") }
 
     companion object {
@@ -160,62 +168,57 @@ class WorkbenchMenu(
         }
         val server = player as? ServerPlayer ?: return true
         val economy = CardDataManager.economy
-        val result: Outcome<*> = when (id) {
+        val result: ButtonResult = when (id) {
             BUTTON_DUST -> if (!allowed(Tab.DUST)) {
-                Outcome.Fail("disabled")
+                ButtonResult.fail("disabled")
             } else {
                 val got = EconomyService.dust(server, grid) + EconomyService.depositDustItems(server, grid)
-                if (got > 0) Outcome.Ok(EconomyService.message("dusted", listOf(got))) else Outcome.Fail("nothing")
+                if (got > 0) ButtonResult.ok("dusted", got) else ButtonResult.fail("nothing")
             }
             BUTTON_DEPOSIT -> if (!allowed(Tab.DUST)) {
-                Outcome.Fail("disabled")
+                ButtonResult.fail("disabled")
             } else {
                 val got = EconomyService.depositDustItems(server, playerInventory.items)
-                if (got > 0) Outcome.Ok(EconomyService.message("deposited", listOf(got))) else Outcome.Fail("nothing")
+                if (got > 0) ButtonResult.ok("deposited", got) else ButtonResult.fail("nothing")
             }
             BUTTON_WITHDRAW -> if (!allowed(Tab.DUST)) {
-                Outcome.Fail("disabled")
+                ButtonResult.fail("disabled")
             } else {
                 val stack = EconomyService.withdrawDustItems(server, 64)
                 if (stack.isEmpty) {
-                    Outcome.Fail("no_dust", listOf(economy.dustItemValue))
+                    ButtonResult.fail("no_dust", economy.dustItemValue)
                 } else {
-                    give(server, stack)
-                    Outcome.Ok(Component.empty())
+                    server.giveOrDrop(stack)
+                    ButtonResult.DONE
                 }
             }
             BUTTON_AUTO_DUST -> if (!economy.autoDustAllowed) {
-                Outcome.Fail("disabled")
+                ButtonResult.fail("disabled")
             } else {
                 val w = EconomyService.wallet(server)
                 w.autoDust = !w.autoDust
                 CollectionStore.get(server.server).setDirty()
-                Outcome.Ok(EconomyService.message(if (w.autoDust) "auto_dust.on" else "auto_dust.off"))
+                ButtonResult.ok(if (w.autoDust) "auto_dust.on" else "auto_dust.off")
             }
-            BUTTON_CRAFT_RANDOM -> if (!allowed(Tab.CRAFT)) Outcome.Fail("disabled") else output(server, EconomyService.craftRandom(server))
-            BUTTON_MERGE -> if (!allowed(Tab.MERGE)) Outcome.Fail("disabled") else output(server, EconomyService.merge(server, grid))
-            BUTTON_TRADE -> if (!allowed(Tab.TRADE)) Outcome.Fail("disabled") else output(server, EconomyService.tradeUp(server, grid))
-            BUTTON_GRADE -> if (!allowed(Tab.GRADE)) Outcome.Fail("disabled") else EconomyService.grade(server, target)
+            BUTTON_CRAFT_RANDOM -> if (!allowed(Tab.CRAFT)) ButtonResult.fail("disabled") else output(server, EconomyService.craftRandom(server))
+            BUTTON_MERGE -> if (!allowed(Tab.MERGE)) ButtonResult.fail("disabled") else output(server, EconomyService.merge(server, grid))
+            BUTTON_TRADE -> if (!allowed(Tab.TRADE)) ButtonResult.fail("disabled") else output(server, EconomyService.tradeUp(server, grid))
+            BUTTON_GRADE -> if (!allowed(Tab.GRADE)) ButtonResult.fail("disabled") else ButtonResult.of(EconomyService.grade(server, target))
             BUTTON_GRADE_UP -> if (!allowed(Tab.GRADE)) {
-                Outcome.Fail("disabled")
+                ButtonResult.fail("disabled")
             } else {
-                when (val r = EconomyService.upgradeGrade(server, target)) {
-                    is Outcome.Ok -> Outcome.Ok(EconomyService.message(if (r.value) "grade.up" else "grade.up_failed"))
-                    is Outcome.Fail -> r
-                }
+                ButtonResult.of(EconomyService.upgradeGrade(server, target)) { up -> ButtonResult.ok(if (up) "grade.up" else "grade.up_failed") }
             }
             BUTTON_APPLY -> when {
-                !allowed(Tab.APPLY) -> Outcome.Fail("disabled")
+                !allowed(Tab.APPLY) -> ButtonResult.fail("disabled")
                 tool.`is`(ModItems.BINDER_ADDON) -> when {
-                    data.workbench -> EconomyService.applyAddon(target, tool)
-                    binder != null -> EconomyService.applyAddon(binder, tool)
-                    else -> Outcome.Fail("addon.workbench_only")
+                    data.workbench -> ButtonResult.of(EconomyService.applyAddon(target, tool))
+                    binder != null -> ButtonResult.of(EconomyService.applyAddon(binder, tool))
+                    else -> ButtonResult.fail("addon.workbench_only")
                 }
-                else -> EconomyService.applyMeta(server, target, tool)
+                else -> ButtonResult.of(EconomyService.applyMeta(server, target, tool))
             }
-            BUTTON_LOCK -> EconomyService.toggleLock(target).let { r ->
-                if (r is Outcome.Ok) Outcome.Ok(EconomyService.message(if (r.value) "locked_on" else "locked_off")) else r
-            }
+            BUTTON_LOCK -> ButtonResult.of(EconomyService.toggleLock(target)) { on -> ButtonResult.ok(if (on) "locked_on" else "locked_off") }
             else -> return false
         }
         report(server, result)
@@ -226,7 +229,7 @@ class WorkbenchMenu(
 
     /** Handles a [WorkbenchCraftPayload] from the client. */
     fun craft(player: ServerPlayer, payload: WorkbenchCraftPayload) {
-        if (!allowed(Tab.CRAFT)) return report(player, Outcome.Fail("disabled"))
+        if (!allowed(Tab.CRAFT)) return report(player, ButtonResult.fail("disabled"))
         val result = when (payload.kind) {
             WorkbenchCraftPayload.POKEDEX -> EconomyService.craftPokedex(player, payload.id, payload.rarity)
             WorkbenchCraftPayload.META -> EconomyService.craftMeta(player, payload.id)
@@ -237,23 +240,28 @@ class WorkbenchMenu(
     }
 
     /** Puts a made card in the output slot, or the inventory when the output is full. */
-    private fun output(player: ServerPlayer, result: Outcome<ItemStack>): Outcome<*> {
-        if (result is Outcome.Ok) {
-            val stack = result.value
-            if (container.getItem(OUTPUT).isEmpty) container.setItem(OUTPUT, stack) else give(player, stack)
-            return Outcome.Ok(EconomyService.message("made", listOf(stack.hoverName)))
-        }
-        return result
+    private fun output(player: ServerPlayer, result: Outcome<ItemStack>): ButtonResult = ButtonResult.of(result) { stack ->
+        if (container.getItem(OUTPUT).isEmpty) container.setItem(OUTPUT, stack) else player.giveOrDrop(stack)
+        ButtonResult.ok("made", stack.hoverName)
     }
 
-    private fun give(player: ServerPlayer, stack: ItemStack) {
-        if (!player.inventory.add(stack)) player.drop(stack, false)
-    }
+    private fun report(player: ServerPlayer, result: ButtonResult) = EconomyService.sendWallet(player, result.message, result.success)
 
-    private fun report(player: ServerPlayer, result: Outcome<*>) {
-        when (result) {
-            is Outcome.Fail -> EconomyService.sendWallet(player, EconomyService.message(result.reason, result.args), false)
-            is Outcome.Ok -> EconomyService.sendWallet(player, result.value as? Component ?: Component.empty(), true)
+    /** What a button did, for the wallet bar: a message (`message.cobbleboosters.economy.<key>`) and whether it worked. */
+    private class ButtonResult(val message: Component, val success: Boolean) {
+        companion object {
+            /** Worked, nothing to say. */
+            val DONE = ButtonResult(Component.empty(), true)
+
+            fun ok(key: String, vararg args: Any) = ButtonResult(EconomyService.message(key, args.toList()), true)
+
+            fun fail(reason: String, vararg args: Any) = ButtonResult(EconomyService.message(reason, args.toList()), false)
+
+            /** An action's [Outcome]: a failure shows its reason; a success shows what [ok] makes of the value (by default nothing). */
+            fun <T> of(outcome: Outcome<T>, ok: (T) -> ButtonResult = { DONE }): ButtonResult = when (outcome) {
+                is Outcome.Ok -> ok(outcome.value)
+                is Outcome.Fail -> ButtonResult(EconomyService.message(outcome.reason, outcome.args), false)
+            }
         }
     }
 

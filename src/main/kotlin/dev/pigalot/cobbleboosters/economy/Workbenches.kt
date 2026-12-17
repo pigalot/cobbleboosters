@@ -1,6 +1,7 @@
 package dev.pigalot.cobbleboosters.economy
 
 import com.mojang.serialization.MapCodec
+import dev.pigalot.cobbleboosters.binder.BinderItem
 import dev.pigalot.cobbleboosters.binder.BinderMenu
 import dev.pigalot.cobbleboosters.binder.BinderOpenData
 import dev.pigalot.cobbleboosters.collection.CollectionService
@@ -60,7 +61,7 @@ object Workbenches {
     fun openCabinet(player: ServerPlayer, title: Component, validator: (Player) -> Boolean) {
         val team = CollectionService.teamFor(player)
         val data = BinderOpenData(
-            -1, "", 0, 0, 0, CollectionService.personalEnabled(), team != null, team?.name ?: "",
+            BinderItem.WORN, "", 0, 0, 0, CollectionService.personalEnabled(), team != null, team?.name ?: "",
             collectionTab = true, workshop = false, cabinet = true,
         )
         player.openMenu(object : ExtendedScreenHandlerFactory<BinderOpenData> {
@@ -96,7 +97,12 @@ class CardWorkbenchBlock(properties: Properties) : FacingBlock(properties) {
 
     override fun useWithoutItem(state: BlockState, level: Level, pos: BlockPos, player: Player, hit: BlockHitResult): InteractionResult {
         if (player is ServerPlayer) {
-            Workbenches.open(player, WorkbenchOpenData(WorkbenchOpenData.ALL, -1, workbench = true), name, Workbenches.inReach(level, pos, this))
+            Workbenches.open(
+                player,
+                WorkbenchOpenData(WorkbenchOpenData.ALL, BinderItem.WORN, workbench = true),
+                name,
+                Workbenches.inReach(level, pos, this),
+            )
         }
         return InteractionResult.sidedSuccess(level.isClientSide)
     }

@@ -10,6 +10,7 @@ import dev.pigalot.cobbleboosters.data.parseId
 import dev.pigalot.cobbleboosters.economy.EconomyService
 import dev.pigalot.cobbleboosters.economy.PokemonCard
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
+import dev.pigalot.cobbleboosters.giveOrDrop
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents
@@ -64,7 +65,7 @@ data class BinderSummaryPayload(val effects: List<CardEffect>, val counts: List<
 /**
  * The card collection: a personal section per player and a team section per FTB Teams party team, each with a size
  * limit and an on/off switch in config (`collection`). With both off there is no Collection tab and spare cards stay
- * in inventories. Only reachable through an open binder.
+ * in inventories. Reached through a binder's Collection tab or a Card Cabinet (both are a [BinderMenu]).
  */
 object CollectionService {
     fun register() {
@@ -139,7 +140,7 @@ object CollectionService {
         sync(player, force = true)
     }
 
-    /** Applies a collection action from [player] (who must have a binder open). Public for game tests. */
+    /** Applies a collection action from [player] (who must have a binder or cabinet open). Public for game tests. */
     fun handle(player: ServerPlayer, payload: CollectionActionPayload) {
         val menu = player.containerMenu as? BinderMenu ?: return
         if (!menu.data.cabinet && !menu.data.collectionTab) return
@@ -158,11 +159,7 @@ object CollectionService {
                 if (i < 0) return throttledResync(player)
                 val card = list.removeAt(i)
                 changed(player, payload.team, CollectionDeltaPayload.REMOVE, i, ItemStack.EMPTY)
-                if (menu.carried.isEmpty) {
-                    menu.setCarried(card)
-                } else if (!player.inventory.add(card)) {
-                    player.drop(card, false)
-                }
+                if (menu.carried.isEmpty) menu.setCarried(card) else player.giveOrDrop(card)
                 menu.broadcastChanges()
             }
             CollectionActionPayload.STORE_CARRIED -> {

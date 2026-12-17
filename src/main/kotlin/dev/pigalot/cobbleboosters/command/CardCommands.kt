@@ -7,6 +7,7 @@ import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.exceptions.DynamicCommandExceptionType
 import com.mojang.brigadier.suggestion.SuggestionProvider
+import dev.pigalot.cobbleboosters.CobbleBoosters
 import dev.pigalot.cobbleboosters.booster.BoosterOpener
 import dev.pigalot.cobbleboosters.booster.BoosterPackItem
 import dev.pigalot.cobbleboosters.booster.SpeciesCatalog
@@ -22,6 +23,7 @@ import dev.pigalot.cobbleboosters.economy.BinderAddonItem
 import dev.pigalot.cobbleboosters.economy.EconomyService
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
 import dev.pigalot.cobbleboosters.effect.SpawnLure
+import dev.pigalot.cobbleboosters.giveOrDrop
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands.argument
 import net.minecraft.commands.Commands.literal
@@ -37,10 +39,14 @@ import net.minecraft.world.item.ItemStack
  * `/cobbleboosters` admin and data-authoring commands (op level 2):
  * - `give <players> <species> [rarity]` — a freshly rolled card
  * - `random <players> [count]` — cards for random species
+ * - `booster <players> <booster> [count]` — booster packs; `boosters` lists every booster and its size
+ * - `trainer <players> <trainer_card>`, `item_card <players> <item_card>` — hand-made cards
  * - `effects [player]` — the player's active binder totals
  * - `pools <species>` — what a species can roll, per rarity (for editing data)
  * - `dust get|add|set` — a player's dust balance
  * - `meta <players> <meta_card>`, `addon <players> <addon>` — economy items
+ *
+ * Ids without a namespace are read as `cobbleboosters:` ids, species as `cobblemon:`.
  */
 object CardCommands {
     private val UNKNOWN_SPECIES = DynamicCommandExceptionType { Component.translatable("commands.cobbleboosters.unknown_species", it) }
@@ -50,6 +56,7 @@ object CardCommands {
         SharedSuggestionProvider.suggestResource(PokemonSpecies.implemented.map { it.resourceIdentifier }, builder)
     }
     private val UNKNOWN_TRAINER = DynamicCommandExceptionType { Component.translatable("commands.cobbleboosters.unknown_trainer", it) }
+    private val UNKNOWN_ITEM_CARD = DynamicCommandExceptionType { Component.translatable("commands.cobbleboosters.unknown_item_card", it) }
     private val TRAINER_SUGGESTIONS = SuggestionProvider<CommandSourceStack> { _, builder ->
         SharedSuggestionProvider.suggestResource(CardDataManager.data.trainerCards.keys, builder)
     }
@@ -92,28 +99,30 @@ object CardCommands {
         return players.size
     }
 
+    /** The id argument [name]; an id without a namespace gets [namespace] (by default ours). */
+    private fun idArgument(ctx: CommandContext<CommandSourceStack>, name: String, namespace: String = CobbleBoosters.MOD_ID): ResourceLocation {
+        val raw = ResourceLocationArgument.getId(ctx, name)
+        return if (raw.namespace == ResourceLocation.DEFAULT_NAMESPACE) ResourceLocation.fromNamespaceAndPath(namespace, raw.path) else raw
+    }
+
+    /** Gives every target the stack [make] returns (skipping a null) and reports "Gave [name] to N player(s)". */
+    private fun giveEach(ctx: CommandContext<CommandSourceStack>, name: Component, make: () -> ItemStack?): Int {
+        val targets = EntityArgument.getPlayers(ctx, "targets")
+        for (player in targets) make()?.let(player::giveOrDrop)
+        ctx.source.sendSuccess({ Component.translatable("commands.cobbleboosters.gave", name, targets.size) }, true)
+        return targets.size
+    }
+
     private fun giveMeta(ctx: CommandContext<CommandSourceStack>): Int {
-        val raw = ResourceLocationArgument.getId(ctx, "meta_card")
-        val id = if (raw.namespace == ResourceLocation.DEFAULT_NAMESPACE) ResourceLocation.fromNamespaceAndPath("cobbleboosters", raw.path) else raw
+        val id = idArgument(ctx, "meta_card")
         if (id !in CardDataManager.economy.metaCards) throw UNKNOWN_ECONOMY.create(id.toString())
-        val players = EntityArgument.getPlayers(ctx, "targets")
-        for (p in players) {
-            val stack = TrainerCardItem.create(id, CustomCardKind.META) ?: continue
-            if (!p.inventory.add(stack)) p.drop(stack, false)
-        }
-        return players.size
+        return giveEach(ctx, TrainerCardItem.name(id, CustomCardKind.META)) { TrainerCardItem.create(id, CustomCardKind.META) }
     }
 
     private fun giveAddon(ctx: CommandContext<CommandSourceStack>): Int {
-        val raw = ResourceLocationArgument.getId(ctx, "addon")
-        val id = if (raw.namespace == ResourceLocation.DEFAULT_NAMESPACE) ResourceLocation.fromNamespaceAndPath("cobbleboosters", raw.path) else raw
+        val id = idArgument(ctx, "addon")
         if (id !in CardDataManager.economy.addons) throw UNKNOWN_ECONOMY.create(id.toString())
-        val players = EntityArgument.getPlayers(ctx, "targets")
-        for (p in players) {
-            val stack = BinderAddonItem.stack(id)
-            if (!p.inventory.add(stack)) p.drop(stack, false)
-        }
-        return players.size
+        return giveEach(ctx, BinderAddonItem.name(id)) { BinderAddonItem.stack(id) }
     }
 
     fun register(dispatcher: CommandDispatcher<CommandSourceStack>) {
@@ -214,14 +223,12 @@ object CardCommands {
     }
 
     private fun species(ctx: CommandContext<CommandSourceStack>): Species {
-        val raw = ResourceLocationArgument.getId(ctx, "species")
-        val id = if (raw.namespace == ResourceLocation.DEFAULT_NAMESPACE) ResourceLocation.fromNamespaceAndPath("cobblemon", raw.path) else raw
+        val id = idArgument(ctx, "species", namespace = "cobblemon")
         return PokemonSpecies.getByIdentifier(id) ?: throw UNKNOWN_SPECIES.create(id.toString())
     }
 
     private fun rarity(ctx: CommandContext<CommandSourceStack>): Rarity {
-        val raw = ResourceLocationArgument.getId(ctx, "rarity")
-        val id = if (raw.namespace == ResourceLocation.DEFAULT_NAMESPACE) ResourceLocation.fromNamespaceAndPath("cobbleboosters", raw.path) else raw
+        val id = idArgument(ctx, "rarity")
         return CardDataManager.data.raritiesById[id] ?: throw UNKNOWN_RARITY.create(id.toString())
     }
 
@@ -230,7 +237,7 @@ object CardCommands {
         val targets = EntityArgument.getPlayers(ctx, "targets")
         for (player in targets) {
             val card = PokemonCardItem.create(species, rarity = rarity) ?: return noData(ctx)
-            giveTo(player, card)
+            player.giveOrDrop(card)
         }
         ctx.source.sendSuccess({ Component.translatable("commands.cobbleboosters.give", species.translatedName, targets.size) }, true)
         return targets.size
@@ -241,7 +248,7 @@ object CardCommands {
         for (player in targets) {
             repeat(count) {
                 val card = PokemonCardItem.create(PokemonSpecies.random()) ?: return noData(ctx)
-                giveTo(player, card)
+                player.giveOrDrop(card)
             }
         }
         ctx.source.sendSuccess({ Component.translatable("commands.cobbleboosters.random", count, targets.size) }, true)
@@ -287,38 +294,28 @@ object CardCommands {
     }
 
     private fun booster(ctx: CommandContext<CommandSourceStack>): BoosterDefinition {
-        val raw = ResourceLocationArgument.getId(ctx, "booster")
-        val id = if (raw.namespace == ResourceLocation.DEFAULT_NAMESPACE) ResourceLocation.fromNamespaceAndPath("cobbleboosters", raw.path) else raw
+        val id = idArgument(ctx, "booster")
         return CardDataManager.data.boosters[id] ?: throw UNKNOWN_BOOSTER.create(id.toString())
     }
 
     private fun giveBooster(ctx: CommandContext<CommandSourceStack>, count: Int): Int {
         val booster = booster(ctx)
         val targets = EntityArgument.getPlayers(ctx, "targets")
-        for (player in targets) giveTo(player, BoosterPackItem.stack(booster.id, count))
+        for (player in targets) player.giveOrDrop(BoosterPackItem.stack(booster.id, count))
         ctx.source.sendSuccess({ Component.translatable("commands.cobbleboosters.booster", count, BoosterPackItem.name(booster.id), targets.size) }, true)
         return targets.size
     }
 
     private fun giveTrainer(ctx: CommandContext<CommandSourceStack>): Int {
-        val raw = ResourceLocationArgument.getId(ctx, "trainer_card")
-        val id = if (raw.namespace == ResourceLocation.DEFAULT_NAMESPACE) ResourceLocation.fromNamespaceAndPath("cobbleboosters", raw.path) else raw
+        val id = idArgument(ctx, "trainer_card")
         if (id !in CardDataManager.data.trainerCards) throw UNKNOWN_TRAINER.create(id.toString())
-        val targets = EntityArgument.getPlayers(ctx, "targets")
-        for (player in targets) TrainerCardItem.create(id)?.let { giveTo(player, it) }
-        ctx.source.sendSuccess({ Component.translatable("commands.cobbleboosters.trainer", TrainerCardItem.name(id), targets.size) }, true)
-        return targets.size
+        return giveEach(ctx, TrainerCardItem.name(id)) { TrainerCardItem.create(id) }
     }
 
     private fun giveItemCard(ctx: CommandContext<CommandSourceStack>): Int {
-        val raw = ResourceLocationArgument.getId(ctx, "item_card")
-        val id = if (raw.namespace == ResourceLocation.DEFAULT_NAMESPACE) ResourceLocation.fromNamespaceAndPath("cobbleboosters", raw.path) else raw
-        if (id !in CardDataManager.data.itemCards) throw UNKNOWN_TRAINER.create(id.toString())
-        val kind = CustomCardKind.ITEM
-        val targets = EntityArgument.getPlayers(ctx, "targets")
-        for (player in targets) TrainerCardItem.create(id, kind)?.let { giveTo(player, it) }
-        ctx.source.sendSuccess({ Component.translatable("commands.cobbleboosters.trainer", TrainerCardItem.name(id, kind), targets.size) }, true)
-        return targets.size
+        val id = idArgument(ctx, "item_card")
+        if (id !in CardDataManager.data.itemCards) throw UNKNOWN_ITEM_CARD.create(id.toString())
+        return giveEach(ctx, TrainerCardItem.name(id, CustomCardKind.ITEM)) { TrainerCardItem.create(id, CustomCardKind.ITEM) }
     }
 
     private fun listBoosters(ctx: CommandContext<CommandSourceStack>): Int {
@@ -332,10 +329,6 @@ object CardCommands {
     }
 
     private fun fmt(v: Double) = "%.3f".format(java.util.Locale.ROOT, v).trimEnd('0').trimEnd('.')
-
-    private fun giveTo(player: ServerPlayer, stack: ItemStack) {
-        if (!player.inventory.add(stack)) player.drop(stack, false)
-    }
 
     private fun noData(ctx: CommandContext<CommandSourceStack>): Int {
         ctx.source.sendFailure(Component.translatable("commands.cobbleboosters.no_data"))

@@ -26,12 +26,13 @@ class CardDropRoller(private val data: CardDataSet, private val roller: CardRoll
     fun rarity(rule: CardDropRule, species: SpeciesInfo, luck: Double, random: Random): Rarity? {
         val allowed = roller.allowedRarities(species)
         if (allowed.isEmpty()) return null
-        val slot = rule.rarity
-        val options: List<Pair<Rarity, Double>> = if (slot.rarityWeights != null) {
-            allowed.mapNotNull { r -> slot.rarityWeights[r.id]?.let { r to it.toDouble() } }
+        val spec = rule.rarity
+        val weights = spec.weights
+        val options: List<Pair<Rarity, Double>> = if (weights != null) {
+            allowed.mapNotNull { r -> weights[r.id]?.let { r to it.toDouble() } }
         } else {
-            val min = slot.minRarity?.let { data.raritiesById[it]?.order } ?: Int.MIN_VALUE
-            val max = slot.maxRarity?.let { data.raritiesById[it]?.order } ?: Int.MAX_VALUE
+            val min = spec.min?.let { data.raritiesById[it]?.order } ?: Int.MIN_VALUE
+            val max = spec.max?.let { data.raritiesById[it]?.order } ?: Int.MAX_VALUE
             allowed.filter { it.order in min..max && it.weight > 0 }.map { it to it.weight.toDouble() }
         }
         if (options.isEmpty()) return allowed.first()

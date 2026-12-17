@@ -66,7 +66,7 @@ object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(
             }.toMap()
         }
 
-        val set = CardDataSet.build(
+        val built = CardDataSet.build(
             rarityJson = read("rarity"),
             effectJson = read("effect"),
             poolJson = read("effect_pool"),
@@ -87,7 +87,8 @@ object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(
         val foils = read("foil")
         val metas = read("meta_card")
         val addons = read("binder_addon")
-        val economy = EconomyData.build(settings, foils, metas, addons, set.raritiesById.keys, errors)
+        val economy = EconomyData.build(settings, foils, metas, addons, built.raritiesById.keys, errors)
+        val set = built.checkMetaSlots(economy.metaCards.keys, errors)
         fun json(map: Map<ResourceLocation, JsonElement>) = JsonObject().also { o -> map.forEach { (k, v) -> o.add(k.toString(), v) } }.toString()
         val sync = EconomySyncPayload(settings?.toString() ?: "{}", json(foils), json(metas), json(addons))
 

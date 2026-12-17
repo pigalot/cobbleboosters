@@ -11,6 +11,20 @@ import net.minecraft.resources.ResourceLocation
 fun parseId(s: String): ResourceLocation =
     if (':' in s) ResourceLocation.parse(s) else ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, s)
 
+/** Parses a hex colour, `"#RRGGBB"` (the `#` is optional). Throws [IllegalArgumentException] on anything else. */
+fun parseColor(s: String): Int =
+    s.removePrefix("#").toIntOrNull(16) ?: throw IllegalArgumentException("colour must be hex like \"#RRGGBB\", not \"$s\"")
+
+/** A value or value range: `0.05` (fixed) or `[0.02, 0.05]` (either order). */
+fun parseRange(el: JsonElement): ClosedFloatingPointRange<Double> =
+    if (el.isJsonArray) {
+        val a = el.asJsonArray[0].asDouble
+        val b = el.asJsonArray[1].asDouble
+        minOf(a, b)..maxOf(a, b)
+    } else {
+        el.asDouble..el.asDouble
+    }
+
 /**
  * A card rarity, loaded from `data/<ns>/cobbleboosters/rarity/<name>.json`.
  *
@@ -41,8 +55,6 @@ data class Rarity(
             symbol = o.get("symbol")?.asString ?: "",
             perkLevel = (o.get("perk_level")?.asInt ?: 1).also { require(it >= 1) { "perk_level must be at least 1" } },
         )
-
-        private fun parseColor(s: String): Int = s.removePrefix("#").toInt(16)
     }
 }
 
@@ -179,6 +191,22 @@ class CardDataSet(
     /** A perk's level on a card of [rarity] (0: the perk doesn't come at that rarity). */
     fun perkLevel(perk: PerkDefinition, rarity: Rarity): Int = perk.levelAt(rarity, raritiesById)
 
+    /**
+     * Checks the `meta_cards` lists of booster slots against [metaCardIds], which come with the economy data and so
+     * aren't known while [build] runs. A booster that lists an unknown meta card is reported in [errors] and left out,
+     * as [build] does for unknown trainer and item cards. Returns this set, or a copy without those boosters.
+     */
+    fun checkMetaSlots(metaCardIds: Set<ResourceLocation>, errors: MutableList<String>): CardDataSet {
+        val bad = boosters.values.mapNotNull { b ->
+            val unknown = b.slots.filter { it.kind == BoosterSlot.Kind.META }.flatMap { it.cards.orEmpty() }.firstOrNull { it !in metaCardIds }
+            unknown?.let { b.id to it }
+        }
+        if (bad.isEmpty()) return this
+        bad.forEach { (id, meta) -> errors += "booster $id: unknown meta card $meta" }
+        val kept = boosters - bad.map { it.first }.toSet()
+        return CardDataSet(rarities, effects, pools, rules, kept, cardDrops, trainerCards, itemCards, perks, skipped)
+    }
+
     companion object {
         val EMPTY = CardDataSet(emptyList(), emptyMap(), emptyList(), emptyList())
 
@@ -203,7 +231,9 @@ class CardDataSet(
             modLoaded: (String) -> Boolean = { true },
         ): CardDataSet {
             val skipped = mutableListOf<String>()
-            // Effect and perk ids left out for a missing mod: things that use them are left out quietly too.
+            // Ids left out for a missing mod, by kind: things that use them are left out quietly too.
+            val skippedByKind = mutableMapOf<String, MutableSet<ResourceLocation>>()
+            // Effects and perks share one id space on cards.
             val skippedIds = mutableSetOf<ResourceLocation>()
 
             fun <T> each(kind: String, map: Map<ResourceLocation, JsonElement>, f: (ResourceLocation, JsonObject) -> T?): List<T> =
@@ -214,7 +244,7 @@ class CardDataSet(
                         f(id, o)
                     } catch (e: Skipped) {
                         skipped += "$kind $id"
-                        // Only effects and perks are referred to by other files.
+                        skippedByKind.getOrPut(kind) { mutableSetOf() } += id
                         if (kind == "effect" || kind == "perk") skippedIds += id
                         null
                     } catch (e: Exception) {
@@ -282,19 +312,6 @@ class CardDataSet(
                 EffectPool(id, selector, entries)
             }
 
-            // Generated boosters first, so a hand-written booster with the same id replaces a generated one.
-            val boosterSources = linkedMapOf<ResourceLocation, JsonObject>()
-            each("booster_generator", generatorJson) { id, o ->
-                BoosterGenerator.expand(id, o, eggGroups).forEach { (bid, json) -> boosterSources[bid] = json }
-            }
-            boosterJson.forEach { (id, json) ->
-                if (json.isJsonObject) boosterSources[id] = json.asJsonObject else errors += "booster $id: not an object"
-            }
-            val boosters = each("booster", boosterSources) { id, o -> BoosterDefinition.parse(id, o, rarityIds) }
-                .associateBy { it.id }
-
-            val cardDrops = each("card_drop", cardDropJson) { id, o -> CardDropRule.parse(id, o, rarityIds) }
-
             fun checkPerks(card: TrainerCardDefinition, pokemon: Boolean) =
                 card.effects.forEach { e -> perkFits(e.effect, pokemon)?.let { throw IllegalArgumentException(it) } }
 
@@ -311,6 +328,25 @@ class CardDataSet(
                 if (usesSkippedEffect(o)) throw Skipped()
                 TrainerCardDefinition.parse(id, o, rarityIds, effects.keys, perks, defaultCategory = "Held Item").also { checkPerks(it, pokemon = true) }
             }.associateBy { it.id }
+
+            // Generated boosters first, so a hand-written booster with the same id replaces a generated one.
+            val boosterSources = linkedMapOf<ResourceLocation, JsonObject>()
+            each("booster_generator", generatorJson) { id, o ->
+                BoosterGenerator.expand(id, o, eggGroups).forEach { (bid, json) -> boosterSources[bid] = json }
+            }
+            boosterJson.forEach { (id, json) ->
+                if (json.isJsonObject) boosterSources[id] = json.asJsonObject else errors += "booster $id: not an object"
+            }
+            // Meta card ids in boosters are checked once the economy is loaded (checkMetaSlots).
+            val cardIds = mapOf(BoosterSlot.Kind.TRAINER to trainerCards.keys, BoosterSlot.Kind.ITEM to itemCards.keys)
+            val skippedCards = mapOf(
+                BoosterSlot.Kind.TRAINER to skippedByKind["trainer_card"].orEmpty(),
+                BoosterSlot.Kind.ITEM to skippedByKind["item_card"].orEmpty(),
+            )
+            val boosters = each("booster", boosterSources) { id, o -> BoosterDefinition.parse(id, o, rarityIds, cardIds, skippedCards) }
+                .associateBy { it.id }
+
+            val cardDrops = each("card_drop", cardDropJson) { id, o -> CardDropRule.parse(id, o, rarityIds) }
 
             return CardDataSet(rarities, effects, pools, rules, boosters, cardDrops, trainerCards, itemCards, perks, skipped)
         }
@@ -355,8 +391,8 @@ class CardDataSet(
             val explicit = o.getAsJsonObject("values")
             if (def.hasValues) {
                 // Fixed values from the definition; the entry only limits which rarities roll it.
-                val min = o.get("min_rarity")?.asString?.let { byId[parseId(it)] ?: throw IllegalArgumentException("unknown rarity $it") }
-                val max = o.get("max_rarity")?.asString?.let { byId[parseId(it)] ?: throw IllegalArgumentException("unknown rarity $it") }
+                val min = bound("min_rarity")
+                val max = bound("max_rarity")
                 for (r in rarities) {
                     if (min != null && r.order < min.order) continue
                     if (max != null && r.order > max.order) continue
@@ -367,12 +403,12 @@ class CardDataSet(
                 for ((key, value) in explicit.entrySet()) {
                     val rid = parseId(key)
                     require(rid in byId) { "unknown rarity $rid" }
-                    ranges[rid] = range(value)
+                    ranges[rid] = parseRange(value)
                 }
             } else {
-                val base = range(o.get("base") ?: throw IllegalArgumentException("needs \"values\" or \"base\""))
-                val min = o.get("min_rarity")?.asString?.let { byId[parseId(it)] ?: throw IllegalArgumentException("unknown rarity $it") }
-                val max = o.get("max_rarity")?.asString?.let { byId[parseId(it)] ?: throw IllegalArgumentException("unknown rarity $it") }
+                val base = parseRange(o.get("base") ?: throw IllegalArgumentException("needs \"values\" or \"base\""))
+                val min = bound("min_rarity")
+                val max = bound("max_rarity")
                 for (r in rarities) {
                     if (min != null && r.order < min.order) continue
                     if (max != null && r.order > max.order) continue
@@ -395,15 +431,5 @@ class CardDataSet(
         }
 
         private fun usesSkipped(ids: Collection<String>, skippedIds: Set<ResourceLocation>) = ids.any { parseId(it) in skippedIds }
-
-        /** `0.05` (fixed) or `[0.02, 0.05]`. */
-        private fun range(el: JsonElement): ClosedFloatingPointRange<Double> =
-            if (el.isJsonArray) {
-                val a = el.asJsonArray[0].asDouble
-                val b = el.asJsonArray[1].asDouble
-                minOf(a, b)..maxOf(a, b)
-            } else {
-                el.asDouble..el.asDouble
-            }
     }
 }

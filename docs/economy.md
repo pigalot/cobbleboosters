@@ -32,7 +32,7 @@ New cards (packs, drops, crafts) roll a natural finish and the shiny chance:
 
 ## Settings: `economy/default.json`
 
-One file; a datapack replaces it by shipping the same path. A section that is missing or has `"enabled": false` is off.
+One file; a datapack replaces it by shipping the same path. A section that is missing or has `"enabled": false` is off. A value the mod doesn't know (a typo in `merge.keep` or `craft_pokedex.requires`, a `dust.kind_multiplier` key that isn't a card kind, an unknown rarity) is reported as a load error and ignored: the setting keeps its default, or the map leaves out that entry. The rest of the file still loads.
 
 ```json
 {
@@ -63,12 +63,12 @@ One file; a datapack replaces it by shipping the same path. A section that is mi
 | Setting | Meaning |
 |---|---|
 | `dust.value` | Dust for one card of each rarity. Cards of rarities not listed give nothing and are left alone. |
-| `dust.kind_multiplier` | Per card kind: `pokemon`, `trainer`, `item`, `meta`. |
+| `dust.kind_multiplier` | Per card kind: `pokemon`, `trainer`, `item`, `meta`. Kinds not listed use 1.0. |
 | `dust.item_value` | Dust per Card Dust item; `0` turns dust items off. |
-| `craft_random` | A random card of any species for `cost`. **Pity:** counted per player; after `after` crafts without `min_rarity` or better, the next is at least `min_rarity`. |
-| `craft_pokedex` | A card of a chosen species at a chosen rarity, priced per rarity (rarities not listed can't be chosen). `requires`: `caught` or `seen` in the player's Pokédex. Species rarity rules still apply. |
+| `craft_random` | A random card of any species for `cost`. **Pity:** counted per player; after `after` crafts without `min_rarity` or better, the next is at least `min_rarity`. Without a known `min_rarity` there is no pity. |
+| `craft_pokedex` | A card of a chosen species at a chosen rarity, priced per rarity (rarities not listed can't be chosen). `requires`: `caught` (the default) or `seen` in the player's Pokédex. Species rarity rules still apply. |
 | `merge.steps` | Per rarity: how many copies of one species at that rarity (`count`) and the dust they cost for one card of the next rarity. |
-| `merge.keep` | The merged card's effects: `best_effects` (the strongest copy's effects at the new rarity's values, plus new picks if the new rarity has more), `reroll`, or `combine` (the different effects of all copies, up to the larger effect count of the two rarities). The result keeps a shiny or foil finish from any copy, but not a grade or lock. |
+| `merge.keep` | The merged card's effects: `best_effects` (the default: the strongest copy's effects at the new rarity's values, plus new picks if the new rarity has more), `reroll`, or `combine` (the different effects of all copies, up to the larger effect count of the two rarities). The result keeps a shiny or foil finish from any copy, but not a grade or lock. |
 | `trade_up.steps` | Per rarity: how many Pokémon cards of that rarity (any species) give one random card of the next rarity. `dust`: extra cost. |
 | `grading.odds` | Weights for the grade an ungraded card gets (empty: uniform 1–10). |
 | `grading.multiplier` | Effect multiplier per grade: the value for the highest listed grade at or below the card's grade (1.0 below all). |
@@ -86,8 +86,8 @@ One file; a datapack replaces it by shipping the same path. A section that is mi
 |---|---|
 | `multiplier` / `dust_multiplier` | Effect values and dust value while the card has this finish. |
 | `foil_effects` | How many foil-only effects to roll when a card gets this finish. |
-| `chance` | Per rarity, the chance a newly made card has this finish. |
-| `shine` / `pattern` | The look: tint colour, and which shine texture `textures/card/foil/<pattern>.png` to draw. Built in: `sweep` and `cosmos` (on the art), `reverse`, `etched` and `gold` (on the card body around the art). A resource pack can replace these or add patterns. |
+| `chance` | Per rarity, the chance a newly made card has this finish. An unknown rarity is a load error and the finish is left out. |
+| `shine` / `pattern` | The look: tint colour (hex, `"#RRGGBB"`), and which shine texture `textures/card/foil/<pattern>.png` to draw. Built in: `sweep` and `cosmos` (on the art), `reverse`, `etched` and `gold` (on the card body around the art). A resource pack can replace these or add patterns. |
 
 Defaults: Holo, Reverse Holo, Cosmos Holo, Etched, Gold. Names can come from lang keys `cobbleboosters.foil.<ns>.<name>`.
 
@@ -108,15 +108,15 @@ Consumable cards, used on another card in the Apply tab. They take the trainer c
 
 | `action` field | Meaning |
 |---|---|
-| `type` | `rarity_up` (Pokémon cards; effects move to the new rarity), `foil` (gives `foil`), `grade_up` (+`steps`, graded cards only), `reroll_effects` (Pokémon cards), `make_shiny`. |
+| `type` | `rarity_up` (Pokémon cards; effects move to the new rarity), `foil` (gives `foil`), `grade_up` (+`steps`, graded cards only), `reroll_effects` (Pokémon cards), `make_shiny`. Anything else is a load error and the card is left out. |
 | `steps` | For `rarity_up` / `grade_up` (default 1). Rarity stops at the top rarity and at `max_rarity`. |
 | `foil` | The finish id for `foil`. |
-| `targets` | Card kinds it works on: `pokemon`, `trainer`, `item` (default `pokemon`). |
+| `targets` | Card kinds it works on: any of `pokemon`, `trainer`, `item` (default `pokemon`). An unknown kind is a load error and the card is left out. |
 | `min_rarity` / `max_rarity` | Rarity limits on the target card. |
 | `requires_foil` / `requires_grade` | The target must already be foil / graded. |
 
 - **Crafting:** `dust_cost` makes it craftable on the Craft tab. Leave it out for pack-only cards.
-- **Boosters:** a `"kind": "meta"` slot gives meta cards (`meta_cards` lists ids; otherwise any, picked by `weight`).
+- **Boosters:** a `"kind": "meta"` slot gives meta cards (`meta_cards` lists ids; otherwise any, picked by `weight`). A booster that lists an unknown meta card is reported and left out.
 - **Names:** from lang keys `cobbleboosters.meta_card.<ns>.<name>`.
 - **Art:** the `icon` item on the special-art background, unless a resource pack supplies art (see [resource-packs.md](resource-packs.md#trainer-item-and-meta-cards)).
 
@@ -129,8 +129,9 @@ Defaults: Rare Candy Card, Holo Coat, Cosmos Coat, Grading Gem, Effect Shuffle, 
   "color": "#E08A3C", "unlocks": ["merge", "trade_up"], "min_tier": "iron" }
 ```
 
-- **`unlocks`:** any of `collection`, `dust`, `craft`, `merge`, `trade_up`, `grade`, `apply`.
-- **`min_tier`:** the lowest binder tier (in config order) it can go on.
+- **`unlocks`:** any of `collection`, `dust`, `craft`, `merge`, `trade_up`, `grade`, `apply`. Anything else is a load error and the add-on is left out.
+- **`min_tier`:** the lowest binder tier (in config order) it can go on. Tiers come from the server config, not data, so this isn't checked at load: a tier the config doesn't have puts no limit on the add-on.
+- **`color`:** hex, `"#RRGGBB"`. A colour that isn't hex is a load error, as it is in every data file.
 - **The item:** `cobbleboosters:binder_addon[cobbleboosters:binder_addon="cobbleboosters:card_press"]`, tinted with `color`. The recipe is an ordinary datapack recipe with that component on the result:
 
   ```json

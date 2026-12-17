@@ -6,26 +6,32 @@ import com.google.gson.JsonObject
 import net.minecraft.resources.ResourceLocation
 
 /**
- * One slot group in a booster: [count] cards, each with a rarity picked from [rarityWeights] (explicit), or from the
- * normal rarity weights limited to [minRarity]..[maxRarity].
+ * One slot group in a booster: [count] cards of [kind], each appearing with probability [chance].
  *
- * A `"kind": "trainer"` slot gives trainer cards instead (picked by their `weight`, optionally only from
- * [trainerCards]; the rarity fields then filter by the trainer card's own rarity). Each card in the slot appears
- * with probability [chance].
+ * Pokémon slots get a rarity from [rarity]. Hand-made kinds (trainer, item, meta) pick a card by its `weight`, from
+ * [cards] if listed (else any of that kind); [rarity] then filters by the card's own rarity.
  */
 data class BoosterSlot(
     val count: Int,
-    val rarityWeights: Map<ResourceLocation, Int>?,
-    val minRarity: ResourceLocation?,
-    val maxRarity: ResourceLocation?,
-    val trainer: Boolean = false,
-    val trainerCards: List<ResourceLocation>? = null,
+    val rarity: RaritySpec = RaritySpec.ANY,
+    val kind: Kind = Kind.POKEMON,
+    /** Hand-made kinds: the card ids to pick from (null: any card of the kind). */
+    val cards: List<ResourceLocation>? = null,
     val chance: Double = 1.0,
-    /** `"kind": "item"`: like trainer slots, but item cards (`trainer_cards` then lists item card ids). */
-    val itemCard: Boolean = false,
-    /** `"kind": "meta"`: meta cards (`meta_cards` lists ids). */
-    val metaCard: Boolean = false,
-)
+) {
+    /** `"kind"` in the slot; [listKey] is the key that lists its card ids. */
+    enum class Kind(val id: String, val listKey: String?) {
+        POKEMON("pokemon", null),
+        TRAINER("trainer", "trainer_cards"),
+        ITEM("item", "item_cards"),
+        META("meta", "meta_cards");
+
+        companion object {
+            fun of(s: String) = entries.firstOrNull { it.id == s }
+                ?: throw IllegalArgumentException("slot kind must be ${entries.joinToString { it.id }}, not \"$s\"")
+        }
+    }
+}
 
 /** Multiplies the pick weight of species matching [selector] (e.g. make legendaries rarer in a pack). */
 data class SpeciesWeight(val selector: SpeciesSelector, val multiplier: Double)
@@ -51,35 +57,51 @@ data class BoosterDefinition(
     companion object {
         /** 3 commons, 1 uncommon, 1 rare or better. */
         val DEFAULT_SLOTS = listOf(
-            BoosterSlot(3, mapOf(parseId("common") to 1), null, null),
-            BoosterSlot(1, mapOf(parseId("uncommon") to 1), null, null),
-            BoosterSlot(1, null, parseId("rare"), null),
+            BoosterSlot(3, RaritySpec(weights = mapOf(parseId("common") to 1))),
+            BoosterSlot(1, RaritySpec(weights = mapOf(parseId("uncommon") to 1))),
+            BoosterSlot(1, RaritySpec(min = parseId("rare"))),
         )
 
-        fun parse(id: ResourceLocation, o: JsonObject, rarityIds: Set<ResourceLocation>): BoosterDefinition {
-            fun rarity(s: String) = parseId(s).also { require(it in rarityIds) { "unknown rarity $it" } }
+        /**
+         * [cardIds]: the known card ids of each hand-made kind, to check slot lists against. A kind left out is not
+         * checked here (meta cards are economy data, loaded later: see [CardDataSet.checkMetaSlots]). [skipped]: ids
+         * left out quietly because a mod they need is missing; a slot list drops them without an error.
+         */
+        fun parse(
+            id: ResourceLocation,
+            o: JsonObject,
+            rarityIds: Set<ResourceLocation>,
+            cardIds: Map<BoosterSlot.Kind, Set<ResourceLocation>> = emptyMap(),
+            skipped: Map<BoosterSlot.Kind, Set<ResourceLocation>> = emptyMap(),
+        ): BoosterDefinition {
             val slots = o.getAsJsonArray("slots")?.map { el ->
                 val s = el.asJsonObject
-                val kind = s.get("kind")?.asString ?: "pokemon"
-                require(kind in setOf("pokemon", "trainer", "item", "meta")) { "slot kind must be pokemon, trainer, item or meta" }
+                val kind = BoosterSlot.Kind.of(s.get("kind")?.asString ?: "pokemon")
                 val chance = s.get("chance")?.asDouble ?: 1.0
                 require(chance in 0.0..1.0) { "slot chance must be between 0 and 1" }
+                for (other in BoosterSlot.Kind.entries) {
+                    val key = other.listKey ?: continue
+                    require(other == kind || !s.has(key)) { "\"$key\" only goes with \"kind\": \"${other.id}\"" }
+                }
+                val cards = kind.listKey?.let { s.getAsJsonArray(it) }?.map { parseId(it.asString) }?.let { listed ->
+                    val known = cardIds[kind] ?: return@let listed
+                    val quiet = skipped[kind].orEmpty()
+                    listed.filter { card ->
+                        require(card in known || card in quiet) { "unknown ${kind.id} card $card" }
+                        card !in quiet
+                    }
+                }
                 BoosterSlot(
                     count = s.get("count")?.asInt ?: 1,
-                    rarityWeights = s.getAsJsonObject("rarity")?.entrySet()?.associate { (k, v) -> rarity(k) to v.asInt },
-                    minRarity = s.get("min_rarity")?.asString?.let(::rarity),
-                    maxRarity = s.get("max_rarity")?.asString?.let(::rarity),
-                    trainer = kind == "trainer",
-                    trainerCards = (s.getAsJsonArray("trainer_cards") ?: s.getAsJsonArray("item_cards") ?: s.getAsJsonArray("meta_cards"))
-                        ?.map { parseId(it.asString) },
+                    rarity = RaritySpec.parse(s, rarityIds),
+                    kind = kind,
+                    cards = cards,
                     chance = chance,
-                    itemCard = kind == "item",
-                    metaCard = kind == "meta",
                 )
             }
                 ?: DEFAULT_SLOTS.filter { slot ->
-                    slot.rarityWeights.orEmpty().keys.all { it in rarityIds } &&
-                        (slot.minRarity == null || slot.minRarity in rarityIds)
+                    slot.rarity.weights.orEmpty().keys.all { it in rarityIds } &&
+                        (slot.rarity.min == null || slot.rarity.min in rarityIds)
                 }
             require(slots.isNotEmpty() && slots.all { it.count > 0 }) { "a booster needs at least one slot with count > 0" }
             return BoosterDefinition(
@@ -92,7 +114,7 @@ data class BoosterDefinition(
                     SpeciesWeight(SpeciesSelector.parse(wo.get("selector")), wo.get("multiplier")?.asDouble ?: 1.0)
                 } ?: emptyList(),
                 duplicates = o.get("duplicates")?.asBoolean ?: false,
-                color = o.get("color")?.asString?.removePrefix("#")?.toInt(16) ?: 0x8A8A8A,
+                color = o.get("color")?.asString?.let(::parseColor) ?: 0x8A8A8A,
                 cover = o.get("cover")?.asString?.let { if (':' in it) ResourceLocation.parse(it) else ResourceLocation.fromNamespaceAndPath("cobblemon", it) },
             )
         }

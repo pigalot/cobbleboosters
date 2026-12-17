@@ -74,6 +74,7 @@ class ShippedDataTest {
             perkJson = read("perk"),
         )
         assertEquals(read("perk").size, set.perks.size)
+        assertTrue(read("booster").keys.all { it in set.boosters }, "a shipped booster didn't load")
         val economy = EconomyData.build(
             settings = read("economy")[parseId("default")],
             foilJson = read("foil"),
@@ -82,7 +83,9 @@ class ShippedDataTest {
             rarities = set.raritiesById.keys,
             errors = errors,
         )
+        val checked = set.checkMetaSlots(economy.metaCards.keys, errors)
         assertEquals(emptyList<String>(), errors)
+        assertEquals(set.boosters.keys, checked.boosters.keys)
         assertEquals(read("foil").size, economy.foils.size)
         assertEquals(read("meta_card").size, economy.metaCards.size)
         assertEquals(read("binder_addon").size, economy.addons.size)

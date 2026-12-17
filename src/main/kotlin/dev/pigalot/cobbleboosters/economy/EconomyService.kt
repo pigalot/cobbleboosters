@@ -150,6 +150,18 @@ object EconomyService {
         return true
     }
 
+    /**
+     * A paid action: fails with `no_dust` unless the player has [cost] dust, then runs [action]. Only when it succeeds
+     * is the dust taken and its value handed to [then]; a failed action costs nothing.
+     */
+    private inline fun <T, R> charge(player: ServerPlayer, cost: Int, action: () -> Outcome<T>, then: (T) -> R): Outcome<R> {
+        if (wallet(player).dust < cost) return Outcome.Fail("no_dust", listOf(cost))
+        return when (val r = action()) {
+            is Outcome.Fail -> r
+            is Outcome.Ok -> if (spend(player, cost)) Outcome.Ok(then(r.value)) else Outcome.Fail("no_dust", listOf(cost))
+        }
+    }
+
     fun sendWallet(player: ServerPlayer, message: Component = Component.empty(), success: Boolean = true) {
         if (!ServerPlayNetworking.canSend(player, WalletPayload.TYPE)) return
         val w = wallet(player)
@@ -203,16 +215,11 @@ object EconomyService {
     fun craftRandom(player: ServerPlayer, random: Random = Random.Default): Outcome<ItemStack> {
         val economy = CardDataManager.economy
         if (!economy.craftRandomEnabled) return Outcome.Fail("disabled")
-        if (wallet(player).dust < economy.craftRandomCost) return Outcome.Fail("no_dust", listOf(economy.craftRandomCost))
         val rules = rules()
         val w = wallet(player)
-        return when (val r = rules.craftRandom(SpeciesCatalog.all, w.pity, random)) {
-            is Outcome.Fail -> r
-            is Outcome.Ok -> {
-                spend(player, economy.craftRandomCost)
-                w.pity = rules.pityAfter(w.pity, r.value.rarity)
-                Outcome.Ok(CardFinishes.pokemonStack(r.value, random))
-            }
+        return charge(player, economy.craftRandomCost, { rules.craftRandom(SpeciesCatalog.all, w.pity, random) }) { card ->
+            w.pity = rules.pityAfter(w.pity, card.rarity)
+            CardFinishes.pokemonStack(card, random)
         }
     }
 
@@ -228,21 +235,13 @@ object EconomyService {
         val cost = rules.pokedexCost(rarity) ?: return Outcome.Fail("disabled")
         val info = speciesInfo(species) ?: return Outcome.Fail("species_rarity")
         if (!knows(player, species)) return Outcome.Fail("pokedex.unknown")
-        if (wallet(player).dust < cost) return Outcome.Fail("no_dust", listOf(cost))
-        return when (val r = rules.craftPokedex(info, species, rarity, random)) {
-            is Outcome.Fail -> r
-            is Outcome.Ok -> {
-                spend(player, cost)
-                Outcome.Ok(CardFinishes.pokemonStack(r.value, random))
-            }
-        }
+        return charge(player, cost, { rules.craftPokedex(info, species, rarity, random) }) { CardFinishes.pokemonStack(it, random) }
     }
 
-    fun craftMeta(player: ServerPlayer, id: ResourceLocation, random: Random = Random.Default): Outcome<ItemStack> {
+    fun craftMeta(player: ServerPlayer, id: ResourceLocation): Outcome<ItemStack> {
         val meta = CardDataManager.economy.metaCards[id] ?: return Outcome.Fail("disabled")
         val cost = meta.dustCost ?: return Outcome.Fail("disabled")
-        if (!spend(player, cost)) return Outcome.Fail("no_dust", listOf(cost))
-        return Outcome.Ok(TrainerCardItem.stack(TrainerCardData.of(meta.card), CustomCardKind.META))
+        return charge(player, cost, { Outcome.Ok(meta.card) }) { TrainerCardItem.stack(TrainerCardData.of(it), CustomCardKind.META) }
     }
 
     /** Merges the Pokémon cards in [stacks] (all must be the same species and rarity); consumes them on success. */
@@ -253,19 +252,13 @@ object EconomyService {
         val pokemon = cards.map { PokemonCard(it.get(ModComponents.CARD)!!, CardStatus.of(it)) }
         val first = pokemon.first().card
         val info = speciesInfo(first.species) ?: return Outcome.Fail("species_rarity")
-        val step = CardDataManager.economy.mergeSteps[first.rarity]
-        if (step != null && wallet(player).dust < step.dust) return Outcome.Fail("no_dust", listOf(step.dust))
-        return when (val r = rules().merge(info, pokemon, random)) {
-            is Outcome.Fail -> r
-            is Outcome.Ok -> {
-                spend(player, step?.dust ?: 0)
-                cards.forEach { it.count = 0 }
-                // The new card keeps the best finish of the copies: a shiny or foil copy isn't lost.
-                val shiny = pokemon.any { it.status.shiny }
-                val foil = pokemon.map { it.status }.firstOrNull { it.isFoil }
-                val status = CardStatus(shiny = shiny, foil = foil?.foil ?: "", foilEffects = foil?.foilEffects ?: emptyList())
-                Outcome.Ok(pokemonStack(r.value, status))
-            }
+        val cost = CardDataManager.economy.mergeSteps[first.rarity]?.dust ?: 0
+        return charge(player, cost, { rules().merge(info, pokemon, random) }) { merged ->
+            cards.forEach { it.count = 0 }
+            // The new card keeps the best finish of the copies: a shiny or foil copy isn't lost.
+            val shiny = pokemon.any { it.status.shiny }
+            val foil = pokemon.map { it.status }.firstOrNull { it.isFoil }
+            pokemonStack(merged, CardStatus(shiny = shiny, foil = foil?.foil ?: "", foilEffects = foil?.foilEffects ?: emptyList()))
         }
     }
 
@@ -280,30 +273,18 @@ object EconomyService {
         val rules = rules()
         val need = rules.tradeUpCount(rarity) ?: return Outcome.Fail("trade.no_step")
         if (cards.size != need) return Outcome.Fail("merge.count", listOf(need))
-        val cost = CardDataManager.economy.tradeUpDust
-        if (wallet(player).dust < cost) return Outcome.Fail("no_dust", listOf(cost))
-        return when (val r = rules.tradeUp(rarity, SpeciesCatalog.all, random)) {
-            is Outcome.Fail -> r
-            is Outcome.Ok -> {
-                spend(player, cost)
-                cards.forEach { it.count = 0 }
-                Outcome.Ok(CardFinishes.pokemonStack(r.value, random))
-            }
+        return charge(player, CardDataManager.economy.tradeUpDust, { rules.tradeUp(rarity, SpeciesCatalog.all, random) }) { card ->
+            cards.forEach { it.count = 0 }
+            CardFinishes.pokemonStack(card, random)
         }
     }
 
     /** Grades the card in [stack] (in place). */
     fun grade(player: ServerPlayer, stack: ItemStack, random: Random = Random.Default): Outcome<ItemStack> {
         if (kind(stack) == null || kind(stack) == "meta") return Outcome.Fail("meta.target")
-        val cost = CardDataManager.economy.gradingCost
-        if (wallet(player).dust < cost) return Outcome.Fail("no_dust", listOf(cost))
-        return when (val r = rules().grade(CardStatus.of(stack), random)) {
-            is Outcome.Fail -> r
-            is Outcome.Ok -> {
-                spend(player, cost)
-                stack.set(ModComponents.CARD_STATUS, r.value)
-                Outcome.Ok(stack)
-            }
+        return charge(player, CardDataManager.economy.gradingCost, { rules().grade(CardStatus.of(stack), random) }) { graded ->
+            stack.set(ModComponents.CARD_STATUS, graded)
+            stack
         }
     }
 
@@ -314,14 +295,9 @@ object EconomyService {
         val status = CardStatus.of(stack)
         if (status.grade == 0) return Outcome.Fail("grade.ungraded")
         val up = rules.gradeUpgrade(status) ?: return Outcome.Fail("grade.max")
-        if (wallet(player).dust < up.cost) return Outcome.Fail("no_dust", listOf(up.cost))
-        return when (val r = rules.upgradeGrade(status, random)) {
-            is Outcome.Fail -> r
-            is Outcome.Ok -> {
-                spend(player, up.cost)
-                stack.set(ModComponents.CARD_STATUS, r.value)
-                Outcome.Ok(r.value.grade > status.grade)
-            }
+        return charge(player, up.cost, { rules.upgradeGrade(status, random) }) { after ->
+            stack.set(ModComponents.CARD_STATUS, after)
+            after.grade > status.grade
         }
     }
 
@@ -404,7 +380,7 @@ object EconomyService {
         return InteractionResultHolder.sidedSuccess(stack, level.isClientSide)
     }
 
-    /** Workshop actions a binder's add-ons unlock (plus "collection" for the Collection tab). */
+    /** What a binder's add-ons unlock: Workshop actions, and [BinderAddon.COLLECTION] for the Collection tab. */
     fun unlocks(binder: ItemStack): Set<String> {
         val addons = CardDataManager.economy.addons
         return binder.getOrDefault(ModComponents.BINDER_ADDONS, emptyList()).flatMap { addons[it]?.unlocks ?: emptySet() }.toSet()

@@ -13,6 +13,7 @@ import dev.pigalot.cobbleboosters.data.SpeciesInfo
 import dev.pigalot.cobbleboosters.data.parseId
 import dev.pigalot.cobbleboosters.economy.EconomyData
 import dev.pigalot.cobbleboosters.economy.EconomyRules
+import dev.pigalot.cobbleboosters.economy.MergeKeep
 import dev.pigalot.cobbleboosters.economy.Outcome
 import dev.pigalot.cobbleboosters.economy.PokemonCard
 import dev.pigalot.cobbleboosters.effect.EffectTypes
@@ -160,7 +161,7 @@ class EconomyTest {
 
     @Test
     fun `combine keeps the best value of every effect`() {
-        val combine = EconomyRules(economy.copy(mergeKeep = "combine"), data)
+        val combine = EconomyRules(economy.copy(mergeKeep = MergeKeep.COMBINE), data)
         val a = CardData(pikachuId, parseId("uncommon"), listOf(CardEffect(parseId("catch"), 0.03)))
         val b = CardData(pikachuId, parseId("uncommon"), listOf(CardEffect(parseId("exp"), 0.08)))
         val c = CardData(pikachuId, parseId("uncommon"), listOf(CardEffect(parseId("catch"), 0.04)))
@@ -252,7 +253,7 @@ class EconomyTest {
             json("""{"slots":[{"count":2,"kind":"meta","meta_cards":["candy"]}]}""").asJsonObject,
             rarities,
         )
-        val opener = BoosterOpener(data, metaCards = economy.metaCards.mapValues { it.value.card })
+        val opener = BoosterOpener(data, metaCards = economy.metaTrainerCards)
         val pulled = opener.open(booster, listOf(SpeciesEntry(pikachuId, 25, pikachu)), Random(1))
         assertEquals(2, pulled.size)
         assertTrue(pulled.all { it is PulledCard.Meta && it.card.trainer == parseId("candy") })
@@ -264,5 +265,62 @@ class EconomyTest {
         val broken = EconomyData.build(json("""{"craft_random": {"cost": "lots"}}"""), emptyMap(), emptyMap(), emptyMap(), rarities, errors)
         assertFalse(broken.craftRandomEnabled)
         assertTrue(errors.single().startsWith("economy settings"))
+    }
+
+    @Test
+    fun `typos in economy data are reported and fall back or skip the file`() {
+        val errors = mutableListOf<String>()
+        val typo = EconomyData.build(
+            json(
+                """{"dust": {"kind_multiplier": {"pokemon": 1.0, "trainers": 2.0}},
+                    "craft_random": {"pity": {"after": 3, "min_rarity": "rar"}},
+                    "craft_pokedex": {"requires": "cought"},
+                    "merge": {"keep": "best_effect"}}""",
+            ),
+            foilJson = mapOf(
+                parseId("holo") to json("""{"chance":{"rare":0.5}}"""),
+                parseId("typo_chance") to json("""{"chance":{"rar":0.5}}"""),
+                parseId("typo_shine") to json("""{"shine":"#B8E0FG"}"""),
+            ),
+            metaJson = mapOf(
+                parseId("typo_type") to json("""{"rarity":"rare","action":{"type":"rarity_upp"}}"""),
+                parseId("typo_target") to json("""{"rarity":"rare","action":{"type":"make_shiny","targets":["pokemon","trainers"]}}"""),
+            ),
+            addonJson = mapOf(
+                parseId("typo_unlock") to json("""{"unlocks":["merge","trade-up"]}"""),
+                parseId("all") to json("""{"unlocks":["collection","dust","craft","merge","trade_up","grade","apply"]}"""),
+            ),
+            rarities = rarities,
+            errors = errors,
+        )
+        // Settings fall back to their defaults; bad files are left out.
+        assertEquals(mapOf("pokemon" to 1.0), typo.kindMultiplier)
+        assertEquals(null, typo.pityMinRarity)
+        assertEquals("caught", typo.craftPokedexRequires)
+        assertEquals(MergeKeep.BEST_EFFECTS, typo.mergeKeep)
+        assertEquals(setOf(parseId("holo")), typo.foils.keys)
+        assertTrue(typo.metaCards.isEmpty())
+        assertEquals(setOf(parseId("all")), typo.addons.keys)
+        val expected = listOf(
+            "dust.kind_multiplier: unknown card kind \"trainers\"",
+            "craft_random.pity.min_rarity: unknown rarity cobbleboosters:rar",
+            "craft_pokedex.requires: unknown value \"cought\"",
+            "merge.keep: unknown value \"best_effect\"",
+            "foil cobbleboosters:typo_chance: chance: unknown rarity cobbleboosters:rar",
+            "foil cobbleboosters:typo_shine: colour must be hex",
+            "meta_card cobbleboosters:typo_type: unknown action type \"rarity_upp\"",
+            "meta_card cobbleboosters:typo_target: unknown target \"trainers\"",
+            "binder_addon cobbleboosters:typo_unlock: unknown unlock \"trade-up\"",
+        )
+        assertEquals(expected.size, errors.size, errors.joinToString("\n"))
+        for (e in expected) assertTrue(errors.any { it.startsWith(e) }, "no error starting \"$e\" in:\n${errors.joinToString("\n")}")
+    }
+
+    @Test
+    fun `merge keep values parse`() {
+        for (keep in MergeKeep.entries) {
+            val parsed = EconomyData.build(json("""{"merge": {"keep": "${keep.id}"}}"""), emptyMap(), emptyMap(), emptyMap(), rarities)
+            assertEquals(keep, parsed.mergeKeep)
+        }
     }
 }

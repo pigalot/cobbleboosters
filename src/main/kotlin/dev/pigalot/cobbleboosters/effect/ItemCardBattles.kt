@@ -1,6 +1,5 @@
 package dev.pigalot.cobbleboosters.effect
 
-import com.cobblemon.mod.common.Cobblemon
 import com.cobblemon.mod.common.api.Priority
 import com.cobblemon.mod.common.api.battles.model.PokemonBattle
 import com.cobblemon.mod.common.api.battles.model.actor.ActorType
@@ -81,9 +80,8 @@ object ItemCardBattles {
             val player = (actor as? PlayerBattleActor)?.entity ?: continue
             val bySlot = PartyCardEffects.forPlayer(player)
             if (bySlot.isEmpty()) continue
-            val party = Cobblemon.storage.getParty(player)
             for (bp in actor.pokemonList) {
-                val slot = (0 until 6).firstOrNull { party.get(it)?.uuid == bp.originalPokemon.uuid } ?: continue
+                val slot = PartyCardEffects.partySlot(player, bp.originalPokemon) ?: continue
                 val stats = PartyCardEffects.battleStats(bySlot[slot] ?: continue)
                 if (stats.isNotEmpty()) entries[bp.effectedPokemon.uuid.toString()] = stats
             }

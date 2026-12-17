@@ -21,6 +21,9 @@ import kotlin.math.sign
  * Each slot holds one card, so values are just limited by each effect's `cap`. A perk on the card adds its level's effects.
  */
 object PartyCardEffects {
+    /** Pokémon in a party (Cobblemon's party size); the binder has one item card slot for each. */
+    const val PARTY_SIZE = 6
+
     /** Effects for each party slot (0-5) that has an item card. */
     private val cache = WeakHashMap<ServerPlayer, Pair<ActiveCardEffects.BinderKey, Map<Int, Map<ResourceLocation, Double>>>>()
 
@@ -58,7 +61,7 @@ object PartyCardEffects {
     /** Party slot (0-5) of [pokemon] in its owner's party, or null. */
     fun partySlot(player: ServerPlayer, pokemon: Pokemon): Int? {
         val party = Cobblemon.storage.getParty(player)
-        return (0 until BinderMenu.ITEM_SLOTS).firstOrNull { party.get(it)?.uuid == pokemon.uuid }
+        return (0 until PARTY_SIZE).firstOrNull { party.get(it)?.uuid == pokemon.uuid }
     }
 
     /** Item card effects on [pokemon] (via its owner's worn binder), or empty. */

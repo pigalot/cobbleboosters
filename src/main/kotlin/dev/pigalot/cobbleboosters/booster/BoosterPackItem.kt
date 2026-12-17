@@ -7,6 +7,7 @@ import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.data.parseId
 import dev.pigalot.cobbleboosters.economy.CardFinishes
+import dev.pigalot.cobbleboosters.giveOrDrop
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModItems
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking
@@ -52,23 +53,15 @@ class BoosterPackItem(properties: Properties) : Item(properties) {
             player.displayClientMessage(Component.translatable("message.cobbleboosters.booster.unknown", id.toString()).withStyle(ChatFormatting.RED), true)
             return InteractionResultHolder.fail(stack)
         }
-        val cards = BoosterOpener(
-            CardDataManager.data,
-            CardDataManager.roller,
-            CardDataManager.economy.metaCards.mapValues {
-                it.value.card
-            }
-        ).open(booster, SpeciesCatalog.all, Random.Default)
+        val cards = BoosterOpener(CardDataManager.data, CardDataManager.roller, CardDataManager.economy.metaTrainerCards)
+            .open(booster, SpeciesCatalog.all, Random.Default)
         if (cards.isEmpty()) {
             player.displayClientMessage(Component.translatable("message.cobbleboosters.booster.empty").withStyle(ChatFormatting.RED), true)
             return InteractionResultHolder.fail(stack)
         }
         stack.consume(1, player)
         val items = cards.map(::toStack)
-        for (item in items) {
-            val copy = item.copy()
-            if (!player.inventory.add(copy)) player.drop(copy, false)
-        }
+        for (item in items) player.giveOrDrop(item.copy())
         level.playSound(null, player.x, player.y, player.z, SoundEvents.BOOK_PAGE_TURN, SoundSource.PLAYERS, 1f, 1.2f)
         if (ServerPlayNetworking.canSend(player, BoosterRevealPayload.TYPE)) {
             ServerPlayNetworking.send(player, BoosterRevealPayload(booster.id, items))

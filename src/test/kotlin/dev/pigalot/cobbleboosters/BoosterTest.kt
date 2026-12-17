@@ -42,6 +42,8 @@ class BoosterTest {
         generators: Map<ResourceLocation, String> = emptyMap(),
         errors: MutableList<String> = mutableListOf(),
         trainers: Map<ResourceLocation, String> = emptyMap(),
+        itemCards: Map<ResourceLocation, String> = emptyMap(),
+        modLoaded: (String) -> Boolean = { true },
     ) =
         CardDataSet.build(
             rarityJson = rarities,
@@ -56,6 +58,8 @@ class BoosterTest {
             generatorJson = generators.mapValues { json(it.value) },
             eggGroups = listOf("monster", "dragon"),
             trainerJson = trainers.mapValues { json(it.value) },
+            itemCardJson = itemCards.mapValues { json(it.value) },
+            modLoaded = modLoaded,
         )
 
     private val trainerJson = mapOf(
@@ -179,5 +183,39 @@ class BoosterTest {
         }
         val hits = (0 until 2000).count { opener.open(set.boosters.getValue(parseId("sometimes")), all, Random(it)).isNotEmpty() }
         assertTrue(hits in 400..600, "chance 0.25 slot hit $hits / 2000")
+    }
+
+    @Test
+    fun `slot kinds and listed cards are checked`() {
+        val errors = mutableListOf<String>()
+        val set = data(
+            trainers = trainerJson + (parseId("modded") to """{"requires":"somemod","rarity":"rare","weight":5}"""),
+            itemCards = mapOf(parseId("band") to """{"rarity":"rare","weight":5}"""),
+            modLoaded = { false },
+            errors = errors,
+            boosters = mapOf(
+                parseId("typo_kind") to """{"slots":[{"count":1,"kind":"trainers"}]}""",
+                parseId("typo_card") to """{"slots":[{"count":1,"kind":"trainer","trainer_cards":["researcher","reseacher"]}]}""",
+                parseId("wrong_list") to """{"slots":[{"count":1,"kind":"trainer","item_cards":["band"]}]}""",
+                parseId("item_as_trainer") to """{"slots":[{"count":1,"kind":"trainer","trainer_cards":["band"]}]}""",
+                parseId("good") to
+                    """{"slots":[{"count":1,"kind":"item","item_cards":["band"]},{"count":1,"kind":"trainer","trainer_cards":["researcher","modded"]}]}""",
+                parseId("meta") to """{"slots":[{"count":1,"kind":"meta","meta_cards":["candy","cnady"]}]}""",
+            ),
+        )
+        // A card left out for a missing mod is dropped from lists quietly; the other mistakes skip their booster.
+        assertEquals(setOf(parseId("good"), parseId("meta")), set.boosters.keys)
+        assertEquals(listOf(parseId("researcher")), set.boosters.getValue(parseId("good")).slots[1].cards)
+        assertEquals(4, errors.size, errors.joinToString("\n"))
+        assertTrue(errors.any { "typo_kind" in it && "slot kind" in it })
+        assertTrue(errors.any { "typo_card" in it && "unknown trainer card cobbleboosters:reseacher" in it })
+        assertTrue(errors.any { "wrong_list" in it && "item_cards" in it })
+        assertTrue(errors.any { "item_as_trainer" in it && "unknown trainer card cobbleboosters:band" in it })
+
+        // Meta cards are economy data: their ids are checked once it has loaded.
+        val checked = set.checkMetaSlots(setOf(parseId("candy")), errors)
+        assertEquals(setOf(parseId("good")), checked.boosters.keys)
+        assertTrue(errors.last().contains("unknown meta card cobbleboosters:cnady"))
+        assertTrue(set.checkMetaSlots(setOf(parseId("candy"), parseId("cnady")), mutableListOf()) === set)
     }
 }

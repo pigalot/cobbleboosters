@@ -14,6 +14,7 @@ import dev.pigalot.cobbleboosters.data.EffectDefinition
 import dev.pigalot.cobbleboosters.economy.CardFinishes
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
 import dev.pigalot.cobbleboosters.effect.EffectTypes
+import dev.pigalot.cobbleboosters.giveOrDrop
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents
 import net.minecraft.network.chat.Component
 import net.minecraft.server.level.ServerPlayer
@@ -106,7 +107,7 @@ object CardDrops {
 
     private fun deliver(player: ServerPlayer, stack: ItemStack, at: Vec3?) {
         if (at == null) {
-            if (!player.inventory.add(stack)) player.drop(stack, false)
+            player.giveOrDrop(stack)
             return
         }
         val item = ItemEntity(player.level(), at.x, at.y + 0.5, at.z, stack)
