@@ -6,7 +6,7 @@ Install the mod and its dependencies (see the [README](../README.md)) on both th
 
 ## Server config: `config/cobbleboosters.json`
 
-Created with the defaults on first start. It is read again on server start and on `/reload`. Missing fields use the default, so you only need to keep the parts you change.
+Created with the defaults on first start. It is read again on server start and on `/reload`. Missing fields use the default, so you only need to keep the parts you change, except `binder_tiers`: a `binder_tiers` in the file replaces the whole default list, so list every tier you want. The mod writes the file back with every field filled in.
 
 ```json
 {
@@ -38,7 +38,7 @@ How several cards with the same effect add up, for effects whose data doesn't se
 
 ### `perks`
 
-Overrides for every perk at once, for balancing without editing each perk file (see [data.md](data.md#perks-perkname-json)).
+Overrides for every perk at once, for balancing without editing each perk file (see [data.md](data.md#perks-perknamejson)).
 - `stacking`: `"data"` uses each perk's own rule; `"sum"` adds levels from several cards (up to the perk's `max_level`); `"highest"` counts only the best card's level. Anything else is logged as an error and treated as `"data"`.
 - `max_level`: the highest level any perk can reach on a player. `0` uses each perk's own `max_level`; a perk never goes above its own. Cards above the cap show the capped level.
 - `strength`: multiplies the effects every perk gives. `1.0` is as written in data, `0` turns perks off.
@@ -59,7 +59,8 @@ The binder sizes, in upgrade order. The first tier is the one the base recipe ma
 - `pages`: 1 to 20. Each page holds 9 Pokémon cards.
 - `trainer_slots`: 0 to 9.
 - `item_slots`: 0 to 6. Slot N boosts party slot N.
-- `name`, `color`: the item name and the cover colour. A lang key `item.cobbleboosters.binder.<tier>` overrides the name.
+- `name`, `color`: the item name and the cover colour. A lang key `item.cobbleboosters.binder.<tier>` overrides the name, and the five default tiers have one, so `name` only shows for tiers you add (change a default tier's name in a resource pack's lang file).
+- A binder whose tier is no longer in the list acts as the first tier.
 
 To add a tier, add it here and add an upgrade recipe to a datapack:
 
@@ -85,7 +86,7 @@ The collection, dust balances and pity counters are saved with the world in `dat
 
 ## Client config: `config/cobbleboosters-client.json`
 
-Each player's own file.
+Each player's own file, read when the game starts.
 
 ```json
 { "card_preview": "shift", "card_preview_scale": 1.5, "models_in_inventory": true }
@@ -123,4 +124,4 @@ Cards and packs are single items told apart by data components:
 - a binder of a given tier: `cobbleboosters:binder[cobbleboosters:binder_tier="gold"]`
 - dust: `cobbleboosters:card_dust`
 
-Pokémon, trainer, item and meta cards hold rolled values, so give them with the commands above rather than writing the components by hand.
+Pokémon cards have randomly picked effects (their values come from data), so give cards with the commands above rather than writing the components by hand.

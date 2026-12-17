@@ -1,5 +1,5 @@
 {
-  "_comment": "Card layout in card pixels (x, y, width, height; y down). Override in a resource pack. See docs/CARD_ART.md.",
+  "_comment": "Card layout in card pixels (x, y, width, height; y down). Override in a resource pack: keys you leave out keep these values, and rarity_frames and type_colors only need the entries you change. See docs/resource-packs.md.",
   "width": 64,
   "height": 88,
   "art": [
@@ -19,12 +19,6 @@
     56,
     50,
     25
-  ],
-  "rarity_symbol": [
-    38,
-    56,
-    19,
-    6
   ],
   "text_color": "#F4F4F4",
   "model_scale": 1.0,

@@ -2,7 +2,7 @@
 
 This page is for modpack and datapack makers. It covers the data behind dust, crafting, merging, trade-ups, grading, card finishes, meta cards and binder add-ons. How players use these is in [playing.md](playing.md). Data loading works as described in [data.md](data.md#how-data-loads).
 
-Every action can be turned off, either in `economy/default.json` or per binder with add-ons.
+Every crafting action has an `enabled` switch in `economy/default.json`; dusting is off when `dust.value` is left out. Binders get actions per binder with add-ons.
 
 ## Where each action is available
 
@@ -24,7 +24,7 @@ Stored in the `cobbleboosters:card_status` component (missing means a plain card
 | `shiny` | true / false | Shiny model art; effect values × `shiny.multiplier`; dust × `dust.shiny_multiplier`. |
 | `locked` | true / false | Can't be dusted, merged, traded up, rerolled or auto-dusted. Players toggle it by sneaking and using the card, or with the Lock button on the Grade and Apply tabs. |
 
-An effect's value is its value from data (see [data.md](data.md#effects-effectnamejson)) × grade × foil × shiny multipliers, then the effect's cap and stacking rules apply as usual. Tooltips show the multiplied values. Trainer and item cards can be graded, foiled and made shiny too.
+An effect's value is its value from data (see [data.md](data.md#effects-effectnamejson)) × grade × foil × shiny multipliers, then the effect's cap and stacking rules apply as usual. Tooltips show the multiplied values. Perk levels are not multiplied. Trainer and item cards can be graded, foiled and made shiny too, but get no foil-only effects; only Pokémon cards roll a natural finish or shiny.
 
 New cards (packs, drops, crafts) roll a natural finish and the shiny chance:
 - **Finish:** each finish's `chance` for the card's rarity is tried in id order; the first hit wins.
@@ -68,12 +68,12 @@ One file; a datapack replaces it by shipping the same path. A section that is mi
 | `craft_random` | A random card of any species for `cost`. **Pity:** counted per player; after `after` crafts without `min_rarity` or better, the next is at least `min_rarity`. |
 | `craft_pokedex` | A card of a chosen species at a chosen rarity, priced per rarity (rarities not listed can't be chosen). `requires`: `caught` or `seen` in the player's Pokédex. Species rarity rules still apply. |
 | `merge.steps` | Per rarity: how many copies of one species at that rarity (`count`) and the dust they cost for one card of the next rarity. |
-| `merge.keep` | The merged card's effects: `best_effects` (the strongest copy's, each value kept at the same place in its range at the new rarity, plus new rolls if the new rarity has more), `reroll`, or `combine` (the best value of every effect any copy has). The result keeps a shiny or foil finish from any copy. |
+| `merge.keep` | The merged card's effects: `best_effects` (the strongest copy's effects at the new rarity's values, plus new picks if the new rarity has more), `reroll`, or `combine` (the different effects of all copies, up to the larger effect count of the two rarities). The result keeps a shiny or foil finish from any copy, but not a grade or lock. |
 | `trade_up.steps` | Per rarity: how many Pokémon cards of that rarity (any species) give one random card of the next rarity. `dust`: extra cost. |
 | `grading.odds` | Weights for the grade an ungraded card gets (empty: uniform 1–10). |
 | `grading.multiplier` | Effect multiplier per grade: the value for the highest listed grade at or below the card's grade (1.0 below all). |
 | `grading.upgrade` | Keyed by the *current* grade: the cost and chance to go up one. A failed roll keeps the grade (the dust is spent). |
-| `auto_dust_duplicates` | `allowed`: whether players may turn auto-dust on (Dust tab). Then a plain card going into the collection is dusted when the section already holds `keep` copies of that species at the same rarity or better. Locked, foil, shiny and graded cards are never auto-dusted. |
+| `auto_dust_duplicates` | `allowed`: whether players may turn auto-dust on (the Spares switch beside the inventory in the Workbench). Then a plain card going into the collection is dusted when the section already holds `keep` copies of that species at the same rarity or better. Locked, foil, shiny and graded cards are never auto-dusted. |
 
 ## Finishes: `foil/<name>.json`
 
@@ -87,7 +87,7 @@ One file; a datapack replaces it by shipping the same path. A section that is mi
 | `multiplier` / `dust_multiplier` | Effect values and dust value while the card has this finish. |
 | `foil_effects` | How many foil-only effects to roll when a card gets this finish. |
 | `chance` | Per rarity, the chance a newly made card has this finish. |
-| `shine` / `pattern` | The look: tint colour, and which shine texture `textures/card/foil/<pattern>.png` to draw. Built in: `sweep` (over the art), `reverse` (behind the art), `cosmos`, `etched` and `gold` (over the whole card). A resource pack can replace these or add patterns. |
+| `shine` / `pattern` | The look: tint colour, and which shine texture `textures/card/foil/<pattern>.png` to draw. Built in: `sweep` and `cosmos` (on the art), `reverse`, `etched` and `gold` (on the card body around the art). A resource pack can replace these or add patterns. |
 
 Defaults: Holo, Reverse Holo, Cosmos Holo, Etched, Gold. Names can come from lang keys `cobbleboosters.foil.<ns>.<name>`.
 
@@ -100,7 +100,7 @@ Consumable cards, used on another card in the Apply tab. They take the trainer c
 ```json
 {
   "name": "Rare Candy Card", "rarity": "illustration_rare", "icon": "cobblemon:rare_candy", "weight": 6,
-  "description": ["Raises a Pokémon card's rarity by one step (up to Ultra Rare)."],
+  "description": ["Raises a card's rarity one step, up to Ultra Rare."],
   "action": { "type": "rarity_up", "steps": 1, "targets": ["pokemon"], "max_rarity": "ultra_rare" },
   "dust_cost": 900
 }
@@ -120,7 +120,7 @@ Consumable cards, used on another card in the Apply tab. They take the trainer c
 - **Names:** from lang keys `cobbleboosters.meta_card.<ns>.<name>`.
 - **Art:** the `icon` item on the special-art background, unless a resource pack supplies art (see [resource-packs.md](resource-packs.md#trainer-item-and-meta-cards)).
 
-Defaults: Rare Candy Card, Holo Coat, Cosmos Coat, Grading Gem, Effect Shuffle, Shiny Charm Card (pack only).
+Defaults: Rare Candy Card, Holo Coat, Cosmos Coat, Grading Gem, Effect Shuffle, Shiny Charm Card (pack only: the meta card slot of the Standard booster).
 
 ## Binder add-ons: `binder_addon/<name>.json`
 
@@ -139,7 +139,7 @@ Defaults: Rare Candy Card, Holo Coat, Cosmos Coat, Grading Gem, Effect Shuffle, 
     "result": { "id": "cobbleboosters:binder_addon", "count": 1,
                 "components": { "cobbleboosters:binder_addon": "cobbleboosters:card_press" } } }
   ```
-- **Applying:** at a Card Workbench, put the binder in the Apply tab's left slot and the add-on in the right slot. Binder upgrades keep add-ons.
+- **Applying:** at a Card Workbench, put the binder in the Apply tab's left slot and the add-on in the right slot; or in a binder's Workshop that has the Apply tab, put the add-on in the right slot to fit it to that binder. Binder upgrades keep add-ons.
 
 Defaults:
 

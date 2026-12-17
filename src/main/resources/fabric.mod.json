@@ -26,5 +26,9 @@
     "fabric-language-kotlin": ">=${fabric_kotlin_version}",
     "cobblemon": ">=1.8.4 <1.9",
     "accessories": ">=1.1.0-beta.54"
+  },
+  "suggests": {
+    "ftbteams": "*",
+    "jei": "*"
   }
 }

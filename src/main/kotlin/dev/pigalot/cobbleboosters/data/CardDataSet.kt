@@ -292,10 +292,18 @@ class CardDataSet(
 
             fun checkPerks(card: TrainerCardDefinition, pokemon: Boolean) =
                 card.effects.forEach { e -> perkFits(e.effect, pokemon)?.let { throw IllegalArgumentException(it) } }
+
+            // A card that uses an effect or perk left out for a missing mod is left out quietly too.
+            fun usesSkippedEffect(o: JsonObject) = o.getAsJsonArray("effects")?.any { el ->
+                val e = el.asJsonObject
+                usesSkipped(listOfNotNull((e.get("effect") ?: e.get("perk"))?.asString), skippedIds)
+            } ?: false
             val trainerCards = each("trainer_card", trainerJson) { id, o ->
+                if (usesSkippedEffect(o)) throw Skipped()
                 TrainerCardDefinition.parse(id, o, rarityIds, effects.keys, perks).also { checkPerks(it, pokemon = false) }
             }.associateBy { it.id }
             val itemCards = each("item_card", itemCardJson) { id, o ->
+                if (usesSkippedEffect(o)) throw Skipped()
                 TrainerCardDefinition.parse(id, o, rarityIds, effects.keys, perks, defaultCategory = "Held Item").also { checkPerks(it, pokemon = true) }
             }.associateBy { it.id }
 

@@ -1,6 +1,14 @@
 # CobbleBoosters
 
-A Cobblemon add-on for Fabric 1.21.1. Every Pokémon has a collectable card. Cards you keep in a binder, worn in an Accessories slot, give you bonuses: catch rate, shiny odds, EXP, potion effects, lures, and per-Pokémon battle effects. Rarities follow the Pokémon TCG, and almost everything is data that a modpack can change.
+A Cobblemon add-on for Fabric 1.21.1. Every Pokémon has a collectable card. Cards you keep in a binder, worn in an Accessories slot, give you bonuses. Rarities follow the Pokémon TCG, and almost everything is data that a modpack can change.
+
+- **Effects:** catch rate and shiny odds (overall or per type), lures that bring Pokémon to you, EXP, card drops, wild spawns that are Humongo or Teensy or have hidden abilities or perfect IVs, extra item drops, faster Poké Rod bites, gear that repairs itself, player attributes and potion effects (including effects from other mods in the pack, used only when those mods are installed).
+- **Perks:** named, levelled effect bundles such as Fire Rate Up II, shown on the card by name and description.
+- **Fixed values:** an effect is always worth the same on cards of the same rarity and grade, and balance changes in data apply to cards players already have.
+- **Trainer and item cards:** trainer cards boost the player; item cards boost one Pokémon in the party, in and out of battle.
+- **Boosters and drops:** packs by generation, type and more, opened with a reveal; Pokémon can drop their card when caught or defeated.
+- **Economy:** the Card Workbench turns spare cards into dust and dust into crafted, merged, traded-up and graded cards; finishes (Holo, Cosmos, Etched, Gold), shiny cards and meta cards; binder tiers and add-ons that bring the Workbench into the binder.
+- **Collection:** a personal card store, and a shared team store with FTB Teams, through the Card Cabinet or a binder.
 
 It was written for the APS Winter Wonderland modpack, to replace Cobblemon Cards and Cobblemon Cards Plus. It is a separate design and shares no code or assets with those mods.
 
@@ -17,7 +25,13 @@ Not affiliated with Cobblemon, The Pokémon Company, Nintendo or Game Freak.
 | Cobblemon | 1.8.4 up to (not including) 1.9 | 1.8.4 |
 | Accessories | 1.1.0-beta.54 or newer | 1.1.0-beta.54 |
 
-FTB Teams is optional. With it, party teams share a team section in the card collection.
+Optional:
+- **FTB Teams:** party teams share a team section in the card collection.
+- **JEI:** shows the Workbench, Cabinet, binder and add-on recipes.
+
+## Installing
+
+Put `cobbleboosters-<version>.jar` in the `mods` folder of both the client and the server, with the mods above. Single player needs it on the client only.
 
 ## Documentation
 
@@ -39,7 +53,7 @@ You need JDK 21.
 ./gradlew build
 ```
 
-The mod jar is in `build/libs`. See [docs/development.md](docs/development.md) for the test runs.
+The mod jar is `build/libs/cobbleboosters-<version>.jar` (the `-sources`, `-packtest` and `-packbot` jars beside it are not for players). See [docs/development.md](docs/development.md) for the test runs.
 
 ## Licence
 

@@ -17,6 +17,7 @@ This page is for people changing the code. It assumes you know Kotlin and have m
 | `./gradlew runGametest` | Starts a headless server and runs the GameTest suite. Ends with `All N required tests passed` or a list of failures. |
 | `./gradlew runClientTest` | Starts a client that makes a flat world, runs a script and saves screenshots to `build/clienttest/screenshots/`. It closes itself when done; a step stuck for 2 minutes fails the run. |
 | `./gradlew runClient`, `./gradlew runServer` | Normal dev runs. Run the server after changes to check that no client class is used from `src/main`. |
+| `./gradlew packtestJar`, `./gradlew packbotJar` | Test-only jars for the pack test setup (`../pack-test`): `/cbtest` server commands and a scripted bot client. Never ship them. |
 
 The dev server doesn't exit after `stop`, because Cobblemon's battle engine thread keeps the JVM running. Stop the process.
 
@@ -29,8 +30,12 @@ The dev server doesn't exit after `stop`, because Cobblemon's battle engine thre
 | `src/test` | JUnit tests for code that doesn't need a running game. | no |
 | `src/gametest` | GameTests: real server, mock players. | no |
 | `src/clienttest` | The scripted screenshot client. | no |
+| `src/packtest` | `/cbtest` commands for load runs on the pack test server (own jar). | no |
+| `src/packbot` | The scripted bot client for multiplayer runs (own jar). | no |
 
-Check `build/libs` after editing `build.gradle.kts`: nothing from the three test folders may end up in the jar.
+Check `build/libs` after editing `build.gradle.kts`: nothing from the test folders may end up in the mod jar.
+
+**Releasing:** upload only `build/libs/cobbleboosters-<version>.jar`. The `-sources`, `-packtest` and `-packbot` jars next to it are not for players.
 
 ## Code layout
 
@@ -38,16 +43,16 @@ Package `dev.pigalot.cobbleboosters`:
 
 | Package | Contents |
 |---|---|
-| `data` | Loading datapack JSON. `CardDataManager` is the reload listener; it builds a `CardDataSet` (rarities, effects, pools, rules, boosters, drops, trainer and item cards) and the `EconomyData`. `CardDisplayRegistry` is the part of the data clients need, sent when a player joins and after `/reload`. |
+| `data` | Loading datapack JSON. `CardDataManager` is the reload listener; it builds a `CardDataSet` (rarities, effects, perks, pools, rules, boosters, drops, trainer and item cards) and the `EconomyData`. `PerkDefinition` parses perks. Files with an unmet `requires` are left out quietly (`CardDataSet.skipped`). `CardDisplayRegistry` is the part of the data clients need, sent when a player joins and after `/reload`. |
 | `card` | Card items and their data components. `CardRoller` rolls rarity and effects. `CardStatus` is grade, finish, shiny and lock. `CardDrops` handles Pokémon dropping their card. |
-| `effect` | Turning cards into effects. `ActiveCardEffects` totals the worn binder once a second and applies attributes and potion effects. `CobblemonHooks`, `ItemCardHooks`, `ItemCardBattles` and `SpawnLure` read those totals from Cobblemon events. |
+| `effect` | Turning cards into effects. `ActiveCardEffects` totals the worn binder once a second and applies attributes and potion effects. `Perks` combines perk levels and expands them into effects. `CobblemonHooks`, `WildHooks` (wild spawns, drops, fishing, gear repair), `ItemCardHooks`, `ItemCardBattles` and `SpawnLure` read those totals from Cobblemon events; `TickSpread` spreads per-player work over the ticks of a second. |
 | `binder` | The binder item, its menu, tiers and the upgrade recipe. |
 | `collection` | The card collection and the per-player wallet, saved as world data in `CollectionStore`. `TeamLookup` reads FTB Teams by reflection, so the mod jar doesn't depend on it. FTB Teams, FTB Library and Architectury API are on the compile classpath and in dev runs only, so `FtbTeamsGameTests` can check the reflection against real party teams. |
 | `booster` | Booster items and `BoosterOpener`, which rolls a pack's contents. |
 | `economy` | `EconomyRules` has the dust, merge, trade-up, grading and meta card rules. `EconomyService` applies them to items and wallets. `WorkbenchMenu` and `Workbenches` are the menu and the two blocks. |
 | `command`, `config`, `registry` | Commands, the server config file, and registration of items, blocks, components, menus and recipes. |
 
-Client code (`src/client`, package `...client`): the screens, `CardRenderer` and `CardStyle` for drawing cards, and `ModelArtBaker`, which renders a Cobblemon model to a texture once so cards don't draw 3D models every frame.
+Client code (`src/client`, package `...client`): the screens, `CardRenderer` and `CardStyle` for drawing cards, and `ModelArtBaker`, which renders a Cobblemon model to a texture once so cards don't draw 3D models every frame. `client.jei` is the optional JEI plugin (recipes for the workbench and binder upgrades); it only loads when JEI is installed.
 
 Screens follow Cobblemon's look and are drawn in code, not from texture files, using `client.ui`:
 - `Paint` draws plates, wells, buttons, dot fills and icons as pixel art. A screen paints its static background once into a `PaintedTexture`, and repaints it only when something it shows changes (tier, page, party, add-ons). Buttons are drawn every frame.
@@ -108,7 +113,7 @@ These runs found the spawn lure freezing the server (every player's lure search 
 
 ## Game test batches
 
-Game tests run side by side in one world. Cobblemon won't spawn into chunks that already hold enough Pokémon, so a test that depends on spawning (`spawnLureRespectsMaxAndCooldown`) runs alone in its own `batch`, and battle tests run in the `battles` batch. The real FTB Teams tests run in `ftb_teams`, apart from the tests that stand in for FTB Teams with `TeamLookup.override`. A test that puts Pokémon in the world removes them when it ends.
+Game tests run side by side in one world. Cobblemon won't spawn into chunks that already hold enough Pokémon, so the tests that depend on spawning share the `spawn_lure` batch and run apart from the rest, and battle tests run in the `battles` batch. The real FTB Teams tests run in `ftb_teams`, apart from the tests that stand in for FTB Teams with `TeamLookup.override`. A test that puts Pokémon in the world removes them when it ends.
 
 The test server sometimes logs a `ConcurrentModificationException` from chunk unloading after all tests have passed. It happened on the commit before the battle tests too, comes from Minecraft's shutdown, and doesn't affect results.
 

@@ -230,7 +230,7 @@
   "screen.cobbleboosters.reveal.flip": "Click to reveal all",
   "screen.cobbleboosters.workbench.search": "Search Pokédex",
   "slot.accessories.card_binder": "Card Binder",
-  "tooltip.cobbleboosters.addon.hint": "Apply it to a binder at a Card Workbench (Apply tab)",
+  "tooltip.cobbleboosters.addon.hint": "Apply it to a binder at a Card Workbench, or in the binder's Workshop (Apply tab)",
   "tooltip.cobbleboosters.addon.min_tier": "Needs a %s binder or better",
   "tooltip.cobbleboosters.binder.hint": "Active while worn in the Card Binder slot",
   "tooltip.cobbleboosters.binder.items": "Party items:",

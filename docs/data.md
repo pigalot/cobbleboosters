@@ -10,7 +10,7 @@ Files live in a datapack under `data/<namespace>/cobbleboosters/<folder>/<name>.
 - An id written without a namespace (`"rare"`, `"luck"`) means `cobbleboosters:`. Species ids without one mean `cobblemon:`.
 - Run `/reload` after editing. A file with a mistake is skipped and the reason is logged as `Card data: <folder> <id>: <problem>`; everything else still loads.
 - `/cobbleboosters pools <species>` shows what a species can roll at each rarity, so you can check your edits.
-- Any file, and any effect pool entry, can say `"requires": ["farmersdelight"]` (mod ids, or one string). Without those mods it is left out quietly, and so is anything that uses it: pool entries, perks. The log lists what was left out. The mod's potion effects from other mods (Farmer's Delight, Farm & Charm, Frostiful, Tough As Nails, Wintertide, Seasons Greetings, Artifacts, APS Plants) use this, so they only appear in packs that have those mods.
+- Any file, and any effect pool entry, can say `"requires": ["farmersdelight"]` (mod ids, or one string). Without those mods it is left out quietly, and so is anything that uses it: pool entries, perks, trainer and item cards. The log lists what was left out. The mod's potion effects from other mods (Farmer's Delight, Farm & Charm, Frostiful, Tough As Nails, Wintertide, Seasons Greetings, Artifacts, APS Plants) use this, so they only appear in packs that have those mods.
 
 Effect values are fixed by data, not rolled: two cards with the same effect, rarity, grade and finish always have the same value. A card stores which effects it has; their values are looked up from the effect files, so changing a value applies to cards players already have.
 
@@ -23,8 +23,8 @@ Effect values are fixed by data, not rolled: two cards with the same effect, rar
 | Field | Meaning |
 |---|---|
 | `order` | Required. Rank from common (low) to rare (high). `min_rarity` and `max_rarity` everywhere compare this. |
-| `weight` | Chance of this rarity when a card's rarity is rolled, relative to the others. `0` means it is never rolled, only given by boosters that ask for it, merges, meta cards or commands. |
-| `effect_rolls` | How many different effects a card of this rarity gets. |
+| `weight` | Chance of this rarity when a card's rarity is rolled, relative to the others. `0` (the default) means it is never rolled, only given by boosters that ask for it, merges, meta cards or commands. |
+| `effect_rolls` | How many different effects a card of this rarity gets (default 1). `effect_scale` defaults to 1.0. |
 | `effect_scale` | Multiplies an effect's `value` on cards of this rarity. |
 | `perk_level` | The level of a perk on a card of this rarity (default 1), up to the perk's `max_level`. The defaults: Common and Uncommon 1, Rare and Double Rare 2, Illustration and Ultra Rare 3, Special Illustration Rare 4, Hyper Rare 5. |
 | `color`, `symbol` | Frame colour and the symbol printed on the card. |
@@ -45,13 +45,13 @@ An effect file says what an effect does. Pools and cards then refer to it by id.
 | Field | Meaning |
 |---|---|
 | `type` | What the effect does; see the tables below. |
-| `format` | How the value is shown: `percent` shows 0.05 as "+5%", `flat` shows "+0.05". |
-| `value` | The effect's value on a card of a rarity with `effect_scale` 1. On other rarities it is multiplied by their `effect_scale`, then rounded to `step`. |
+| `format` | How the value is shown: `percent` shows 0.05 as "+5%", `flat` (the default) shows "+0.05". |
+| `value` | The effect's value on a card of a rarity with `effect_scale` 1. On other rarities it is multiplied by their `effect_scale`, then rounded to `step`. Needed for an effect in a pool (or `values`); effects only used by trainer cards, item cards or perks can leave it out, since those give their own values. |
 | `values` | Optional fixed values for particular rarities, overriding `value`, for example `{ "ultra_rare": 0.5 }`. With only `values`, other rarities can't have the effect. |
 | `step` | Optional rounding step. Default 0.0025 (0.25%) for `percent`, 0.05 for `flat`. |
 | `cap` | The most all of a binder's cards together can give, by absolute value. Negative totals are capped too. |
 | `stacking` | Optional `{ "max_cards": 5, "falloff": 0.85 }`. Overrides the server's `stacking` setting for this effect (see [server.md](server.md#stacking)). |
-| `elemental_type` | Optional, for the catch, shiny, EXP, lure and card drop types: only counts for Pokémon of that type. |
+| `elemental_type` | Optional, for every player effect type except `attribute`, `mob_effect`, `fishing_lure` and `gear_repair`: only counts for Pokémon of that type (the one caught, spawned, defeated or gaining EXP). |
 
 The text on the card is the lang key `cobbleboosters.effect.<namespace>.<name>`, with `%s` where the value goes, for example `"%s Fire Catch Rate"`.
 
@@ -76,7 +76,7 @@ These come from Pokémon cards and trainer cards in the worn binder.
 | `cobbleboosters:fishing_lure` | | Added to a Poké Rod's lure level on each cast, so bites come sooner (a fraction is a chance of one more level). Each level is strong: +1 roughly halves the wait. |
 | `cobbleboosters:gear_repair` | | Durability points a minute restored to worn armour, the off hand (when not in use) and hotbar items other than the one in hand, the most damaged first. The item in hand is left alone so mining isn't interrupted. |
 
-"Spawned for the player" means natural spawns around the player and Poké Rod spawns from their bobber. The shiny, size, hidden ability and IV effects take an optional `elemental_type` (the wild Pokémon's type), like catch rate; the mod ships a type shiny chance for each type as a foil effect in the type pools.
+"Spawned for the player" means natural spawns around the player and Poké Rod spawns from their bobber. Like catch rate, these take an optional `elemental_type` (the wild Pokémon's type); the mod ships a type shiny chance for each type as a foil effect in the type pools.
 
 ### Party effects
 
@@ -110,7 +110,7 @@ There is no flat max HP bonus, because Cobblemon and its battle engine would dis
 - Only a binder in the Card Binder accessory slot counts.
 - One card per species counts: the rarest, then the one with the most effects. One card per trainer card counts the same way.
 - Grade, finish and shiny multiply a card's values before they are added (see [economy.md](economy.md)).
-- Perks: each perk's levels from the counted cards are combined (see [Perks](#perks-perkname-json)), and the perk adds the effects of that level as one more value of each effect.
+- Perks: each perk's levels from the counted cards are combined (see [Perks](#perks-perknamejson)), and the perk adds the effects of that level as one more value of each effect.
 - Values for the same effect are added under the stacking rule, then limited by `cap`.
 
 ## Perks: `perk/<name>.json`
@@ -119,10 +119,11 @@ A perk is a named bundle of effects with levels, like an enchantment. A card sho
 
 ```json
 {
-  "name": "Fire Rate Up",
+  "name": "Ember Trail",
   "description": "Fire-type Pokémon are easier to catch and turn up more often.",
   "max_level": 3,
   "stacking": "sum",
+  "level_rarities": ["uncommon", "rare", "ultra_rare"],
   "levels": [
     { "catch_rate_fire": 0.03, "spawn_lure_fire": 0.03 },
     { "catch_rate_fire": 0.05, "spawn_lure_fire": 0.05 },
@@ -136,8 +137,8 @@ A perk is a named bundle of effects with levels, like an enchantment. A card sho
 | `name`, `description` | Used when there are no lang keys `cobbleboosters.perk.<namespace>.<name>` and `cobbleboosters.perk.<namespace>.<name>.desc`. |
 | `levels` | The effects at each level, level 1 first: effect id to value. Values are as written (not scaled by rarity). |
 | `per_level` | Instead of `levels`: one set of effects, multiplied by the level. Needs `max_level`. |
-| `max_level` | The highest level. Defaults to the number of `levels`. |
-| `level_rarities` | Optional: the lowest rarity for each level, one per level, e.g. `["common", "rare", "ultra_rare"]` for I from Common, II from Rare and III from Ultra Rare. Cards below the first can't roll the perk. Without it, the level is each rarity's `perk_level`. |
+| `max_level` | The highest level. Defaults to the number of `levels`, and can't be more than that. |
+| `level_rarities` | Optional: the lowest rarity for each level, exactly one per level (`max_level` entries), from lower to higher rarities, e.g. `["common", "rare", "ultra_rare"]` for I from Common, II from Rare and III from Ultra Rare. Cards below the first can't roll the perk. Without it, the level is each rarity's `perk_level`. |
 | `stacking` | `"sum"` (default): levels from several cards add up, to `max_level` (I + II = III). `"highest"`: only the best card's level counts. Anything else is an error. |
 | `color` | Colour of the perk's line in tooltips and the binder (default gold). |
 
@@ -145,11 +146,11 @@ A perk can't have the same id as an effect. A card stores a perk like an effect,
 
 Perk values are not scaled by `effect_scale`, and grade, finish and shiny don't change a perk's level or its effects. In the binder, the effects of each perk's combined level count as one more value of each effect, under that effect's `cap`, `max_cards` and falloff. The Equipped list names the perks, and its effect totals include their share.
 
-A perk's effects must suit the card it is on: perks in effect pools and on trainer cards may only give player effects, and perks on item cards only Pokémon effects (`battle`, `pokemon_experience`, `exp_share`, `ev_gain`, `friendship_gain`, `cosmetic`). A perk used on the wrong kind of card is reported when data loads and left off.
+A perk's effects must suit the card it is on: perks in effect pools and on trainer cards may only give player effects, and perks on item cards only Pokémon effects (`battle`, `pokemon_experience`, `exp_share`, `ev_gain`, `friendship_gain`, `cosmetic`). A perk on the wrong kind of card is reported as an error when data loads: a pool entry with it is dropped, and a trainer or item card with it doesn't load.
 
 The server config can override every perk's stacking, cap their level and scale their strength (see [server.md](server.md#perks)).
 
-The mod ships a Rate Up perk for each type (catch rate and lure for that type, in the type pools from Uncommon) and Collector (from Uncommon), both with five levels following the default `perk_level`s, 1 (Common) to 5 (Hyper Rare). Mentor (I from Rare, II Illustration Rare, III Special Illustration Rare, IV Hyper Rare) and Shiny Hunter (I from Ultra Rare, II Special Illustration Rare, III Hyper Rare) use `level_rarities`.
+The mod ships a Rate Up perk for each type (catch rate and lure for that type, in the type pools) and Collector (in the general pool), both from Uncommon and with five levels following the default `perk_level`s: I at Uncommon, up to V at Hyper Rare. Mentor (I from Rare, II Illustration Rare, III Special Illustration Rare, IV Hyper Rare) and Shiny Hunter (I from Ultra Rare, II Special Illustration Rare, III Hyper Rare) use `level_rarities`.
 
 ## Effect pools: `effect_pool/<name>.json`
 
@@ -172,7 +173,7 @@ An entry can name a `perk` instead of an `effect`: `{ "perk": "fire_rate_up", "w
 
 A new card gathers the entries of every pool whose selector matches its species, then picks `effect_rolls` different effects by weight.
 
-For effects whose file gives no `value` or `values`, an entry can still give its own `base` range (scaled by `effect_scale`) or `values` per rarity, and the value is rolled in that range. This is only for older data packs; give effects a `value` instead.
+For effects whose file gives no `value` or `values`, an entry can still give its own `base` range (scaled by `effect_scale`) or `values` per rarity, and the value is rolled in that range. This is the one exception to fixed values: such values are rolled once and don't follow later data changes. It is only for older data packs; give effects a `value` instead.
 
 `"foil_only": true` marks an entry as a foil effect: it is only rolled when a card gets a finish, never as a normal effect. See [economy.md](economy.md#what-a-card-can-have).
 
@@ -264,17 +265,17 @@ Hand-made cards with fixed effects. They go in the binder's trainer slots and gi
 | Field | Meaning |
 |---|---|
 | `name` | Used when there is no lang key `cobbleboosters.trainer.<namespace>.<name>`. |
-| `category` | Text on the card, such as Supporter or Stadium. Translatable as `cobbleboosters.trainer_category.<category>`. |
+| `category` | Text on the card, such as Supporter or Stadium (default "Trainer"). Translatable as `cobbleboosters.trainer_category.<category>`, the category in lower case with spaces as underscores (`held_item`). |
 | `description` | Lines on the card and in the tooltip. A line can be a lang key. |
-| `rarity` | The card's rarity. |
+| `rarity` | The card's rarity (default `common`). |
 | `effects` | Effect ids, each with its `value`. (An older `[min, max]` range counts as its midpoint.) A perk is `{ "perk": "mentor", "level": 2 }`. |
-| `weight` | How often it is picked for booster slots. `0` means never. |
+| `weight` | How often it is picked for booster slots (default 10). `0` means never. |
 | `color` | Tint of the default background. |
 | `icon` | Item drawn as the art when there is no art image. |
 
 ## Item cards: `item_card/<name>.json`
 
-The same format as trainer cards; `category` defaults to "Held Item". They go in the binder's party column, and slot N affects the Pokémon in party slot N. Use the party effect types above.
+The same format as trainer cards; `category` defaults to "Held Item", and the name's lang key is `cobbleboosters.item_card.<namespace>.<name>`. They go in the binder's party column, and slot N affects the Pokémon in party slot N. Use the party effect types above.
 
 ## Card drops: `card_drop/<name>.json`
 
@@ -294,7 +295,7 @@ Rules for Pokémon dropping their own card.
 
 | Field | Meaning |
 |---|---|
-| `trigger` | `capture`: the player catches it. `defeat`: it faints in a battle against the player, and every player on the winning side rolls. `kill`: the player kills a wild Pokémon outside battle. |
+| `trigger` | `capture`: the player catches it. `defeat`: it faints in a battle, and every player on the other side rolls each time one faints. `kill`: the player kills a wild Pokémon outside battle. |
 | `chance` | Base chance, 0 to 1. |
 | `species` | Which Pokémon the rule covers. |
 | `chance_multipliers`, `shiny_multiplier` | Change the chance for matching species, or for shiny Pokémon. |

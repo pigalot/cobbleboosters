@@ -32,7 +32,7 @@ Craft a binder from a book, leather and string. Use it to open it, and put cards
 
 The cards only count while the binder is worn in the **Card Binder** accessory slot. To put it on, open the Accessories screen and place the binder in that slot. Right-clicking a binder always opens it; it never puts it on.
 
-To open the binder you are wearing, use the **Open worn binder** key. It has no key by default: set one in Options, Controls, Key Binds, under CobbleBoosters. Changes you make take effect straight away. The box in the bottom right of the binder screen shows the totals the binder gives.
+To open the binder you are wearing, use the **Open Card Binder** key. It has no key by default: set one in Options, Controls, Key Binds, under CobbleBoosters. Changes you make take effect straight away. The **Equipped** list on the left of the binder screen shows the perks and totals the binder gives.
 
 Only one card per Pokémon species counts: the rarest, then the one with the most effects. The same goes for trainer cards. Most effects have a cap, so stacking the same effect stops helping after a point.
 
@@ -40,7 +40,7 @@ Only one card per Pokémon species counts: the rarest, then the one with the mos
 
 A bigger binder holds more cards. Upgrade it in a crafting grid with the binder and the upgrade material; the cards inside are kept.
 
-| Tier | Pages | Trainer slots | Party slots | Upgrade from the tier above with |
+| Tier | Pages | Trainer slots | Party slots | Upgrade from the previous tier with |
 |---|---|---|---|---|
 | Leather | 1 | 1 | 2 | (book, leather and string) |
 | Iron | 2 | 2 | 3 | 4 iron ingots |
@@ -50,34 +50,36 @@ A bigger binder holds more cards. Upgrade it in a crafting grid with the binder 
 
 ## The collection
 
-Spare cards go in your collection instead of your inventory. It has a personal section and, if you are in an FTB Teams party, a team section your teammates share.
+You can store spare cards in your collection instead of carrying them. It has a personal section and, if you are in an FTB Teams party, a team section your teammates share.
 
 You can open it two ways:
 - the **Card Cabinet** block
 - the **Collection** tab of a binder that has the **Collection Link** add-on
 
-In the collection, click a card to take it, and click an empty spot while holding a card to store it. In a binder, the right-hand column shows one of its pages, so you can move cards between the binder and the collection; the arrows above it turn the page. Shift-click a card in your inventory to store it, or press **Deposit inventory cards** to store every card you are carrying. The filters on the left search by name or effect, kind, rarity and effect type.
+In the collection, click a card to take it, and click an empty spot while holding a card to store it. In a binder, the right-hand column shows one of its pages, so you can move cards between the binder and the collection; the arrows above it turn the page. Shift-click a card in your inventory to store it, or press **Deposit cards** to store every card you are carrying. The filters on the left search by name or effect, kind, rarity and effect type, and **Sort** changes the order.
 
 ## The Card Workbench
 
 The Card Workbench block turns spare cards into dust and dust into better cards. Your dust balance is shown at the top and stays with you.
 
+The Card Workbench, the Card Cabinet, binder upgrades and the add-ons are all crafted; with JEI installed you can look up their recipes in game.
+
 | Tab | What it does |
 |---|---|
-| Dust | Put cards in the grid and press Dust to turn them into dust. Rarer, graded, foil and shiny cards are worth more. You can also turn dust into Card Dust items to carry or trade, and back. |
+| Dust | Put cards in the grid and press Dust to turn them into dust. Rarer, graded, foil and shiny cards are worth more. You can also turn dust into Card Dust items (10 dust each, 64 at a time) to carry or trade, and back. |
 | Craft | Make a random card for dust. After 25 random crafts without a Double Rare or better, the next one is at least Double Rare. You can also pay more to make a card of a Pokémon you have caught, at a rarity you choose, or craft some meta cards. |
-| Merge | Two copies of the same Pokémon at the same rarity make one card of the next rarity. Higher rarities need three. The new card keeps the best effects of the copies. |
-| Trade-up | Ten Commons of any Pokémon make one random Uncommon. Fewer cards are needed at higher rarities. |
-| Grade | Pay dust to have a card graded from 1 to 10. A high grade makes its effects stronger. You can pay to try to raise the grade; if the attempt fails, the grade stays the same. |
+| Merge | Two copies of the same Pokémon at the same rarity make one card of the next rarity; Rares and Double Rares need three. The new card keeps the effects of the best copy, at the new rarity's values. Merging goes up to Illustration Rare by default. |
+| Trade-up | Ten Commons of any Pokémon make one random Uncommon. Fewer cards are needed at higher rarities, up to Double Rares into an Illustration Rare. |
+| Grade | Pay dust to have a card graded. Grades run from 6 to 10 at first; 8 and above make its effects stronger. You can pay to try to raise the grade; if the attempt fails, the grade stays the same and the dust is spent. |
 | Apply | Use a meta card on a card, or fit a binder add-on to a binder. |
 
 **Locking a card** stops it from being dusted, merged or traded up by mistake. Sneak and use the card while holding it, or press Lock on the Grade or Apply tab.
 
-**Auto-dust** (Dust tab) dusts plain spare copies as they go into your collection, when you already have a copy of that Pokémon at the same rarity or better. Locked, foil, shiny and graded cards are never auto-dusted.
+**Auto-dust** (the Spares switch beside your inventory, in a Workbench or a Workshop that can dust) dusts plain spare copies as they go into your collection, when you already have a copy of that Pokémon at the same rarity or better. Locked, foil, shiny and graded cards are never auto-dusted.
 
 ### Finishes and shiny cards
 
-Some cards come with a finish: Holo, Reverse Holo, Cosmos Holo, Etched or Gold. A finish makes the card's effects stronger and adds an extra effect that only works while the card has the finish. Shiny cards show the shiny Pokémon and have slightly stronger effects.
+Some cards come with a finish: Holo, Reverse Holo, Cosmos Holo, Etched or Gold. A finish makes the card's effects stronger, and on Pokémon cards adds one or two extra effects that only work while the card has the finish (Etched and Gold add two). Trainer and item cards can be given a finish for the stronger effects, but get no extra ones. Only Pokémon cards come with a finish or as shiny by themselves. Shiny cards show the shiny Pokémon and have slightly stronger effects.
 
 ### Binder add-ons
 

@@ -20,7 +20,7 @@ The card back shows from behind, for example when held.
 
 | To replace | Put the file at | Notes |
 |---|---|---|
-| The whole face, one rarity | `assets/<ns>/textures/cobbleboosters/card_full/<species>/<rarity>.png` | Replaces background, art, frame and text. |
+| The whole face, one rarity | `assets/<ns>/textures/cobbleboosters/card_full/<species>/<rarity>.png` | Replaces background, art, plates, frame, marks and text. A finish's shine is still drawn over it. |
 | The whole face, every rarity | `assets/<ns>/textures/cobbleboosters/card_full/<species>.png` | |
 | The art, one rarity | `assets/<ns>/textures/cobbleboosters/card_art/<species>/<rarity>.png` | For special art on Illustration Rares and the like. Fills the art window (52 × 40 by default). |
 | The art, every rarity | `assets/<ns>/textures/cobbleboosters/card_art/<species>.png` | Used instead of the 3D model. |
@@ -50,13 +50,12 @@ Without an art image, the card shows its `icon` item. These cards use the same r
 ## Finishes, shiny and grade
 
 - **Foil shine:** `assets/cobbleboosters/textures/card/foil/<pattern>.png`, 64 × 88, tinted with the finish's `shine` colour. It scrolls sideways, so make it tile left to right. Where it is drawn depends on the pattern name:
-  - `reverse`: behind the art, so only the card body shines
-  - `etched` and `gold`: over the whole card, frame included
-  - any other name, including `sweep` and `cosmos`: over the art, under the frame
+  - `reverse`, `etched` and `gold`: on the card body around the art window, under the plates and frame
+  - any other name, including `sweep` and `cosmos`: on the art only
 
   A finish's data chooses its pattern (see [economy.md](economy.md#finishes-foilnamejson)), so you can add new pattern files and point a finish at them.
-- **Shiny:** the art shows the shiny model.
-- **Grade and lock:** the large preview shows the grade on a gold plate in the top right of the art window, and a red lock in the top left.
+- **Shiny:** the art shows the shiny model, and a sparkle mark sits on the art's top-left corner.
+- **Grade and lock:** every full card face shows the grade on a badge at the art's top-right corner (tinted gold, silver or bronze by grade) and a padlock at its bottom-left corner when the card is locked.
 
 ## Booster packs
 
@@ -68,7 +67,7 @@ Without an art image, the card shows its `icon` item. These cards use the same r
 
 A pack is 48 × 80 "pack pixels". The booster `type_fire` has the id `cobbleboosters:type_fire`, so its image is `assets/cobbleboosters/textures/cobbleboosters/booster/type_fire.png`.
 
-Without an image, the default wrapper shows the booster's cover Pokémon in its window: the 3D model, or that species' `card_art` image if you made one. The cover is chosen in the booster's data (`"cover"`).
+Without an image, the default wrapper shows the booster's cover Pokémon in its window: `card_art/<species>/booster.png` if there is one, else that species' `card_art/<species>.png`, else the 3D model. The cover is chosen in the booster's data (`"cover"`).
 
 ## Camera for the 3D art
 
@@ -85,7 +84,7 @@ Without an image, the default wrapper shows the booster's cover Pokémon in its 
 
 ## Layout and colours
 
-`assets/cobbleboosters/cobbleboosters/card_style.json`. The highest resource pack that has this file wins.
+`assets/cobbleboosters/cobbleboosters/card_style.json`. The highest resource pack that has this file wins. Keys you leave out keep the mod's values (shown here), and `type_colors` and `rarity_frames` only need the entries you change, so a pack can be as small as `{ "rarity_frames": { "rare": "studded" } }`.
 
 ```json
 {
@@ -96,7 +95,12 @@ Without an image, the default wrapper shows the booster's cover Pokémon in its 
   "text_color": "#F4F4F4",
   "model_scale": 1.0,
   "type_colors": { "fire": "#EE8130" },
-  "rarity_frames": { "common": "thin", "rare": "thick", "ultra_rare": "studded", "hyper_rare": "hyper" }
+  "rarity_frames": {
+    "common": "thin", "uncommon": "thin", "rare": "thick", "double_rare": "thick",
+    "illustration_rare": "studded", "ultra_rare": "studded", "special_illustration_rare": "studded", "hyper_rare": "hyper"
+  },
+  "booster_size": [48, 80],
+  "booster_art": [4, 26, 40, 31]
 }
 ```
 
@@ -108,5 +112,9 @@ Without an image, the default wrapper shows the booster's cover Pokémon in its 
 - `type_colors` only needs the types you want to change.
 - The grade badge is `textures/card/badge.png` (grey, tinted gold, silver or bronze by grade); the padlock and shiny sparkle are `lock.png` and `sparkle.png` (drawn as they are). Inventory icons use a simpler layout: larger art, no plates or text, the rarity colour along the bottom.
 - The file also sets the pack size (`booster_size`) and the cover window (`booster_art`).
+
+## Translations
+
+All text the mod shows comes from `assets/cobbleboosters/lang/<locale>.json`; copy `en_us.json` and translate it. Names that come from data (effects, perks, rarities, trainer and item cards, finishes, boosters) use the lang keys listed in [data.md](data.md) and [economy.md](economy.md), and fall back to the name in the data file when a key is missing. Effect lines use `%s` for the value, for example `"cobbleboosters.effect.cobbleboosters.catch_rate": "%s Catch Rate"`.
 
 Rarity colours and symbols come from the rarity data, not from resource packs; see [data.md](data.md#rarities-raritynamejson).

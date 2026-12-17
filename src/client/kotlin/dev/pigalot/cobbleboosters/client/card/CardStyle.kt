@@ -23,7 +23,7 @@ data class ModelView(
  * Everything about how cards look, from client resources, so resource packs can change all of it.
  *
  * Layout and colours: `assets/cobbleboosters/cobbleboosters/card_style.json` (the highest-priority pack wins).
- * Textures, all optional, found by naming convention (see docs/CARD_ART.md):
+ * Textures, all optional, found by naming convention (see docs/resource-packs.md):
  * - `textures/cobbleboosters/card_full/<species>[/<rarity>].png` in the species' namespace: whole card face
  * - `textures/cobbleboosters/card_art/<species>[/<rarity>].png` in the species' namespace: art window image
  * - `cobbleboosters:textures/card/frame/<rarity>.png` (else `default.png`, tinted with the rarity colour)
@@ -32,6 +32,18 @@ data class ModelView(
 object CardStyle : SimpleSynchronousResourceReloadListener {
     private val ID = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "card_style")
     private val STYLE_FILE = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "cobbleboosters/card_style.json")
+
+    /** Frame weight per rarity id path, as shipped; a style file adds to or overrides these. */
+    private val DEFAULT_RARITY_FRAMES = mapOf(
+        "common" to "thin",
+        "uncommon" to "thin",
+        "rare" to "thick",
+        "double_rare" to "thick",
+        "illustration_rare" to "studded",
+        "ultra_rare" to "studded",
+        "special_illustration_rare" to "studded",
+        "hyper_rare" to "hyper",
+    )
 
     private val DEFAULT_TYPE_COLORS = mapOf(
         "normal" to 0xA8A77A, "fire" to 0xEE8130, "water" to 0x6390F0, "grass" to 0x7AC74C, "electric" to 0xF7D02C,
@@ -46,17 +58,15 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
         private set
     var art = Rect(6f, 13f, 52f, 40f)
         private set
-    var name = Rect(6f, 4f, 52f, 8f)
+    var name = Rect(8f, 3f, 48f, 10f)
         private set
-    var info = Rect(6f, 56f, 52f, 24f)
-        private set
-    var raritySymbol = Rect(44f, 80f, 16f, 6f)
+    var info = Rect(7f, 56f, 50f, 25f)
         private set
     var textColor = 0xF4F4F4
         private set
 
     /** Frame weight per rarity (rarity id path -> `textures/card/frame/<weight>.png`); unlisted: `default`. */
-    var rarityFrames: Map<String, String> = emptyMap()
+    var rarityFrames: Map<String, String> = DEFAULT_RARITY_FRAMES
         private set
     var modelScale = 1f
         private set
@@ -94,11 +104,10 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
         width = 64f
         height = 88f
         art = Rect(6f, 13f, 52f, 40f)
-        name = Rect(6f, 4f, 52f, 8f)
-        info = Rect(6f, 56f, 52f, 24f)
-        raritySymbol = Rect(44f, 80f, 16f, 6f)
+        name = Rect(8f, 3f, 48f, 10f)
+        info = Rect(7f, 56f, 50f, 25f)
         textColor = 0xF4F4F4
-        rarityFrames = emptyMap()
+        rarityFrames = DEFAULT_RARITY_FRAMES
         modelScale = 1f
         typeColors = DEFAULT_TYPE_COLORS
         boosterWidth = 48f
@@ -113,9 +122,9 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
         rect("art")?.let { art = it }
         rect("name")?.let { name = it }
         rect("info")?.let { info = it }
-        rect("rarity_symbol")?.let { raritySymbol = it }
         o.get("text_color")?.let { textColor = color(it.asString) }
-        o.getAsJsonObject("rarity_frames")?.let { rf -> rarityFrames = rf.entrySet().associate { (k, v) -> k to v.asString } }
+        // Like type_colors, a pack only lists the rarities it changes.
+        o.getAsJsonObject("rarity_frames")?.let { rf -> rarityFrames = DEFAULT_RARITY_FRAMES + rf.entrySet().associate { (k, v) -> k to v.asString } }
         o.get("model_scale")?.let { modelScale = it.asFloat }
         o.getAsJsonArray("booster_size")?.let {
             boosterWidth = it[0].asFloat

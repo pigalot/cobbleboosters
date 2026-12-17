@@ -6,14 +6,12 @@
   "icon": "minecraft:ender_eye",
   "weight": 10,
   "description": [
-    "Rerolls a card's effects."
+    "Rerolls a Pokémon card's effects."
   ],
   "action": {
     "type": "reroll_effects",
     "targets": [
-      "pokemon",
-      "trainer",
-      "item"
+      "pokemon"
     ]
   },
   "dust_cost": 250

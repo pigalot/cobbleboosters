@@ -49,7 +49,7 @@ object EffectTypes {
 
     /**
      * Chance that a wild Pokémon spawned for the player gets a different size. Param `scale` (required): its size,
-     * e.g. 1.5 for Humongo, 0.6 for Teensy. Alpha Pokémon keep theirs. Optional `elemental_type`.
+     * e.g. 1.5 for Humongo, 0.75 for Teensy. Alpha Pokémon keep theirs. Optional `elemental_type`.
      */
     val WILD_SIZE: ResourceLocation = parseId("wild_size")
 
