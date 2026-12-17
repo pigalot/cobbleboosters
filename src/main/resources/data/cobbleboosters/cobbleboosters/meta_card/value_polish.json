@@ -6,7 +6,7 @@
   "icon": "minecraft:prismarine_crystals",
   "weight": 12,
   "description": [
-    "Rerolls the values of a card's effects, keeping the effects."
+    "Rerolls a card's effect values."
   ],
   "action": {
     "type": "reroll_values",

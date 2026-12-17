@@ -6,7 +6,7 @@
   "icon": "minecraft:glass_pane",
   "weight": 10,
   "description": [
-    "Gives a card the Holo finish and its foil effects."
+    "Gives a card the Holo finish."
   ],
   "action": {
     "type": "foil",

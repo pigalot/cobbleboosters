@@ -6,7 +6,7 @@
   "icon": "cobblemon:rare_candy",
   "weight": 6,
   "description": [
-    "Raises a Pokémon card's rarity by one step (up to Ultra Rare)."
+    "Raises a card's rarity one step, up to Ultra Rare."
   ],
   "action": {
     "type": "rarity_up",

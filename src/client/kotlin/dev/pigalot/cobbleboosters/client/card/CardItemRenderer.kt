@@ -23,8 +23,13 @@ object CardItemRenderer : BuiltinItemRendererRegistry.DynamicItemRenderer {
         val scale = 1f / style.height
         pose.translate((1f - style.width * scale) / 2f, 1f, 0.5f)
         pose.scale(scale, -scale, scale * 0.1f)
-        val gui = mode == ItemDisplayContext.GUI
-        if (drawFace(stack, pose, buffers, light, drawArt = !gui || ClientConfig.current.modelsInInventory) && !gui) {
+        if (mode == ItemDisplayContext.GUI) {
+            // Inventory icon: a simpler layout that reads at 16 px.
+            val status = dev.pigalot.cobbleboosters.card.CardStatus.of(stack)
+            val custom = CustomCardKind.entries.firstNotNullOfOrNull { k -> stack.get(k.component)?.let { it to k } }
+            CardRenderer.renderIcon(stack.get(ModComponents.CARD), custom, pose, buffers, light, ClientConfig.current.modelsInInventory, status)
+        } else if (drawFace(stack, pose, buffers, light)) {
+            CardRenderer.renderStackText(stack, pose, buffers, light)
             CardRenderer.renderBack(pose, buffers, light)
         }
         pose.popPose()
@@ -46,12 +51,9 @@ object CardItemRenderer : BuiltinItemRendererRegistry.DynamicItemRenderer {
         return false
     }
 
-    /** Text layer for GUI views of any card kind. */
-    fun drawText(stack: ItemStack, graphics: GuiGraphics, font: Font) {
-        stack.get(ModComponents.CARD)?.let { CardRenderer.renderText(it, graphics, font) }
-        stack.get(ModComponents.TRAINER_CARD)?.let { CardRenderer.renderTrainerText(it, graphics, font) }
-        stack.get(ModComponents.ITEM_CARD)?.let { CardRenderer.renderTrainerText(it, graphics, font, CustomCardKind.ITEM) }
-        stack.get(ModComponents.META_CARD)?.let { CardRenderer.renderTrainerText(it, graphics, font, CustomCardKind.META) }
-        CardRenderer.renderStatusText(dev.pigalot.cobbleboosters.card.CardStatus.of(stack), graphics, font)
+    /** Text layer for GUI views of any card kind (tooltip preview, reveal screen), drawn through the GUI's buffers. */
+    fun drawText(stack: ItemStack, graphics: GuiGraphics, @Suppress("UNUSED_PARAMETER") font: Font) {
+        CardRenderer.renderStackText(stack, graphics.pose(), graphics.bufferSource(), net.minecraft.client.renderer.LightTexture.FULL_BRIGHT)
+        graphics.flush()
     }
 }

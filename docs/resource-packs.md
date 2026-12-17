@@ -89,18 +89,22 @@ Without an image, the default wrapper shows the booster's cover Pokémon in its 
 {
   "width": 64, "height": 88,
   "art": [6, 13, 52, 40],
-  "name": [6, 4, 52, 8],
-  "info": [6, 56, 52, 24],
-  "rarity_symbol": [44, 80, 16, 6],
-  "text_color": "#202020",
+  "name": [8, 3, 48, 10],
+  "info": [7, 56, 50, 25],
+  "text_color": "#F4F4F4",
   "model_scale": 1.0,
-  "type_colors": { "fire": "#EE8130" }
+  "type_colors": { "fire": "#EE8130" },
+  "rarity_frames": { "common": "thin", "rare": "thick", "ultra_rare": "studded", "hyper_rare": "hyper" }
 }
 ```
 
 - Rectangles are `[x, y, width, height]` in card pixels, with y going down.
-- If you move the art window, change your frame texture to match.
+- The name bar shows the name and the dex number (or, on trainer, item and meta cards, a coloured pip for the kind). The info box shows the types and rarity symbol on its first line, then the first three effects (or the card's description).
+- `text_color` is for the name; the other lines use type, effect and rarity colours. Text sits on the dark plates in `textures/card/plates.png`, which are not tinted.
+- `rarity_frames` picks the frame weight per rarity: `textures/card/frame/<weight>.png`, tinted with the rarity colour. The mod ships `thin`, `thick`, `studded` and `hyper`; a rarity not listed uses `frame/default.png`. A `frame/<rarity>.png` is used as it is, not tinted.
+- If you move the art window, change your frame and plate textures to match.
 - `type_colors` only needs the types you want to change.
+- The grade badge, padlock and shiny sparkle are `textures/card/badge.png`, `lock.png` and `sparkle.png` (white or grey, tinted). Inventory icons use a simpler layout: larger art, no plates or text, the rarity colour along the bottom.
 - The file also sets the pack size (`booster_size`) and the cover window (`booster_art`).
 
 Rarity colours and symbols come from the rarity data, not from resource packs; see [data.md](data.md#rarities-raritynamejson).

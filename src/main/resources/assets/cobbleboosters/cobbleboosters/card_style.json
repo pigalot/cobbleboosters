@@ -9,24 +9,24 @@
     40
   ],
   "name": [
-    6,
-    4,
-    52,
-    8
+    8,
+    3,
+    48,
+    10
   ],
   "info": [
-    6,
+    7,
     56,
-    52,
-    24
+    50,
+    25
   ],
   "rarity_symbol": [
-    44,
-    80,
-    16,
+    38,
+    56,
+    19,
     6
   ],
-  "text_color": "#202020",
+  "text_color": "#F4F4F4",
   "model_scale": 1.0,
   "type_colors": {},
   "booster_size": [
@@ -38,5 +38,15 @@
     26,
     40,
     31
-  ]
+  ],
+  "rarity_frames": {
+    "common": "thin",
+    "uncommon": "thin",
+    "rare": "thick",
+    "double_rare": "thick",
+    "ultra_rare": "studded",
+    "illustration_rare": "studded",
+    "special_illustration_rare": "studded",
+    "hyper_rare": "hyper"
+  }
 }

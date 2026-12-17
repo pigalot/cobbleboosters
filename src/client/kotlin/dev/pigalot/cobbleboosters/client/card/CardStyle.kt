@@ -52,7 +52,11 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
         private set
     var raritySymbol = Rect(44f, 80f, 16f, 6f)
         private set
-    var textColor = 0x202020
+    var textColor = 0xF4F4F4
+        private set
+
+    /** Frame weight per rarity (rarity id path -> `textures/card/frame/<weight>.png`); unlisted: `default`. */
+    var rarityFrames: Map<String, String> = emptyMap()
         private set
     var modelScale = 1f
         private set
@@ -93,7 +97,8 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
         name = Rect(6f, 4f, 52f, 8f)
         info = Rect(6f, 56f, 52f, 24f)
         raritySymbol = Rect(44f, 80f, 16f, 6f)
-        textColor = 0x202020
+        textColor = 0xF4F4F4
+        rarityFrames = emptyMap()
         modelScale = 1f
         typeColors = DEFAULT_TYPE_COLORS
         boosterWidth = 48f
@@ -110,6 +115,7 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
         rect("info")?.let { info = it }
         rect("rarity_symbol")?.let { raritySymbol = it }
         o.get("text_color")?.let { textColor = color(it.asString) }
+        o.getAsJsonObject("rarity_frames")?.let { rf -> rarityFrames = rf.entrySet().associate { (k, v) -> k to v.asString } }
         o.get("model_scale")?.let { modelScale = it.asFloat }
         o.getAsJsonArray("booster_size")?.let {
             boosterWidth = it[0].asFloat
@@ -140,10 +146,16 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
     /** An image for the art window, if a pack has one; otherwise the 3D model is drawn. */
     fun artImage(species: ResourceLocation, rarity: ResourceLocation) = speciesTexture("card_art", species, rarity)
 
-    /** Frame texture and whether to tint it (only the default frame is tinted). */
+    /**
+     * Frame texture and whether to tint it with the rarity colour. A pack's own `frame/<rarity>.png` is used as is;
+     * otherwise the rarity's frame weight from [rarityFrames] (thin, thick, studded, hyper), tinted.
+     */
     fun frame(rarity: ResourceLocation): Pair<ResourceLocation, Boolean> {
         val specific = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/frame/${rarity.path}.png")
-        return if (has(specific)) specific to false else FRAME_DEFAULT to true
+        if (has(specific)) return specific to false
+        val weight = rarityFrames[rarity.path] ?: return FRAME_DEFAULT to true
+        val tex = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/frame/$weight.png")
+        return (if (has(tex)) tex else FRAME_DEFAULT) to true
     }
 
     /** Background texture and whether to tint it (only the default background is tinted). */
@@ -208,6 +220,11 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
     val BOOSTER_WRAPPER: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/booster/wrapper.png")
     val BOOSTER_OVERLAY: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/booster/overlay.png")
     val BACK: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/back.png")
+    val PLATES: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/plates.png")
+    val BADGE: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/badge.png")
+    val LOCK: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/lock.png")
+    val SPARKLE: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/sparkle.png")
+    val SOLID: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/solid.png")
     val FRAME_DEFAULT: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/frame/default.png")
     val BACKGROUND_DEFAULT: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/background/default.png")
 }
