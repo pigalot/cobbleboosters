@@ -15,7 +15,7 @@ enum class PlayerToggle(val label: String) {
     POTIONS("Potion effects"),
 
     /** Card changes to wild Pokémon that spawn near the player: size, level, hidden ability, IVs. */
-    WILD_CHANGES("Wild Pokémon changes"),
+    WILD_CHANGES("Wild changes"),
     ;
 
     val bit get() = 1 shl ordinal

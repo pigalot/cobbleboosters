@@ -217,6 +217,7 @@ Limits which rarities matching species can be, with `min_rarity` and/or `max_rar
 | `name` | Used when there is no lang key `cobbleboosters.booster.<namespace>.<name>`. |
 | `color` | Colour of the default wrapper. |
 | `cover` | The Pokémon on the default wrapper. Default: one of the pack's species. |
+| `god_pack` | Optional `{ "chance": 0.01, "rarity": { "ultra_rare": 30, ... }, "shiny": true }`: a chance that the booster opens as a god pack, where every Pokémon card gets its rarity from `rarity` (or `min_rarity` / `max_rarity`) instead of its slot, and is shiny when `shiny` is true (the default). Trainer, item and meta slots are unchanged. The shipped Pokémon boosters have a 1% god pack, as Cobblemon Cards did. A God Pack Charm makes any booster a god pack; one without `god_pack` then uses Double Rare to Hyper Rare, shiny. |
 
 A slot gives `count` cards:
 - `rarity` sets weights for the rarities, for example `{ "rare": 3, "double_rare": 1 }`.

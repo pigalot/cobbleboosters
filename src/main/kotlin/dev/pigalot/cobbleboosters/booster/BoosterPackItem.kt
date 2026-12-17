@@ -1,10 +1,12 @@
 package dev.pigalot.cobbleboosters.booster
 
+import dev.pigalot.cobbleboosters.card.CardStatus
 import dev.pigalot.cobbleboosters.card.CardStatusText
 import dev.pigalot.cobbleboosters.card.CustomCardKind
 import dev.pigalot.cobbleboosters.card.TrainerCardItem
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
+import dev.pigalot.cobbleboosters.data.GodPack
 import dev.pigalot.cobbleboosters.data.parseId
 import dev.pigalot.cobbleboosters.economy.CardFinishes
 import dev.pigalot.cobbleboosters.giveOrDrop
@@ -53,18 +55,28 @@ class BoosterPackItem(properties: Properties) : Item(properties) {
             player.displayClientMessage(Component.translatable("message.cobbleboosters.booster.unknown", id.toString()).withStyle(ChatFormatting.RED), true)
             return InteractionResultHolder.fail(stack)
         }
+        // A god pack: by the booster's own chance, or always when a God Pack Charm was put on it.
+        val charmed = stack.getOrDefault(ModComponents.GOD_PACK, false)
+        val godPack = when {
+            charmed -> booster.godPack ?: GodPack.DEFAULT
+            booster.godPack != null && Random.nextDouble() < booster.godPack.chance -> booster.godPack
+            else -> null
+        }
         val cards = BoosterOpener(CardDataManager.data, CardDataManager.roller, CardDataManager.economy.metaTrainerCards)
-            .open(booster, SpeciesCatalog.all, Random.Default)
+            .open(booster, SpeciesCatalog.all, Random.Default, godPack)
         if (cards.isEmpty()) {
             player.displayClientMessage(Component.translatable("message.cobbleboosters.booster.empty").withStyle(ChatFormatting.RED), true)
             return InteractionResultHolder.fail(stack)
         }
         stack.consume(1, player)
         val items = cards.map(::toStack)
+        if (godPack?.shiny == true) {
+            items.filter { it.has(ModComponents.CARD) }.forEach { it.set(ModComponents.CARD_STATUS, CardStatus.of(it).copy(shiny = true)) }
+        }
         for (item in items) player.giveOrDrop(item.copy())
         level.playSound(null, player.x, player.y, player.z, SoundEvents.BOOK_PAGE_TURN, SoundSource.PLAYERS, 1f, 1.2f)
         if (ServerPlayNetworking.canSend(player, BoosterRevealPayload.TYPE)) {
-            ServerPlayNetworking.send(player, BoosterRevealPayload(booster.id, items))
+            ServerPlayNetworking.send(player, BoosterRevealPayload(booster.id, items, godPack != null))
         }
         return InteractionResultHolder.consume(stack)
     }
@@ -75,6 +87,9 @@ class BoosterPackItem(properties: Properties) : Item(properties) {
         if (display != null) {
             tooltip +=
                 CardStatusText.field("tooltip.cobbleboosters.booster.cards_label", Component.literal("${display.cardCount}"))
+        }
+        if (stack.getOrDefault(ModComponents.GOD_PACK, false)) {
+            tooltip += Component.translatable("tooltip.cobbleboosters.booster.god_pack").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
         }
         tooltip += CardStatusText.note("tooltip.cobbleboosters.booster.hint")
         if (flag.isAdvanced) tooltip += Component.literal(id.toString()).withStyle(ChatFormatting.DARK_GRAY)
@@ -99,7 +114,7 @@ class BoosterPackItem(properties: Properties) : Item(properties) {
 }
 
 /** Server -> client: the cards (Pokémon and trainer card items) just pulled from a booster, for the reveal screen. */
-data class BoosterRevealPayload(val booster: ResourceLocation, val cards: List<ItemStack>) : CustomPacketPayload {
+data class BoosterRevealPayload(val booster: ResourceLocation, val cards: List<ItemStack>, val godPack: Boolean = false) : CustomPacketPayload {
     override fun type() = TYPE
 
     companion object {
@@ -109,6 +124,8 @@ data class BoosterRevealPayload(val booster: ResourceLocation, val cards: List<I
             BoosterRevealPayload::booster,
             ItemStack.STREAM_CODEC.apply(ByteBufCodecs.list()),
             BoosterRevealPayload::cards,
+            ByteBufCodecs.BOOL,
+            BoosterRevealPayload::godPack,
             ::BoosterRevealPayload,
         )
     }

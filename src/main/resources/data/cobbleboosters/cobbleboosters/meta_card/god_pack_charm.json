@@ -1,0 +1,17 @@
+{
+  "name": "God Pack Charm",
+  "category": "Special",
+  "rarity": "hyper_rare",
+  "color": "#F0C030",
+  "icon": "minecraft:nether_star",
+  "weight": 1,
+  "description": [
+    "Use on a booster at the Workbench: it opens as a God Pack."
+  ],
+  "action": {
+    "type": "god_pack",
+    "targets": [
+      "booster"
+    ]
+  }
+}

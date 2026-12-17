@@ -6,6 +6,7 @@ import dev.pigalot.cobbleboosters.card.TrainerCardData
 import dev.pigalot.cobbleboosters.data.BoosterDefinition
 import dev.pigalot.cobbleboosters.data.BoosterSlot
 import dev.pigalot.cobbleboosters.data.CardDataSet
+import dev.pigalot.cobbleboosters.data.GodPack
 import dev.pigalot.cobbleboosters.data.Rarity
 import dev.pigalot.cobbleboosters.data.RaritySpec
 import dev.pigalot.cobbleboosters.data.SpeciesInfo
@@ -45,7 +46,8 @@ class BoosterOpener(
             if (p.isEmpty()) null else p[abs(booster.id.hashCode()) % p.size].id
         }
 
-    fun open(booster: BoosterDefinition, species: List<SpeciesEntry>, random: Random): List<PulledCard> {
+    /** Opens [booster]; with [godPack], every Pokémon card's rarity comes from it instead of its slot. */
+    fun open(booster: BoosterDefinition, species: List<SpeciesEntry>, random: Random, godPack: GodPack? = null): List<PulledCard> {
         val pool = pool(booster, species)
         if (data.rarities.isEmpty()) return emptyList()
         val allowed = pool.associate { it.id to roller.allowedRarities(it.info).map { r -> r.id }.toSet() }
@@ -77,7 +79,7 @@ class BoosterOpener(
                     return@repeat
                 }
                 if (pool.isEmpty()) return@repeat
-                val rarity = pickRarity(slot.rarity, random)
+                val rarity = pickRarity(godPack?.rarity ?: slot.rarity, random)
                 var candidates = if (booster.duplicates) pool else pool.filter { it.id !in used }
                 if (candidates.isEmpty()) candidates = pool // pack bigger than its species list: allow repeats
                 var forced = rarity

@@ -146,7 +146,7 @@ object CobbleBoostersClient : ClientModInitializer {
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.META_CARD, CardItemRenderer)
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.BOOSTER_PACK, BoosterRenderer)
         ClientPlayNetworking.registerGlobalReceiver(BoosterRevealPayload.TYPE) { payload, context ->
-            context.client().setScreen(BoosterRevealScreen(payload.booster, payload.cards))
+            context.client().setScreen(BoosterRevealScreen(payload.booster, payload.cards, payload.godPack))
         }
 
         TooltipComponentCallback.EVENT.register { data ->

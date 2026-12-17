@@ -3,6 +3,7 @@ package dev.pigalot.cobbleboosters.gametest
 import dev.pigalot.cobbleboosters.binder.BinderItem
 import dev.pigalot.cobbleboosters.binder.BinderMenu
 import dev.pigalot.cobbleboosters.binder.BinderOpenData
+import dev.pigalot.cobbleboosters.booster.BoosterPackItem
 import dev.pigalot.cobbleboosters.card.CardData
 import dev.pigalot.cobbleboosters.card.CardEffect
 import dev.pigalot.cobbleboosters.card.CardStatus
@@ -27,6 +28,7 @@ import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.InteractionHand
 import net.minecraft.world.entity.ai.attributes.Attributes
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.component.ItemContainerContents
@@ -71,7 +73,7 @@ class EconomyGameTests : FabricGameTest {
     fun economyDataLoads(helper: GameTestHelper) {
         val e = CardDataManager.economy
         helper.check(e.foils.size == 5) { "expected 5 foils, got ${e.foils.keys}" }
-        helper.check(e.metaCards.size == 6) { "expected 6 meta cards, got ${e.metaCards.keys}" }
+        helper.check(e.metaCards.size == 7) { "expected 7 meta cards, got ${e.metaCards.keys}" }
         helper.check(e.addons.size == 5) { "expected 5 add-ons, got ${e.addons.keys}" }
         helper.check(e.craftRandomEnabled && e.mergeEnabled && e.tradeUpEnabled && e.gradingEnabled && e.craftPokedexEnabled) { "all actions on by default" }
         helper.check(CardDataManager.data.pools.flatMap { it.entries }.any { it.foilOnly }) { "default pools have foil-only effects" }
@@ -171,6 +173,33 @@ class EconomyGameTests : FabricGameTest {
         val after = CardStatus.of(menu.item(WorkbenchMenu.TARGET)).grade
         helper.check(after in 5..6) { "upgrade from 5 gives 5 or 6, got $after" }
         helper.check(dust(player) == 800L) { "upgrade from 5 costs 100, left ${dust(player)}" }
+        helper.succeed()
+    }
+
+    // The God Pack Charm goes on a booster (not a card), and that booster opens with only shiny, high-rarity Pokémon.
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun godPackCharmMakesAGodPack(helper: GameTestHelper) {
+        val player = helper.player()
+        val charm = { TrainerCardItem.create(parseId("god_pack_charm"), CustomCardKind.META)!! }
+        val onCard = EconomyService.applyMeta(player, card("pikachu", "common"), charm())
+        helper.check(onCard is Outcome.Fail) { "the God Pack Charm went on a card: $onCard" }
+
+        val booster = BoosterPackItem.stack(parseId("standard"))
+        val applied = EconomyService.applyMeta(player, booster, charm())
+        helper.check(applied is Outcome.Ok && booster.getOrDefault(ModComponents.GOD_PACK, false)) { "charm didn't make a god pack: $applied" }
+        helper.check(EconomyService.applyMeta(player, booster, charm()) is Outcome.Fail) { "a god pack took a second charm" }
+
+        player.setItemInHand(InteractionHand.MAIN_HAND, booster)
+        booster.item.use(helper.level, player, InteractionHand.MAIN_HAND)
+        val pulled = (0 until player.inventory.containerSize).map { player.inventory.getItem(it) }.filter { it.has(ModComponents.CARD) }
+        val god = setOf("double_rare", "ultra_rare", "illustration_rare", "special_illustration_rare", "hyper_rare").map(::parseId).toSet()
+        helper.check(pulled.size >= 9) { "god pack gave ${pulled.size} Pokémon cards" }
+        helper.check(
+            pulled.all {
+                it.get(ModComponents.CARD)!!.rarity in god
+            }
+        ) { "god pack rarities: ${pulled.map { it.get(ModComponents.CARD)!!.rarity.path }}" }
+        helper.check(pulled.all { CardStatus.of(it).shiny }) { "not every god pack card is shiny" }
         helper.succeed()
     }
 

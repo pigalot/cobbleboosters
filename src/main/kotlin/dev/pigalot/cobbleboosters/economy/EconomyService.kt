@@ -314,6 +314,15 @@ object EconomyService {
     fun applyMeta(player: ServerPlayer, target: ItemStack, tool: ItemStack, random: Random = Random.Default): Outcome<ItemStack> {
         val metaId = tool.get(ModComponents.META_CARD)?.trainer ?: return Outcome.Fail("meta.not_meta")
         val meta = CardDataManager.economy.metaCards[metaId] ?: return Outcome.Fail("meta.not_meta")
+        // A God Pack Charm goes on a booster, and only a God Pack Charm does.
+        if (target.`is`(ModItems.BOOSTER_PACK)) {
+            if (meta.action != "god_pack" || "booster" !in meta.targets) return Outcome.Fail("meta.target")
+            if (target.getOrDefault(ModComponents.GOD_PACK, false)) return Outcome.Fail("meta.already")
+            target.set(ModComponents.GOD_PACK, true)
+            tool.shrink(1)
+            return Outcome.Ok(target)
+        }
+        if (meta.action == "god_pack") return Outcome.Fail("meta.target")
         val kind = kind(target) ?: return Outcome.Fail("meta.target")
         if (kind == "meta") return Outcome.Fail("meta.target")
         val rules = rules()

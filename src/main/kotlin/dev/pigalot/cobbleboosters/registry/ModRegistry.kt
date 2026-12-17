@@ -112,6 +112,13 @@ object ModComponents {
         DataComponentType.builder<ResourceLocation>().persistent(ResourceLocation.CODEC).networkSynchronized(ResourceLocation.STREAM_CODEC).build(),
     )
 
+    /** On a booster pack: it opens as a god pack (put there by a God Pack Charm). */
+    val GOD_PACK: DataComponentType<Boolean> = Registry.register(
+        BuiltInRegistries.DATA_COMPONENT_TYPE,
+        parseId("god_pack"),
+        DataComponentType.builder<Boolean>().persistent(Codec.BOOL).networkSynchronized(ByteBufCodecs.BOOL).build(),
+    )
+
     fun init() = Unit
 }
 

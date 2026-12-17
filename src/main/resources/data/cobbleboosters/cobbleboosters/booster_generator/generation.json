@@ -32,6 +32,17 @@
         "count": 1,
         "min_rarity": "rare"
       }
-    ]
+    ],
+    "god_pack": {
+      "chance": 0.01,
+      "rarity": {
+        "double_rare": 30,
+        "ultra_rare": 30,
+        "illustration_rare": 20,
+        "special_illustration_rare": 15,
+        "hyper_rare": 5
+      },
+      "shiny": true
+    }
   }
 }

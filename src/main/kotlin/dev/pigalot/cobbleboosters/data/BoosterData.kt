@@ -51,6 +51,8 @@ data class BoosterDefinition(
     val duplicates: Boolean,
     val color: Int,
     val cover: ResourceLocation?,
+    /** The booster's god pack: a chance that it opens as one. null: only a God Pack Charm makes it one (see [GodPack.DEFAULT]). */
+    val godPack: GodPack? = null,
 ) {
     val cardCount get() = slots.sumOf { it.count }
 
@@ -116,7 +118,40 @@ data class BoosterDefinition(
                 duplicates = o.get("duplicates")?.asBoolean ?: false,
                 color = o.get("color")?.asString?.let(::parseColor) ?: 0x8A8A8A,
                 cover = o.get("cover")?.asString?.let { if (':' in it) ResourceLocation.parse(it) else ResourceLocation.fromNamespaceAndPath("cobblemon", it) },
+                godPack = o.getAsJsonObject("god_pack")?.let { GodPack.parse(it, rarityIds) },
             )
+        }
+    }
+}
+
+/**
+ * A god pack: every Pokémon card in the booster gets a rarity from [rarity] (instead of its slot's) and, with [shiny],
+ * is shiny. Trainer, item and meta card slots are unchanged. In a booster file: `"god_pack": { "chance": 0.01, "rarity":
+ * { "ultra_rare": 3, ... }, "shiny": true }`.
+ */
+data class GodPack(val chance: Double, val rarity: RaritySpec, val shiny: Boolean) {
+    companion object {
+        /** Used when a God Pack Charm is put on a booster that has no god pack of its own. */
+        val DEFAULT = GodPack(
+            chance = 0.0,
+            rarity = RaritySpec(
+                weights = mapOf(
+                    parseId("double_rare") to 30,
+                    parseId("ultra_rare") to 30,
+                    parseId("illustration_rare") to 20,
+                    parseId("special_illustration_rare") to 15,
+                    parseId("hyper_rare") to 5,
+                ),
+            ),
+            shiny = true,
+        )
+
+        fun parse(o: JsonObject, rarityIds: Set<ResourceLocation>): GodPack {
+            val chance = o.get("chance")?.asDouble ?: 0.0
+            require(chance in 0.0..1.0) { "god_pack chance must be between 0 and 1" }
+            val rarity = RaritySpec.parse(o, rarityIds)
+            require(!rarity.isAny) { "god_pack needs \"rarity\" weights or a \"min_rarity\"" }
+            return GodPack(chance, rarity, o.get("shiny")?.asBoolean ?: true)
         }
     }
 }

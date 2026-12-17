@@ -31,7 +31,7 @@ import kotlin.math.sin
  * closing early loses nothing. Hover a card for its tooltip, shown under the row so it doesn't cover the others. The
  * HUD is hidden while the screen is open.
  */
-class BoosterRevealScreen(booster: ResourceLocation, pulled: List<ItemStack>) : Screen(BoosterPackItem.name(booster)) {
+class BoosterRevealScreen(booster: ResourceLocation, pulled: List<ItemStack>, private val godPack: Boolean = false) : Screen(BoosterPackItem.name(booster)) {
 
     private companion object {
         const val TICKS_PER_CARD = 8
@@ -155,7 +155,18 @@ class BoosterRevealScreen(booster: ResourceLocation, pulled: List<ItemStack>) : 
         val ch = CardStyle.height * scale
         val rowTop = positions.minOf { it.second }
         val rowBottom = positions.maxOf { it.second } + ch
-        plateLabel(graphics, title.copy().withStyle(ChatFormatting.BOLD), width / 2, (rowTop - 26).toInt().coerceAtLeast(4), 0xFFFFFF)
+        // A god pack says so in gold above the booster's name.
+        val titleY = (rowTop - 26).toInt().coerceAtLeast(if (godPack) 22 else 4)
+        if (godPack) {
+            plateLabel(
+                graphics,
+                Component.translatable("screen.cobbleboosters.reveal.god_pack").withStyle(ChatFormatting.BOLD),
+                width / 2,
+                titleY - 18,
+                0xFFD54A
+            )
+        }
+        plateLabel(graphics, title.copy().withStyle(ChatFormatting.BOLD), width / 2, titleY, 0xFFFFFF)
 
         var hovered: Int? = null
         val pose = graphics.pose()

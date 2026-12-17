@@ -48,10 +48,10 @@ data class MetaCardDefinition(
 
     companion object {
         /** What a meta card can do (`action.type`). */
-        val ACTIONS = setOf("rarity_up", "foil", "grade_up", "reroll_effects", "make_shiny")
+        val ACTIONS = setOf("rarity_up", "foil", "grade_up", "reroll_effects", "make_shiny", "god_pack")
 
         /** Card kinds a meta card can be used on (`action.targets`). */
-        val TARGETS = setOf("pokemon", "trainer", "item")
+        val TARGETS = setOf("pokemon", "trainer", "item", "booster")
     }
 }
 

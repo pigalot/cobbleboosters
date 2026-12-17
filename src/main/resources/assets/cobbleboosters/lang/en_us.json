@@ -367,5 +367,8 @@
   "cobbleboosters.effect.cobbleboosters.item_drop_steel": "%s Steel Item Drops",
   "cobbleboosters.effect.cobbleboosters.lure_rarity_water": "%s Water Rare Lure",
   "cobbleboosters.effect.cobbleboosters.hidden_ability_water": "%s Water Hidden Ability Chance",
-  "cobbleboosters.effect.cobbleboosters.item_drop_water": "%s Water Item Drops"
+  "cobbleboosters.effect.cobbleboosters.item_drop_water": "%s Water Item Drops",
+  "tooltip.cobbleboosters.booster.god_pack": "God Pack",
+  "screen.cobbleboosters.reveal.god_pack": "God Pack!",
+  "cobbleboosters.meta_action.god_pack": "Makes a booster a God Pack: every Pokémon card in it rare and shiny"
 }
