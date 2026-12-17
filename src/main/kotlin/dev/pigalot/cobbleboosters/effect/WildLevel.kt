@@ -84,7 +84,9 @@ object WildLevel : SpawningInfluence {
     /** The elemental types of the Pokémon [props] describe (its form's if it names one), or none if unknown. */
     fun typesOf(props: PokemonProperties): List<String> {
         val species = props.species?.let { PokemonSpecies.getByIdentifier(it.asIdentifierDefaultingNamespace()) } ?: return emptyList()
-        val form = props.form?.let { name -> species.forms.firstOrNull { it.formOnlyShowdownId() == name } }
-        return (form?.types ?: species.types).map { it.showdownId }
+        // A form named in the properties, or the one their aspects (`alolan`) pick.
+        val form = props.form?.let { name -> species.forms.firstOrNull { it.formOnlyShowdownId().equals(name, ignoreCase = true) } }
+            ?: species.getForm(props.aspects)
+        return form.types.map { it.showdownId }
     }
 }

@@ -54,7 +54,7 @@ data class CardData(
                 ResourceLocation.CODEC.fieldOf("rarity").forGetter(CardData::rarity),
                 CardEffect.CODEC.listOf().optionalFieldOf("effects", emptyList()).forGetter(CardData::effects),
                 Codec.STRING.optionalFieldOf("form").forGetter { Optional.ofNullable(it.form) },
-            ).apply(i) { species, rarity, effects, form -> CardData(species, rarity, effects, form.orElse(null)) }
+            ).apply(i) { species, rarity, effects, form -> CardData(species, rarity, effects, CardForms.normalize(form.orElse(null))) }
         }.xmap(CardValues::card) { it }
         val STREAM_CODEC: StreamCodec<ByteBuf, CardData> = StreamCodec.composite(
             ResourceLocation.STREAM_CODEC,
@@ -65,7 +65,7 @@ data class CardData(
             CardData::effects,
             ByteBufCodecs.optional(ByteBufCodecs.STRING_UTF8),
             { Optional.ofNullable(it.form) },
-            { species, rarity, effects, form -> CardData(species, rarity, effects, form.orElse(null)) },
+            { species, rarity, effects, form -> CardData(species, rarity, effects, CardForms.normalize(form.orElse(null))) },
         )
     }
 }

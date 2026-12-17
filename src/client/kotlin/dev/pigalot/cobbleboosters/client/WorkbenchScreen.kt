@@ -532,7 +532,7 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
         if (cards.isEmpty()) return null
         val data = cards.map { it.get(ModComponents.CARD) ?: return null }
         val f = data.first()
-        if (data.any { it.species != f.species || it.rarity != f.rarity }) return null
+        if (data.any { it.species != f.species || it.rarity != f.rarity || it.form != f.form }) return null
         return cards.size to f
     }
 

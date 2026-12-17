@@ -93,7 +93,7 @@ object CardDrops {
 
         val dropped = mutableListOf<CardData>()
         for (rule in rules) {
-            val card = roller.roll(rule, info, species.resourceIdentifier, pokemon.shiny, bonus, luck, random, form) ?: continue
+            val card = roller.roll(rule, info.copy(types = types.toSet()), species.resourceIdentifier, pokemon.shiny, bonus, luck, random, form) ?: continue
             dropped += card
             // A shiny Pokémon gives a shiny card (economy `shiny.from_shiny_catch`); otherwise the normal shiny roll.
             val shiny = if (pokemon.shiny && CardDataManager.economy.shiny.fromShinyCatch) true else null

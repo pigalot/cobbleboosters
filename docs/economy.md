@@ -80,16 +80,16 @@ One file; a datapack replaces it by shipping the same path. A section that is mi
 
 ```json
 "card_forms": {
-  "regional": { "forms": ["alola", "galar", "hisui", "paldea"], "chance": 0.12, "effect_multiplier": 1.2 },
+  "regional": { "forms": ["alola", "galar", "hisui", "paldea", "paldeacombat", "paldeablaze", "paldeaaqua"], "chance": 0.12, "effect_multiplier": 1.2 },
   "mega": { "forms": ["mega", "megax", "megay"], "chance": 0.16, "min_rarity": "rare", "effect_multiplier": 1.2 }
 }
 ```
 
 A new card (from a booster, crafting, a trade-up, a trader) for a species that has forms in a group gets one of them with the group's `chance`, if its rarity is between the group's optional `min_rarity` and `max_rarity`. Groups are tried in order; the first that wins its roll decides. Forms are Cobblemon's form names in lower case without spaces or dashes, as Showdown writes them (`alola`, `galar`, `hisui`, `paldeacombat`, `mega`, `megax`, `gmax`, ...).
 
-A form card shows the form's model and types, is named with the lang key `cobbleboosters.form.<form>` (`"Alolan %s"`), rolls its effects from the pools for the form's types, and its effects are worth `effect_multiplier` times as much. A card dropped by a Pokémon (capture, defeat, kill) is of that Pokémon's form when the form is in a group, and of the base form otherwise. Merging keeps a form all the merged cards share. A form card counts as its species: only one card per species counts in a binder.
+A form card shows the form's model and types, is named with the lang key `cobbleboosters.form.<form>` (`"Alolan %s"`), rolls its effects from the pools for the form's types, and its effects are worth `effect_multiplier` times as much. A card dropped by a Pokémon (capture, defeat, kill) is of that Pokémon's form when the form is in a group, and of the base form otherwise. Merging needs copies of the same form, and keeps it; auto-dust only counts copies of the same form. A form card counts as its species: only one card per species counts in a binder.
 
-The defaults match Cobblemon Cards: a 12% chance of a regional form and, from Rare up, a 16% chance of a Mega, each 20% stronger.
+The defaults follow Cobblemon Cards: a 12% chance of a regional form, 20% stronger. The `mega` group ships with `"chance": 0`: Cobblemon 1.8.4 has the Mega forms' data but no Mega models, so a Mega card would show the base Pokémon. Packs with a mod that adds Mega models (Cards had 16% from Rare up) can give it a chance. A few regional forms also have no model of their own yet (Hisuian Growlithe and Arcanine, the Galarian birds, Galarian Darumaka and Darmanitan); their cards show the base model with the form's name and types.
 
 ## Finishes: `foil/<name>.json`
 

@@ -65,15 +65,19 @@ class EconomyRules(val economy: EconomyData, val data: CardDataSet, val roller: 
         if (!economy.mergeEnabled) return Outcome.Fail("disabled")
         if (cards.isEmpty()) return Outcome.Fail("merge.empty")
         val first = cards.first().card
-        if (cards.any { it.card.species != first.species || it.card.rarity != first.rarity }) return Outcome.Fail("merge.mismatch")
+        if (cards.any {
+                it.card.species != first.species || it.card.rarity != first.rarity || it.card.form != first.form
+            }
+        ) {
+            return Outcome.Fail("merge.mismatch")
+        }
         if (cards.any { it.status.locked }) return Outcome.Fail("locked")
         val step = economy.mergeSteps[first.rarity] ?: return Outcome.Fail("merge.no_step")
         if (cards.size != step.count) return Outcome.Fail("merge.count", listOf(step.count))
         val from = data.raritiesById[first.rarity] ?: return Outcome.Fail("merge.no_step")
         val to = nextRarity(first.rarity) ?: return Outcome.Fail("max_rarity")
         if (!allows(species, to.id)) return Outcome.Fail("species_rarity")
-        // The new card keeps a form all the merged cards share.
-        val form = cards.map { it.card.form }.distinct().singleOrNull()
+        val form = first.form
         val pools = species.withForm(form)
         val effects = when (economy.mergeKeep) {
             MergeKeep.REROLL -> roller.rollEffects(pools, to, random)
@@ -270,7 +274,10 @@ class EconomyRules(val economy: EconomyData, val data: CardDataSet, val roller: 
         val s = incoming.status
         if (s.locked || s.isFoil || s.shiny || s.grade > 0) return false
         val order = rarityOrder(incoming.card.rarity) ?: return false
-        val better = section.count { it.species == incoming.card.species && (rarityOrder(it.rarity) ?: Int.MIN_VALUE) >= order }
+        // A form card (Alolan, Mega) is its own thing: only copies of that form count.
+        val better = section.count {
+            it.species == incoming.card.species && it.form == incoming.card.form && (rarityOrder(it.rarity) ?: Int.MIN_VALUE) >= order
+        }
         return better >= economy.autoDustKeep
     }
 

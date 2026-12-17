@@ -183,7 +183,13 @@ class CollectionMirror {
         fun fingerprint(items: List<ItemStack>): String {
             val text = items.joinToString("|") { stack ->
                 val card = stack.get(ModComponents.CARD)
-                if (card == null) stack.item.toString() else "${card.species}/${card.rarity}/${card.effects.joinToString(",") { "${it.effect}=${it.value}" }}"
+                if (card ==
+                    null
+                ) {
+                    stack.item.toString()
+                } else {
+                    "${card.species}/${card.form}/${card.rarity}/${card.effects.joinToString(",") { "${it.effect}=${it.value}" }}"
+                }
             }
             return "%08x:%d".format(text.hashCode(), items.size)
         }

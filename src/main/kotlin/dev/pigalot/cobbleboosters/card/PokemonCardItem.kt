@@ -60,13 +60,13 @@ class PokemonCardItem(properties: Properties) : Item(properties) {
         // Number and types are on the preview; without it, say them here.
         if (!CardStatusText.previewShown()) {
             PokemonSpecies.getByIdentifier(data.species)?.let { species ->
-                val types = species.types.joinToString(" / ") { it.displayName.string }
+                val types = (CardForms.formData(data.species, data.form)?.types ?: species.types).joinToString(" / ") { it.displayName.string }
                 tooltip +=
                     Component.literal(String.format(java.util.Locale.ROOT, "#%03d · %s", species.nationalPokedexNumber, types)).withStyle(ChatFormatting.GRAY)
             }
         }
         if (flag.isAdvanced) {
-            tooltip += Component.literal(data.species.toString()).withStyle(ChatFormatting.DARK_GRAY)
+            tooltip += Component.literal(data.species.toString() + (data.form?.let { " ($it)" } ?: "")).withStyle(ChatFormatting.DARK_GRAY)
         }
     }
 

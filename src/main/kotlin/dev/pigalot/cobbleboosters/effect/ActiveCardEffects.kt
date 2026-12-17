@@ -150,7 +150,13 @@ object ActiveCardEffects {
 
         old?.modifiers?.forEach { (attribute, id) -> player.getAttribute(attribute)?.removeModifier(id) }
         // First check since login: a given-once effect of ours saved with the player that no longer applies is removed.
-        val stale = if (old == null) player.activeEffects.filter { it.isAmbient && !it.isVisible && it.isInfiniteDuration } else emptyList()
+        val stale = if (old ==
+            null
+        ) {
+            player.activeEffects.filter { givenOnce(it.effect) && it.isAmbient && !it.isVisible && it.isInfiniteDuration }
+        } else {
+            emptyList()
+        }
 
         val modifiers = mutableListOf<Pair<Holder<Attribute>, ResourceLocation>>()
         val mobEffects = mutableMapOf<Holder<MobEffect>, Int>()
@@ -286,8 +292,15 @@ object ActiveCardEffects {
         trainers: List<TrainerCardData> = emptyList(),
         perkConfig: ModConfig.Perks = ModConfig.current.perks,
     ): Breakdown {
+        // Highest rarity, then most effects, then the strongest (values already carry grade, finish and form).
         val best = cards.groupBy { it.species }.values.map { same ->
-            same.maxWith(compareBy<CardData>({ data.raritiesById[it.rarity]?.order ?: -1 }, { it.effects.size }))
+            same.maxWith(
+                compareBy<CardData>(
+                    { data.raritiesById[it.rarity]?.order ?: -1 },
+                    { it.effects.size },
+                    { it.effects.filter { e -> !e.isPerk }.sumOf { e -> abs(e.value) } },
+                ),
+            )
         }
         val bestTrainers = trainers.groupBy { it.trainer }.values.map { same ->
             same.maxWith(

@@ -22,13 +22,16 @@ data class CardFormGroup(
 )
 
 object CardForms {
+    /** A form id as Showdown writes it: lower case letters and digits only (null for none). */
+    fun normalize(form: String?): String? = form?.lowercase()?.filter { it in 'a'..'z' || it in '0'..'9' }?.ifEmpty { null }
+
     /** Parses `card_forms`: group name to `{ "forms": [...], "chance", "min_rarity", "max_rarity", "effect_multiplier" }`. */
     fun parse(o: JsonObject?, rarities: Set<ResourceLocation>, errors: MutableList<String>): List<CardFormGroup> =
         o?.entrySet()?.mapNotNull { (name, v) ->
             try {
                 val g = v.asJsonObject
                 fun rarity(key: String) = g.get(key)?.asString?.let(::parseId)?.also { require(it in rarities) { "$key: unknown rarity $it" } }
-                val forms = g.getAsJsonArray("forms")?.map { it.asString.lowercase().filter(Char::isLetterOrDigit) }?.toSet()
+                val forms = g.getAsJsonArray("forms")?.mapNotNull { normalize(it.asString) }?.toSet()
                     ?: throw IllegalArgumentException("missing \"forms\"")
                 val chance = g.get("chance")?.asDouble ?: throw IllegalArgumentException("missing \"chance\"")
                 require(chance in 0.0..1.0) { "chance must be between 0 and 1" }
@@ -61,6 +64,6 @@ object CardForms {
         val base: Component = species?.translatedName ?: Component.literal(card.species.path)
         val form = card.form ?: return base
         val formName = formData(card.species, form)?.name ?: form
-        return Component.translatableWithFallback("cobbleboosters.form.$form", "%s ($formName)", base)
+        return Component.translatableWithFallback("cobbleboosters.form.$form", "%s (${formName.replace("%", "%%")})", base)
     }
 }
