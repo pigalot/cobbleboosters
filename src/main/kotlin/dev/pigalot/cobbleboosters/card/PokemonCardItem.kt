@@ -45,22 +45,23 @@ class PokemonCardItem(properties: Properties) : Item(properties) {
 
         val effects = CardStatusText.effectLines(data.effects, stack) { effect, line ->
             if (CardDisplayRegistry.isActive(effect.effect)) {
-                line.withStyle(ChatFormatting.BLUE)
+                line.withStyle { it.withColor(CardStatusText.effectColor(effect.effect)) }
             } else {
                 line.append(Component.translatable("tooltip.cobbleboosters.effect_inactive")).withStyle(ChatFormatting.DARK_GRAY)
             }
         }
+        // Effects, then the note that explains them.
         if (effects.isNotEmpty()) {
             tooltip += CardStatusText.divider()
             tooltip += effects
+            tooltip += CardStatusText.note("tooltip.cobbleboosters.card.active_when_worn")
         }
-        tooltip += CardStatusText.divider()
-        if (effects.isNotEmpty()) tooltip += CardStatusText.note("tooltip.cobbleboosters.card.active_when_worn")
-        PokemonSpecies.getByIdentifier(data.species)?.let { species ->
-            val name = species.translatedName.copy().append(
-                Component.literal(" #%03d".format(species.nationalPokedexNumber)).withStyle(ChatFormatting.DARK_GRAY)
-            )
-            tooltip += CardStatusText.field("tooltip.cobbleboosters.card.pokemon", name)
+        // Number and types are on the preview; without it, say them here.
+        if (!CardStatusText.previewShown()) {
+            PokemonSpecies.getByIdentifier(data.species)?.let { species ->
+                val types = species.types.joinToString(" / ") { it.displayName.string }
+                tooltip += Component.literal("#%03d · %s".format(species.nationalPokedexNumber, types)).withStyle(ChatFormatting.GRAY)
+            }
         }
         if (flag.isAdvanced) {
             tooltip += Component.literal(data.species.toString()).withStyle(ChatFormatting.DARK_GRAY)

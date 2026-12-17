@@ -77,9 +77,10 @@ class BoosterPackItem(properties: Properties) : Item(properties) {
         val id = stack.get(ModComponents.BOOSTER) ?: return
         val display = CardDisplayRegistry.booster(id)
         if (display != null) {
-            tooltip += Component.translatable("tooltip.cobbleboosters.booster.cards", display.cardCount).withStyle(ChatFormatting.GRAY)
+            tooltip +=
+                dev.pigalot.cobbleboosters.card.CardStatusText.field("tooltip.cobbleboosters.booster.cards_label", Component.literal("${display.cardCount}"))
         }
-        tooltip += Component.translatable("tooltip.cobbleboosters.booster.hint").withStyle(ChatFormatting.DARK_GRAY)
+        tooltip += dev.pigalot.cobbleboosters.card.CardStatusText.note("tooltip.cobbleboosters.booster.hint")
         if (flag.isAdvanced) tooltip += Component.literal(id.toString()).withStyle(ChatFormatting.DARK_GRAY)
     }
 

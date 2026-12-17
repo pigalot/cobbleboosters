@@ -35,36 +35,45 @@ class TrainerCardItem(properties: Properties, val kind: CustomCardKind = CustomC
         val data = stack.get(kind.component) ?: return
         val display = kind.display(data.trainer)
         val rarity = CardDisplayRegistry.rarity(data.rarity)
-        val header = Component.empty()
-        if (rarity != null && rarity.symbol.isNotEmpty()) header.append(rarity.symbol + " ")
-        header.append(CardDisplayRegistry.rarityName(data.rarity)).append(" · ").append(categoryText(display?.category ?: kind.defaultCategory))
+        val category = categoryText(display?.category ?: kind.defaultCategory)
+        val rarityText = Component.empty()
+        if (rarity != null && rarity.symbol.isNotEmpty()) rarityText.append(rarity.symbol + " ")
+        rarityText.append(CardDisplayRegistry.rarityName(data.rarity))
+        // Meta cards lead with what they are; their rarity matters less.
+        val header = if (kind == CustomCardKind.META) {
+            Component.empty().append(category).append(" · ").append(rarityText)
+        } else {
+            rarityText.append(" · ").append(category)
+        }
         tooltip += header.withStyle { it.withColor(rarity?.color ?: 0xAAAAAA) }
         CardStatusText.statusLine(CardStatus.of(stack))?.let { tooltip += it }
-        display?.description?.forEach { tooltip += textOrKey(it).copy().withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC) }
-        val effects = CardStatusText.effectLines(data.effects, stack) { _, line -> line.withStyle(ChatFormatting.BLUE) }
-        if (effects.isNotEmpty()) {
-            tooltip += CardStatusText.divider()
-            tooltip += effects
+        // The preview prints the description; without it, show it here. A meta card's action says it instead.
+        if (!CardStatusText.previewShown() && kind != CustomCardKind.META) {
+            display?.description?.forEach { tooltip += textOrKey(it).copy().withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC) }
         }
-        tooltip += CardStatusText.divider()
-        when (kind) {
-            CustomCardKind.TRAINER -> if (effects.isNotEmpty()) tooltip += CardStatusText.note("tooltip.cobbleboosters.card.active_when_worn")
-            CustomCardKind.ITEM -> tooltip += CardStatusText.note("tooltip.cobbleboosters.item_card.active")
-            else -> Unit
-        }
+        val lines = CardStatusText.effectLines(data.effects, stack) { effect, line ->
+            line.withStyle { it.withColor(CardStatusText.effectColor(effect.effect)) }
+        }.toMutableList()
         if (kind == CustomCardKind.META) {
             dev.pigalot.cobbleboosters.data.CardDataManager.economy.metaCards[data.trainer]?.let { meta ->
-                tooltip +=
-                    Component.translatable(
-                        "cobbleboosters.meta_action.${meta.action}",
-                        meta.steps,
-                        meta.foil?.let { CardStatusText.foilName(it.toString()) } ?: ""
-                    )
-                        .withStyle(ChatFormatting.LIGHT_PURPLE)
+                val action = Component.translatable(
+                    "cobbleboosters.meta_action.${meta.action}",
+                    meta.steps,
+                    meta.foil?.let { CardStatusText.foilName(it.toString()) } ?: "",
+                )
+                lines += CardStatusText.bulletLine(action, 0xB8E8E0)
             }
-            tooltip += CardStatusText.note("tooltip.cobbleboosters.meta_card.hint")
         }
-        if (kind == CustomCardKind.ITEM) tooltip += CardStatusText.note("tooltip.cobbleboosters.item_card.hint")
+        // Effects, then one note saying how the card is used.
+        if (lines.isNotEmpty()) {
+            tooltip += CardStatusText.divider()
+            tooltip += lines
+        }
+        when (kind) {
+            CustomCardKind.TRAINER -> if (lines.isNotEmpty()) tooltip += CardStatusText.note("tooltip.cobbleboosters.card.active_when_worn")
+            CustomCardKind.ITEM -> tooltip += CardStatusText.note("tooltip.cobbleboosters.item_card.hint")
+            CustomCardKind.META -> tooltip += CardStatusText.note("tooltip.cobbleboosters.meta_card.hint")
+        }
         if (flag.isAdvanced) tooltip += Component.literal(data.trainer.toString()).withStyle(ChatFormatting.DARK_GRAY)
     }
 

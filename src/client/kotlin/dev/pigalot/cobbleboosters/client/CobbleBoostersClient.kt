@@ -41,6 +41,7 @@ object CobbleBoostersClient : ClientModInitializer {
 
     override fun onInitializeClient() {
         ClientConfig.load()
+        dev.pigalot.cobbleboosters.card.CardStatusText.previewShown = { ClientConfig.previewShown() }
 
         ClientPlayNetworking.registerGlobalReceiver(CardDisplaySyncPayload.TYPE) { payload, _ ->
             CardDisplayRegistry.update(payload)
@@ -129,7 +130,7 @@ object CobbleBoostersClient : ClientModInitializer {
             if (isCard && ClientConfig.current.cardPreview == ClientConfig.Preview.SHIFT && !Screen.hasShiftDown()) {
                 lines += Component.translatable("tooltip.cobbleboosters.card.preview_hint").withStyle(ChatFormatting.DARK_GRAY)
             }
-            if (isCard) TooltipDividers.apply(lines)
+            if (lines.any { it.string == dev.pigalot.cobbleboosters.card.CardStatusText.DIVIDER }) TooltipDividers.apply(lines)
         }
     }
 }

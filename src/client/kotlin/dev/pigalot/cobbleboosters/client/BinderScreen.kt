@@ -762,18 +762,7 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         g.pose().popPose()
     }
 
-    private fun effectColor(id: ResourceLocation): Int {
-        val type = CardDisplayRegistry.effect(id)?.type?.path ?: id.path
-        return when {
-            type.contains("catch") || type.contains("shiny") -> 0xFF7FE0A0.toInt()
-            type == "mob_effect" -> 0xFFFF8ADF.toInt()
-            type == "attribute" -> 0xFF8FD3FF.toInt()
-            type.contains("lure") -> 0xFFFFB86B.toInt()
-            type.contains("card_drop") -> 0xFFF2D06B.toInt()
-            type.contains("exp") || type.contains("friendship") || type.contains("ev_") -> 0xFFC9A8FF.toInt()
-            else -> 0xFFB8E8E0.toInt()
-        }
-    }
+    private fun effectColor(id: ResourceLocation): Int = dev.pigalot.cobbleboosters.card.CardStatusText.effectColor(id) or (0xFF shl 24)
 
     private fun collectionLabels(g: GuiGraphics, s: Float) {
         label(g, bold("Collection"), LEFT_X + 17, BODY + 6, Palette.WHITE, s)

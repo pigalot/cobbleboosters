@@ -18,14 +18,38 @@ object CardStatusText {
     /** The text of a divider line (a private-use character the client replaces). */
     const val DIVIDER = "\uE000"
 
+    /**
+     * Whether the large card preview is showing in the tooltip right now (client: config and Shift). The text then
+     * leaves out what the preview already shows. Always false on a server, where tooltips aren't built.
+     */
+    @JvmStatic
+    var previewShown: () -> Boolean = { false }
+
+    /** A colour per effect category, shared with the binder screen's Equipped list. */
+    fun effectColor(id: net.minecraft.resources.ResourceLocation): Int {
+        val type = CardDisplayRegistry.effect(id)?.type?.path ?: id.path
+        return when {
+            type.contains("catch") || type.contains("shiny") -> 0x7FE0A0
+            type == "mob_effect" -> 0xFF8ADF
+            type == "attribute" -> 0x8FD3FF
+            type.contains("lure") -> 0xFFB86B
+            type.contains("card_drop") -> 0xF2D06B
+            type.contains("exp") || type.contains("friendship") || type.contains("ev_") -> 0xC9A8FF
+            else -> 0xB8E8E0
+        }
+    }
+
     fun divider(): Component = Component.literal(DIVIDER)
 
     /** "Label: value", the label grey and the value white. */
     fun field(labelKey: String, value: Component): Component =
         Component.translatable(labelKey).withStyle(ChatFormatting.GRAY).append(Component.literal(" ").append(value.copy().withStyle(ChatFormatting.WHITE)))
 
-    /** A dimmed italic note line. */
-    fun note(key: String): Component = Component.translatable(key).withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC)
+    /** An italic note line saying how the card is used. */
+    fun note(key: String): Component = Component.translatable(key).withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC)
+
+    /** A bulleted line in an effect colour (also used for a meta card's action). */
+    fun bulletLine(text: Component, color: Int): Component = bullet(text.copy()).withStyle { it.withColor(color) }
 
     private fun bullet(line: MutableComponent): MutableComponent = Component.literal("\u2726 ").append(line)
 
@@ -38,13 +62,16 @@ object CardStatusText {
     /** "PSA 9 · Holo · ★ Shiny · 🔒" style line, or null for a plain card. */
     fun statusLine(status: CardStatus): Component? {
         val parts = mutableListOf<Component>()
-        if (status.grade > 0) parts += Component.translatable("tooltip.cobbleboosters.card.grade", status.grade).withStyle(ChatFormatting.GOLD)
+        if (status.grade > 0) {
+            parts += Component.translatable("tooltip.cobbleboosters.card.grade_label").withStyle(ChatFormatting.GRAY)
+                .append(Component.literal(" ${status.grade}").withStyle(ChatFormatting.WHITE))
+        }
         if (status.isFoil) {
             val color = CardDataManager.economy.foils[parseId(status.foil)]?.color ?: 0xB8E0FF
-            parts += foilName(status.foil).copy().withStyle { it.withColor(color) }
+            parts += Component.translatable("tooltip.cobbleboosters.card.foil", foilName(status.foil)).withStyle { it.withColor(color) }
         }
         if (status.shiny) parts += Component.translatable("tooltip.cobbleboosters.card.shiny").withStyle(ChatFormatting.YELLOW)
-        if (status.locked) parts += Component.translatable("tooltip.cobbleboosters.card.locked").withStyle(ChatFormatting.RED)
+        if (status.locked) parts += Component.translatable("tooltip.cobbleboosters.card.locked").withStyle(ChatFormatting.GRAY)
         if (parts.isEmpty()) return null
         val line = Component.empty()
         parts.forEachIndexed { i, p ->

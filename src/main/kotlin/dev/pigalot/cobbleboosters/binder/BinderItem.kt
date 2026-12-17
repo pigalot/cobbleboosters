@@ -1,5 +1,6 @@
 package dev.pigalot.cobbleboosters.binder
 
+import dev.pigalot.cobbleboosters.card.CardStatusText
 import dev.pigalot.cobbleboosters.collection.CollectionService
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.economy.EconomyService
@@ -8,7 +9,6 @@ import dev.pigalot.cobbleboosters.economy.Workbenches
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerFactory
-import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.Component
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.InteractionHand
@@ -48,18 +48,19 @@ class BinderItem(properties: Properties) : Item(properties) {
         val trainers = items.count(BinderMenu::isTrainerCard)
         val itemCards = items.count(BinderMenu::isItemCard)
         if (display != null) {
-            tooltip += Component.translatable("tooltip.cobbleboosters.binder.tier", display.pages, display.pages * 9).withStyle(ChatFormatting.GRAY)
-            tooltip += Component.translatable("tooltip.cobbleboosters.binder.count", pokemon, display.pages * 9).withStyle(ChatFormatting.GRAY)
-            tooltip += Component.translatable("tooltip.cobbleboosters.binder.trainers", trainers, display.trainerSlots).withStyle(ChatFormatting.GRAY)
-            tooltip += Component.translatable("tooltip.cobbleboosters.binder.items", itemCards, display.itemSlots).withStyle(ChatFormatting.GRAY)
+            tooltip += CardStatusText.field("tooltip.cobbleboosters.binder.pages", Component.literal("${display.pages}"))
+            tooltip += CardStatusText.field("tooltip.cobbleboosters.binder.pockets", Component.literal("$pokemon/${display.pages * 9}"))
+            tooltip += CardStatusText.field("tooltip.cobbleboosters.binder.trainers", Component.literal("$trainers/${display.trainerSlots}"))
+            tooltip += CardStatusText.field("tooltip.cobbleboosters.binder.items", Component.literal("$itemCards/${display.itemSlots}"))
         }
         val addons = dev.pigalot.cobbleboosters.data.CardDataManager.economy.addons
-        for (id in stack.getOrDefault(ModComponents.BINDER_ADDONS, emptyList())) {
-            val addon = addons[id]
-            val name = Component.translatableWithFallback("cobbleboosters.binder_addon.${id.namespace}.${id.path}", addon?.name ?: id.path)
-            tooltip += Component.literal("+ ").append(name).withStyle { it.withColor(addon?.color ?: 0xAAAAAA) }
+        val fitted = stack.getOrDefault(ModComponents.BINDER_ADDONS, emptyList())
+        if (fitted.isNotEmpty()) tooltip += CardStatusText.divider()
+        for (id in fitted) {
+            val name = Component.translatableWithFallback("cobbleboosters.binder_addon.${id.namespace}.${id.path}", addons[id]?.name ?: id.path)
+            tooltip += CardStatusText.bulletLine(name, 0xB8E8E0)
         }
-        tooltip += Component.translatable("tooltip.cobbleboosters.binder.hint").withStyle(ChatFormatting.DARK_GRAY)
+        tooltip += CardStatusText.note("tooltip.cobbleboosters.binder.hint")
     }
 
     companion object {

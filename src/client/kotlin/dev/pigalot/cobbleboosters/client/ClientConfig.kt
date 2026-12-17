@@ -38,6 +38,13 @@ class ClientConfig {
         var current = ClientConfig()
             private set
 
+        /** Whether the large card picture shows in a tooltip right now. */
+        fun previewShown(): Boolean = when (current.cardPreview) {
+            Preview.ALWAYS -> true
+            Preview.SHIFT -> net.minecraft.client.gui.screens.Screen.hasShiftDown()
+            Preview.NEVER -> false
+        }
+
         fun load() {
             val path = FabricLoader.getInstance().configDir.resolve("${CobbleBoosters.MOD_ID}-client.json")
             current = try {
