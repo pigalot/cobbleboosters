@@ -2,7 +2,10 @@ package dev.pigalot.cobbleboosters.packtest
 
 import dev.pigalot.cobbleboosters.binder.BinderMenu
 import dev.pigalot.cobbleboosters.booster.SpeciesCatalog
+import dev.pigalot.cobbleboosters.card.CardData
+import dev.pigalot.cobbleboosters.card.CardEffect
 import dev.pigalot.cobbleboosters.card.CardStatus
+import dev.pigalot.cobbleboosters.card.CardValues
 import dev.pigalot.cobbleboosters.card.CustomCardKind
 import dev.pigalot.cobbleboosters.card.TrainerCardItem
 import dev.pigalot.cobbleboosters.collection.CollectionMirror
@@ -12,9 +15,11 @@ import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.parseId
 import dev.pigalot.cobbleboosters.economy.CardFinishes
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
+import dev.pigalot.cobbleboosters.effect.EffectTypes
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModItems
 import io.wispforest.accessories.api.AccessoriesCapability
+import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.item.ItemStack
@@ -50,6 +55,32 @@ object BinderTools {
             items[BinderMenu.ITEM_START + i] = TrainerCardItem.create(parseId(id), CustomCardKind.ITEM) ?: ItemStack.EMPTY
         }
         return ItemContainerContents.fromItems(items)
+    }
+
+    /**
+     * A worn binder with one Hyper Rare card for every potion effect in the loaded data (vanilla and other mods'), at
+     * its data value, so each should be applied at level I. Returns the potion ids it expects.
+     */
+    fun wearPotions(player: ServerPlayer): List<String> {
+        val defs = CardDataManager.data.effects.values.filter { it.type == EffectTypes.MOB_EFFECT }
+        val items = MutableList(BinderMenu.STORAGE) { ItemStack.EMPTY }
+        defs.forEachIndexed { i, d ->
+            val card = CardData(
+                ResourceLocation.parse("cobblemon:potion_test_$i"),
+                parseId("hyper_rare"),
+                listOf(CardEffect(d.id, 0.0)),
+            )
+            items[BinderMenu.POCKET_START + i] =
+                ItemStack(ModItems.POKEMON_CARD).also { it.set(ModComponents.CARD, CardValues.card(card)) }
+        }
+        val binder = ItemStack(ModItems.BINDER).also {
+            it.set(ModComponents.BINDER_CONTENTS, ItemContainerContents.fromItems(items))
+            it.set(ModComponents.BINDER_TIER, "netherite")
+        }
+        val slot = AccessoriesCapability.get(player)?.containers?.get(ActiveCardEffects.SLOT) ?: throw IllegalStateException("no binder slot")
+        slot.accessories.setItem(0, binder)
+        ActiveCardEffects.update(player)
+        return defs.map { it.params.get("effect").asString }.sorted()
     }
 
     /** A worn Netherite binder with every slot filled (45 Pokémon cards with finishes and grades, 5 trainer, 6 item). */

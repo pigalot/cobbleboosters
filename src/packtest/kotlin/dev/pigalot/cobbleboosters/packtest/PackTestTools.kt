@@ -14,7 +14,9 @@ import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands.argument
 import net.minecraft.commands.Commands.literal
 import net.minecraft.commands.arguments.EntityArgument
+import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.network.chat.Component
+import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.level.ServerPlayer
 import java.util.UUID
 import kotlin.random.Random
@@ -70,6 +72,25 @@ object PackTestTools : ModInitializer {
                         },
                     )
                     .then(players("strip", "stripped") { if (hasMod) BinderTools.strip(it) })
+                    .then(
+                        literal("potions").then(
+                            argument("target", EntityArgument.player()).executes { ctx ->
+                                if (!needsMod(ctx)) return@executes 0
+                                val player = EntityArgument.getPlayer(ctx, "target")
+                                val ids = BinderTools.wearPotions(player)
+                                val missing = ids.filter { id ->
+                                    val holder = BuiltInRegistries.MOB_EFFECT.getHolder(
+                                        ResourceLocation.parse(id)
+                                    )
+                                    holder.isEmpty || player.getEffect(holder.get())?.amplifier != 0
+                                }
+                                ctx.source.sendSuccess({
+                                    Component.literal("cbtest potions: ${ids.size - missing.size} of ${ids.size} applied; missing: $missing")
+                                }, false)
+                                ids.size - missing.size
+                            },
+                        ),
+                    )
                     .then(
                         literal("partyteam").then(
                             argument("owner", EntityArgument.player()).then(

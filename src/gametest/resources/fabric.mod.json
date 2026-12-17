@@ -21,6 +21,10 @@
       },
       {
         "adapter": "kotlin",
+        "value": "dev.pigalot.cobbleboosters.gametest.EffectCoverageGameTests"
+      },
+      {
+        "adapter": "kotlin",
         "value": "dev.pigalot.cobbleboosters.gametest.FtbTeamsGameTests"
       },
       {
