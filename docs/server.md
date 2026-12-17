@@ -12,6 +12,7 @@ Created with the defaults on first start. It is read again on server start and o
 {
   "stacking": { "max_cards": 0, "falloff": 1.0 },
   "perks": { "stacking": "data", "max_level": 0, "strength": 1.0 },
+  "wild_effects": { "natural_spawns": true },
   "spawn_lure": { "max_active": 3, "max_total": 60, "cooldown_seconds": 60, "radius": 8, "min_distance": 4 },
   "binder_tiers": {
     "leather":   { "name": "Leather Binder",   "color": "#8A5A34", "pages": 1, "trainer_slots": 1, "item_slots": 2 },
@@ -42,6 +43,10 @@ Overrides for every perk at once, for balancing without editing each perk file (
 - `stacking`: `"data"` uses each perk's own rule; `"sum"` adds levels from several cards (up to the perk's `max_level`); `"highest"` counts only the best card's level. Anything else is logged as an error and treated as `"data"`.
 - `max_level`: the highest level any perk can reach on a player. `0` uses each perk's own `max_level`; a perk never goes above its own. Cards above the cap show the capped level.
 - `strength`: multiplies the effects every perk gives. `1.0` is as written in data, `0` turns perks off.
+
+### `wild_effects`
+
+- `natural_spawns`: whether card effects on wild Pokémon (size, level, hidden ability, IVs) also apply to Cobblemon's natural spawns near a player (`true`, the default), or only to Pokémon the player's own lure effects spawn (`false`). Either way the mod never changes what spawns naturally, only the Pokémon that was chosen.
 
 ### `spawn_lure`
 

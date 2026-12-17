@@ -1,0 +1,11 @@
+{
+  "type": "cobbleboosters:hidden_ability",
+  "elemental_type": "psychic",
+  "format": "percent",
+  "cap": 0.15,
+  "stacking": {
+    "max_cards": 3,
+    "falloff": 0.7
+  },
+  "value": 0.02
+}

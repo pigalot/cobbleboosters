@@ -2,7 +2,7 @@
 
 A Cobblemon add-on for Fabric 1.21.1. Every Pokémon has a collectable card. Cards you keep in a binder, worn in an Accessories slot, give you bonuses. Rarities follow the Pokémon TCG, and almost everything is data that a modpack can change.
 
-- **Effects:** catch rate and shiny odds (overall or per type), lures that bring Pokémon to you, EXP, card drops, wild spawns that are Humongo or Teensy or have hidden abilities or perfect IVs, extra item drops, faster Poké Rod bites, gear that repairs itself, player attributes and potion effects (including effects from other mods in the pack, used only when those mods are installed).
+- **Effects:** catch rate and shiny odds (overall or per type), lures that bring Pokémon to you, EXP, card drops, wild spawns that are bigger, smaller, higher or lower level, or have hidden abilities or perfect IVs, rarer lure spawns, extra item drops, faster Poké Rod bites, gear that repairs itself, player attributes and potion effects (including effects from other mods in the pack, used only when those mods are installed).
 - **Perks:** named, levelled effect bundles such as Fire Rate Up II, shown on the card by name and description.
 - **Fixed values:** an effect is always worth the same on cards of the same rarity and grade, and balance changes in data apply to cards players already have.
 - **Trainer and item cards:** trainer cards boost the player; item cards boost one Pokémon in the party, in and out of battle.

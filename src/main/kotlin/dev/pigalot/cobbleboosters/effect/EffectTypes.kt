@@ -48,9 +48,22 @@ object EffectTypes {
 
     /**
      * Chance that a wild Pokémon spawned for the player gets a different size. Param `scale` (required): its size,
-     * e.g. 1.5 for Humongo, 0.75 for Teensy. Alpha Pokémon keep theirs. Optional `elemental_type`.
+     * e.g. 1.5 for Giant, 0.75 for Tiny. Alpha Pokémon keep theirs. Optional `elemental_type`.
      */
     val WILD_SIZE: ResourceLocation = parseId("wild_size")
+
+    /**
+     * Levels added to (or, negative, taken from) a wild Pokémon spawned for the player, kept between 1 and Cobblemon's
+     * max level. Optional `elemental_type`.
+     */
+    val WILD_LEVEL: ResourceLocation = parseId("wild_level")
+
+    /**
+     * Makes the player's lure spawns rarer: Cobblemon's spawn buckets above common get their weight x (1 + total) per
+     * step up (uncommon x1, rare x2, ultra-rare x3 steps). Only for lure spawns. Optional `elemental_type` (counts when a
+     * lure of that type fires).
+     */
+    val LURE_RARITY: ResourceLocation = parseId("lure_rarity")
 
     /** Chance that a wild Pokémon spawned for the player has its hidden ability. Optional `elemental_type`. */
     val HIDDEN_ABILITY: ResourceLocation = parseId("hidden_ability")
@@ -113,6 +126,8 @@ object EffectTypes {
         CARD_DROP_CHANCE,
         CARD_DROP_LUCK,
         WILD_SIZE,
+        WILD_LEVEL,
+        LURE_RARITY,
         HIDDEN_ABILITY,
         PERFECT_IVS,
         WILD_DROPS,

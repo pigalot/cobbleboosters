@@ -38,6 +38,20 @@
       "effect": "shiny_chance_fighting",
       "weight": 3,
       "foil_only": true
+    },
+    {
+      "effect": "lure_rarity_fighting",
+      "weight": 1,
+      "min_rarity": "rare"
+    },
+    {
+      "effect": "hidden_ability_fighting",
+      "weight": 1,
+      "min_rarity": "uncommon"
+    },
+    {
+      "effect": "item_drop_fighting",
+      "weight": 2
     }
   ]
 }

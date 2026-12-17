@@ -63,6 +63,20 @@
       "effect": "environment_heat_resistance",
       "weight": 3,
       "min_rarity": "rare"
+    },
+    {
+      "effect": "lure_rarity_fire",
+      "weight": 1,
+      "min_rarity": "rare"
+    },
+    {
+      "effect": "hidden_ability_fire",
+      "weight": 1,
+      "min_rarity": "uncommon"
+    },
+    {
+      "effect": "item_drop_fire",
+      "weight": 2
     }
   ]
 }

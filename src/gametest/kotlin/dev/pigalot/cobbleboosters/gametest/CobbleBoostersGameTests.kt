@@ -193,19 +193,19 @@ class CobbleBoostersGameTests : FabricGameTest {
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
     fun wildSpawnEffectsApply(helper: GameTestHelper) {
         val player = helper.player()
-        wear(player, binder(card("charmander", "common", "humongo" to 1.0, "hidden_ability" to 1.0, "perfect_ivs" to 1.0)))
+        wear(player, binder(card("charmander", "common", "giant" to 1.0, "hidden_ability" to 1.0, "perfect_ivs" to 1.0)))
         ActiveCardEffects.update(player)
-        // Chances are capped (Humongo 15%, hidden ability 8%, perfect IVs 30%), so spawn a batch with a fixed seed.
+        // Chances are capped (Giant 15%, hidden ability 8%, perfect IVs 30%), so spawn a batch with a fixed seed.
         val random = kotlin.random.Random(1)
         val spawned = (1..200).map {
             PokemonProperties.parse("charmander level=5").create().also {
                 WildHooks.onWildSpawn(player, it, random)
             }
         }
-        val humongo = spawned.count { abs(it.scaleModifier - 1.5f) < 1e-4 }
+        val giant = spawned.count { abs(it.scaleModifier - 1.5f) < 1e-4 }
         val hidden = spawned.count { HiddenAbilityProperty(true).matches(it) }
         val perfect = spawned.count { p -> Stats.PERMANENT.any { (p.ivs[it] ?: 0) == 31 } }
-        helper.check(humongo in 10..60) { "Humongo on $humongo of 200" }
+        helper.check(giant in 10..60) { "Giant on $giant of 200" }
         helper.check(hidden in 3..40) { "hidden ability on $hidden of 200" }
         helper.check(perfect in 25..100) { "a perfect IV on $perfect of 200" }
         helper.succeed()

@@ -34,6 +34,7 @@ import dev.pigalot.cobbleboosters.economy.BinderAddon
 import dev.pigalot.cobbleboosters.economy.BinderAddonItem
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
 import dev.pigalot.cobbleboosters.effect.Perks
+import dev.pigalot.cobbleboosters.effect.PlayerToggle
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking
 import net.minecraft.ChatFormatting
@@ -67,6 +68,9 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         const val BODY = BinderLayout.BODY_TOP
         const val CABINET_RECESS = "Your cards"
         const val PREVIEW_SCALE = 6f
+
+        /** Row height of the player's switches. */
+        const val TOGGLE_PITCH = 11
         val LOWER = BinderLayout.LOWER_RIGHT_Y
     }
 
@@ -226,6 +230,12 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         val canNext = menu.spread < menu.spreads - 1
         navButtons(g, c, mx, my, canPrev, canNext)
         if (data.workshop) button(g, c, cornerButton, "Workshop", "wrench", Paint.Button.RED, cornerButton.has(mx, my), bold = true)
+        // The player's switches: everything on unless they turned it off.
+        val disabled = ClientWallet.wallet.disabled
+        for ((t, r) in toggleRows()) {
+            val on = !t.isOff(disabled)
+            toggleRow(g, c, r, "${t.label}: ${if (on) "On" else "Off"}", true, on, r.has(mx, my))
+        }
     }
 
     private fun collectionButtons(g: GuiGraphics, c: Canvas, mx: Double, my: Double) {
@@ -462,14 +472,23 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         )
         Paint.titleBar(c, LEFT_X + 4, py + 4, LEFT_W - 8, "spark")
         Paint.sunk(c, Shape.box(LEFT_X + 9, py + 18, LEFT_W - 13, H - 3 - py - 22, 2))
+        // A rule above the switches at the foot of the well.
+        c.rect(LEFT_X + 12, togglesTop() - 3, LEFT_W - 19, 1, 0xFF3A3A3A.toInt())
         // The watermark goes only where the list leaves dead space.
-        if (effectsEnd() < H - 30 - 20) Paint.watermark(c, LEFT_X + LEFT_W / 2 + 4, H - 30, 18, 0xFF3A3A3A.toInt())
+        val markY = togglesTop() - 22
+        if (effectsEnd() < markY - 20) Paint.watermark(c, LEFT_X + LEFT_W / 2 + 4, markY, 18, 0xFF3A3A3A.toInt())
     }
+
+    /** Where the player's switches (card spawns, potion effects, wild changes) start, at the foot of the Equipped well. */
+    private fun togglesTop(): Int = H - 7 - 2 - PlayerToggle.entries.size * TOGGLE_PITCH
+
+    private fun toggleRows(): List<Pair<PlayerToggle, Area>> =
+        PlayerToggle.entries.map { it to Area(LEFT_X + 13, togglesTop() + it.ordinal * TOGGLE_PITCH, LEFT_W - 20, TOGGLE_PITCH) }
 
     /** Where the equipped-effects list starts, its line pitch, how many lines fit, and where the shown lines end. */
     private fun effectsTop(): Int = BinderLayout.TRAINER_Y + BinderLayout.trainerWellH(data.trainerSlots) + BinderLayout.GAP + 10 + 21
     private fun effectsPitch(): Int = if (smallText < 1f) 9 else 10
-    private fun effectsRoom(): Int = (H - 3 - 6 - effectsTop()) / effectsPitch()
+    private fun effectsRoom(): Int = (togglesTop() - 5 - effectsTop()) / effectsPitch()
     private fun effectsEnd(): Int = effectsTop() + minOf(ClientCollection.summary.effects.size, effectsRoom()) * effectsPitch()
 
     private fun paintParty(c: Canvas, extra: MutableList<Shape>) {
@@ -862,6 +881,8 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
                 prevPage.has(mx, my) && menu.spread > 0 -> press(BinderMenu.BUTTON_PREV)
                 nextPage.has(mx, my) && menu.spread < menu.spreads - 1 -> press(BinderMenu.BUTTON_NEXT)
                 data.workshop && cornerButton.has(mx, my) -> press(BinderMenu.BUTTON_WORKSHOP)
+                toggleRows().any { it.second.has(mx, my) } ->
+                    press(BinderMenu.BUTTON_TOGGLE + toggleRows().first { it.second.has(mx, my) }.first.ordinal)
                 else -> return super.onClick(x, y, button)
             }
             return true

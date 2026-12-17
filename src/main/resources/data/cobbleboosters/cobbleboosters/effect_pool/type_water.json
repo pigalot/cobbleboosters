@@ -70,6 +70,20 @@
     {
       "effect": "swim_speed",
       "weight": 3
+    },
+    {
+      "effect": "lure_rarity_water",
+      "weight": 1,
+      "min_rarity": "rare"
+    },
+    {
+      "effect": "hidden_ability_water",
+      "weight": 1,
+      "min_rarity": "uncommon"
+    },
+    {
+      "effect": "item_drop_water",
+      "weight": 2
     }
   ]
 }

@@ -13,6 +13,7 @@ import com.cobblemon.mod.common.api.spawning.position.SpawnablePosition
 import com.cobblemon.mod.common.api.spawning.position.calculators.SpawnablePositionCalculator
 import com.cobblemon.mod.common.api.spawning.rules.SpawnRule
 import com.cobblemon.mod.common.api.spawning.spawner.FixedAreaSpawner
+import com.cobblemon.mod.common.api.spawning.spawner.Spawner
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity
 import com.cobblemon.mod.common.util.asIdentifierDefaultingNamespace
 import dev.pigalot.cobbleboosters.CobbleBoosters
@@ -82,11 +83,36 @@ object SpawnLure {
         return state.lured.size
     }
 
+    /** The name prefix of the lure's spawners, so other code can tell a lure spawn from a natural one. */
+    private const val SPAWNER_PREFIX = "cobbleboosters_lure_"
+
+    /** Whether [spawner] is one of the lure's (a spawn caused by a player's lure effect). */
+    fun isLureSpawner(spawner: Spawner): Boolean = spawner.name.startsWith(SPAWNER_PREFIX)
+
+    /** Entity tag on every Pokémon a lure spawned, for commands and other mods (`@e[tag=cobbleboosters_lured]`). */
+    const val TAG = "cobbleboosters_lured"
+
+    /** Key in the Pokémon's persistent data holding the UUID of the player whose lure spawned it. */
+    const val LURED_FOR = "cobbleboosters_lured_for"
+
+    /** Cobblemon's spawn buckets by how many steps above common they are. */
+    private val RARER_BUCKETS = mapOf("uncommon" to 1, "rare" to 2, "ultra-rare" to 3, "ultra_rare" to 3)
+
+    /** Rare lure effects: each spawn bucket above common gets its weight x (1 + [rarity]) per step up. */
+    fun applyRarity(bucketWeights: MutableMap<String, Float>, rarity: Double) {
+        if (rarity <= 0) return
+        for (entry in bucketWeights.entries) {
+            val steps = RARER_BUCKETS[entry.key.lowercase()] ?: continue
+            entry.setValue((entry.value * Math.pow(1 + rarity, steps.toDouble())).toFloat())
+        }
+    }
+
     /** One lure check for [player] at server tick [now]. Public so game tests can drive it directly. */
     fun tick(player: ServerPlayer, now: Int) {
         val config = ModConfig.current.spawnLure
         val state = states.getOrPut(player) { State() }
         if (now < state.nextAttemptTick) return
+        if (PlayerToggle.isOff(player, PlayerToggle.CARD_SPAWNS)) return
 
         val effects = CardDataManager.data.effects
         val lures = ActiveCardEffects.totals(player).mapNotNull { (id, value) ->
@@ -113,15 +139,17 @@ object SpawnLure {
 
         // Pick which lure fired, weighted by its value. null type = any Pokémon.
         val type = Weighted.pick(lures, Random.Default) { it.second }?.first
+        // Rare lure effects that count for it: untyped ones, and ones of the fired lure's type.
+        val rarity = ActiveCardEffects.sum(player, EffectTypes.LURE_RARITY) { it.elementalType == null || it.elementalType == type }
 
-        spawnFor(player, type, config)?.let { state.lured += it }
+        spawnFor(player, type, rarity, config)?.let { state.lured += it }
     }
 
-    private fun spawnFor(player: ServerPlayer, type: String?, config: ModConfig.SpawnLure): UUID? {
+    private fun spawnFor(player: ServerPlayer, type: String?, rarity: Double, config: ModConfig.SpawnLure): UUID? {
         val level = player.serverLevel()
         val radius = config.radius.coerceIn(4, 16)
         val spawner = FixedAreaSpawner(
-            name = "cobbleboosters_lure_${player.stringUUID}",
+            name = "$SPAWNER_PREFIX${player.stringUUID}",
             spawnPool = CobblemonSpawnPools.WORLD_SPAWN_POOL,
             buckets = Cobblemon.bestSpawner.config.pokeSnackBuckets,
             world = level,
@@ -130,20 +158,23 @@ object SpawnLure {
             verticalRadius = minOf(radius, 8),
             maxPokemonPerChunk = Cobblemon.config.pokeSnackPokemonPerChunk,
         )
-        spawner.influences += LureInfluence(type, player.blockPosition(), config.minDistance)
+        spawner.influences += LureInfluence(type, player.blockPosition(), config.minDistance, rarity)
         spawner.influences += CobblemonSpawnRules.rules.values.filter(SpawnRule::enabled).flatMap(SpawnRule::components)
 
         val cause = SpawnCause(spawner = spawner, entity = player)
         val action = spawner.calculateSpawnActionsForArea(spawner.getZoneInput(cause), 1).firstOrNull() ?: return null
         val result = action.complete() as? EntitySpawnResult ?: return null
         val entity = result.entities.firstOrNull() as? PokemonEntity ?: return null
-        entity.addTag("cobbleboosters_lured")
+        entity.addTag(TAG)
+        entity.pokemon.persistentData.putUUID(LURED_FOR, player.uuid)
         return entity.uuid
     }
 
     /** Keeps lured spawns to single (non-herd) Pokémon of the lure's type, not right on top of the player. */
-    private class LureInfluence(private val type: String?, private val center: BlockPos, minDistance: Int) : SpawningInfluence {
+    private class LureInfluence(private val type: String?, private val center: BlockPos, minDistance: Int, private val rarity: Double) : SpawningInfluence {
         private val minDistanceSq = minDistance.toDouble() * minDistance
+
+        override fun affectBucketWeights(bucketWeights: MutableMap<String, Float>) = applyRarity(bucketWeights, rarity)
 
         override fun affectSpawnable(detail: SpawnDetail, spawnablePosition: SpawnablePosition): Boolean {
             // Herd spawns are their own SpawnDetail type, so this also rules them out.

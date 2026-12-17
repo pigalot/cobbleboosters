@@ -48,6 +48,20 @@
       "effect": "potion_rapid_fire",
       "weight": 2,
       "min_rarity": "ultra_rare"
+    },
+    {
+      "effect": "lure_rarity_electric",
+      "weight": 1,
+      "min_rarity": "rare"
+    },
+    {
+      "effect": "hidden_ability_electric",
+      "weight": 1,
+      "min_rarity": "uncommon"
+    },
+    {
+      "effect": "item_drop_electric",
+      "weight": 2
     }
   ]
 }

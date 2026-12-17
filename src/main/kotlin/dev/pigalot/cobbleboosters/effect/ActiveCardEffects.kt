@@ -46,12 +46,17 @@ object ActiveCardEffects {
     private const val EFFECT_DURATION = 400
     private const val EFFECT_REFRESH_BELOW = 260
 
+    /** Ticks an effect of ours waits after going away early (used up, milk) before it is given again: one minute. */
+    private const val REAPPLY_AFTER_GONE = 1200
+
     private class State(
         val totals: Map<ResourceLocation, Double>,
         val modifiers: List<Pair<Holder<Attribute>, ResourceLocation>>,
         val mobEffects: Map<Holder<MobEffect>, Int>,
         /** Set after a reload: rebuild even if the new totals happen to equal [totals]. */
         val stale: Boolean = false,
+        /** Whether the player had potion effects switched off (PlayerToggle.POTIONS) when this was built. */
+        val potionsOff: Boolean = false,
     ) {
         /** [totals] grouped by effect type, built once, so hooks only look at the effects of their own type. */
         val byType: Map<ResourceLocation, List<Pair<EffectDefinition, Double>>> by lazy {
@@ -127,8 +132,9 @@ object ActiveCardEffects {
     fun update(player: ServerPlayer) {
         val data = CardDataManager.data
         val totals = currentTotals(player)
+        val potionsOff = PlayerToggle.isOff(player, PlayerToggle.POTIONS)
         val old = states[player]
-        if (old != null && !old.stale && old.totals == totals) {
+        if (old != null && !old.stale && old.totals == totals && old.potionsOff == potionsOff) {
             refreshMobEffects(player, old.mobEffects)
             return
         }
@@ -149,6 +155,7 @@ object ActiveCardEffects {
                     modifiers += binding.attribute to modifierId
                 }
                 EffectTypes.MOB_EFFECT -> {
+                    if (potionsOff) continue
                     val effect = runCatching { EffectTypes.mobEffect(def) }.getOrNull() ?: continue
                     val level = Perks.level(value)
                     if (level >= 1) mobEffects.merge(effect, level - 1, ::maxOf)
@@ -157,7 +164,7 @@ object ActiveCardEffects {
         }
         refreshMobEffects(player, mobEffects)
         if (player.health > player.maxHealth) player.health = player.maxHealth
-        states[player] = State(totals, modifiers, mobEffects)
+        states[player] = State(totals, modifiers, mobEffects, potionsOff = potionsOff)
     }
 
     /**
@@ -166,18 +173,44 @@ object ActiveCardEffects {
      */
     private fun isOurs(instance: MobEffectInstance, amplifier: Int) = instance.isAmbient && !instance.isVisible && instance.amplifier == amplifier
 
-    /** (Re)applies our potion effects unless the player has a stronger or longer one of their own. */
+    /** When each player was last given each of our potion effects, and effects waiting after being used up. */
+    private class Applied(val at: MutableMap<Holder<MobEffect>, Int> = HashMap(), val waitUntil: MutableMap<Holder<MobEffect>, Int> = HashMap())
+
+    private val applied = WeakHashMap<ServerPlayer, Applied>()
+
+    /**
+     * (Re)applies our potion effects unless the player has a stronger or longer one of their own. An effect of ours
+     * that went away before it ran out (Absorption whose hearts were used up, a bucket of milk) waits
+     * [REAPPLY_AFTER_GONE] ticks before it comes back, so it can't be a fresh shield every second.
+     */
     private fun refreshMobEffects(player: ServerPlayer, effects: Map<Holder<MobEffect>, Int>) {
+        val now = player.server.tickCount
+        val track = applied.getOrPut(player) { Applied() }
         for ((effect, amplifier) in effects) {
             val existing = player.getEffect(effect)
+            if (existing == null) {
+                if ((track.waitUntil[effect] ?: Int.MIN_VALUE) > now) continue
+                val last = track.at[effect]
+                if (last != null && now - last < EFFECT_DURATION) {
+                    track.waitUntil[effect] = now + REAPPLY_AFTER_GONE
+                    track.at.remove(effect)
+                    continue
+                }
+            }
             val ours = existing == null || isOurs(existing, amplifier)
             if (existing != null && !ours) continue
             if (existing != null && existing.duration > EFFECT_REFRESH_BELOW) continue
             player.addEffect(MobEffectInstance(effect, EFFECT_DURATION, amplifier, true, false, true))
+            track.at[effect] = now
         }
     }
 
     private fun removeOurEffect(player: ServerPlayer, effect: Holder<MobEffect>, amplifier: Int) {
+        // Removed by us, not used up: no wait before it can be given again.
+        applied[player]?.let {
+            it.at.remove(effect)
+            it.waitUntil.remove(effect)
+        }
         val existing = player.getEffect(effect) ?: return
         if (isOurs(existing, amplifier) && existing.duration <= EFFECT_DURATION) {
             player.removeEffect(effect)

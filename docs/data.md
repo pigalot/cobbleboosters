@@ -67,17 +67,19 @@ These come from Pokémon cards and trainer cards in the worn binder.
 | `cobbleboosters:catch_rate` | | Catch rate × (1 + total) for the Pokémon being caught. |
 | `cobbleboosters:shiny_chance` | | Shiny odds × (1 + total) for Pokémon that Cobblemon spawns for the player. |
 | `cobbleboosters:experience` | | EXP gained by the player's Pokémon × (1 + total). |
-| `cobbleboosters:spawn_lure` | | Chance per lure attempt to spawn a wild Pokémon nearby. Timing and limits are server config. |
+| `cobbleboosters:spawn_lure` | | Chance per lure attempt to spawn a wild Pokémon nearby. Timing and limits are server config. Lured Pokémon carry the entity tag `cobbleboosters_lured`, and the luring player's UUID in their persistent data (`cobbleboosters_lured_for`), for commands and other mods. |
 | `cobbleboosters:card_drop_chance` | optional `trigger` | Card drop chance × (1 + total); see [card drops](#card-drops-card_dropnamejson). |
 | `cobbleboosters:card_drop_luck` | optional `trigger` | Pushes dropped cards towards higher rarities: each rarity's weight × (1 + total) per rank above the lowest. |
-| `cobbleboosters:wild_size` | `scale` (required, e.g. 1.5) | Chance that a wild Pokémon spawned for the player is that size. All size effects share one roll, split by their chances. Alpha Pokémon, and Pokémon a spawn already sized on purpose, keep their size. Ships as Humongo (1.5) and Teensy (0.75, the smallest size Cobblemon still lets you ride). |
+| `cobbleboosters:wild_size` | `scale` (required, e.g. 1.5) | Chance that a wild Pokémon spawned for the player is that size. All size effects share one roll, split by their chances. Alpha Pokémon, and Pokémon a spawn already sized on purpose, keep their size. Ships as Giant (1.5) and Tiny (0.75, the smallest size Cobblemon still lets you ride). |
+| `cobbleboosters:wild_level` | | Levels added to a wild Pokémon spawned for the player (negative: taken away), between 1 and Cobblemon's max level; its moves are updated to match. Ships as Humongo (+) and Teensy (-), as Cobblemon Cards Plus had them. |
+| `cobbleboosters:lure_rarity` | | Makes the player's lure spawns rarer: Cobblemon's spawn buckets above common get their weight × (1 + total) per step (uncommon 1, rare 2, ultra-rare 3). Only lure spawns; natural spawning is never changed. With `elemental_type`, counts when a lure of that type fires. Ships as Rare Lure (Plus called it Atypical). |
 | `cobbleboosters:hidden_ability` | | Chance that a wild Pokémon spawned for the player has its hidden ability. |
 | `cobbleboosters:perfect_ivs` | optional `count` (default 1) | Chance that a wild Pokémon spawned for the player gets 31 IVs in `count` random stats. |
 | `cobbleboosters:wild_drops` | | Extra rolls of a defeated wild Pokémon's drops: 0.3 is a 30% chance of one more roll, 1.3 one more plus a 30% chance of another. Counts for battles the player wins and Pokémon they kill directly (Cobblemon credits no player for arrow or pet kills). |
 | `cobbleboosters:fishing_lure` | | Added to a Poké Rod's lure level on each cast, so bites come sooner (a fraction is a chance of one more level). Each level is strong: +1 roughly halves the wait. |
 | `cobbleboosters:gear_repair` | | Durability points a minute restored to worn armour, the off hand (when not in use) and hotbar items other than the one in hand, the most damaged first. The item in hand is left alone so mining isn't interrupted. |
 
-"Spawned for the player" means natural spawns around the player and Poké Rod spawns from their bobber. Like catch rate, these take an optional `elemental_type` (the wild Pokémon's type); the mod ships a type shiny chance for each type as a foil effect in the type pools.
+"Spawned for the player" means Pokémon the player's lure spawns, and Cobblemon's natural spawns around the player and Poké Rod spawns from their bobber unless the server turns natural spawns off (`wild_effects` in the server config). The mod never changes what Cobblemon spawns naturally, only the Pokémon after it is chosen. Like catch rate, these take an optional `elemental_type` (the wild Pokémon's type); the mod ships a type shiny chance for each type as a foil effect in the type pools.
 
 ### Party effects
 
@@ -328,7 +330,7 @@ Where boosters drop, besides commands, quest rewards and shops. Two kinds:
 | `chance` | 0 to 1. |
 | `boosters` | Booster id to weight. A key with `*` gives the weight to every booster it matches (`"generation_*"`, `"type_*"`). |
 
-The mod ships the sources Cobblemon Cards had: chests (2%), CobbledGacha capsules (1% to 5% by capsule, only when CobbledGacha is installed) and NPC battle wins (5%). To turn one off, put a file at the same path in a datapack with `"chance": 0`.
+The mod ships the sources Cobblemon Cards had: chests (2%; tables that other chest tables pull in, such as trial chamber vault rewards, are excluded so one chest can't roll twice) and CobbledGacha capsules (1% to 5% by capsule, only when CobbledGacha is installed). It also ships `npc_battles` turned off (`"chance": 0`), because player-placed trainers such as battle clones could be farmed; give it a chance in a datapack to use it. To turn a source off, put a file at the same path in a datapack with `"chance": 0`.
 
 ## Selectors
 

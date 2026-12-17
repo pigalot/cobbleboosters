@@ -7,7 +7,7 @@
   ],
   "chance": 0.02,
   "boosters": {
-    "standard": 10,
-    "generation_*": 3
+    "standard": 1,
+    "generation_*": 1
   }
 }

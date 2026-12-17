@@ -6,6 +6,7 @@
   "attribute": "artifacts:player.villager_reputation",
   "operation": "add_value",
   "format": "flat",
-  "cap": 3,
-  "value": 0.5
+  "cap": 75,
+  "value": 5,
+  "step": 1
 }

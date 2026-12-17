@@ -8,7 +8,7 @@ Each Pokémon species has one kind of card. A card has a rarity, shown by its fr
 
 Hover over a card to see its effects. Hold Shift to see the full card.
 
-Effects cover catching (catch rate, shiny chance, lures), wild Pokémon that spawn near you (Humongo or Teensy sizes, hidden abilities, perfect IVs, extra item drops), fishing with a Poké Rod, card drops, your Pokémon's EXP, your own stats and potion effects, and slowly repairing your armour and tools.
+Effects cover catching (catch rate, shiny chance, lures), wild Pokémon that spawn near you (Giant or Tiny sizes, higher or lower levels with Humongo and Teensy, hidden abilities, perfect IVs, extra item drops), rarer Pokémon from your lures, fishing with a Poké Rod, card drops, your Pokémon's EXP, your own stats and potion effects, and slowly repairing your armour and tools.
 
 Some cards carry a **perk** instead of a plain effect, such as Fire Rate Up II. A perk is a set of effects with a name and a level: the tooltip shows its name and what it does, and hovering it in the binder's Equipped list shows exactly what it gives. Rarer cards have higher levels. Cards with the same perk add their levels together, up to the perk's highest level (Fire Rate Up I and Fire Rate Up II make Fire Rate Up III). Grading, finishes and shiny don't change a perk.
 
@@ -31,6 +31,8 @@ Craft a binder from a book, leather and string. Use it to open it, and put cards
 - **Item cards** go in the party column on the right. Slot 1 boosts the first Pokémon in your party, slot 2 the second, and so on. If you reorder your party, the boost follows the slot.
 
 The cards only count while the binder is worn in the **Card Binder** accessory slot. To put it on, open the Accessories screen and place the binder in that slot. Right-clicking a binder always opens it; it never puts it on.
+
+At the foot of the **Equipped** list are three switches for your worn cards: **Card spawns** (Pokémon your lure cards bring), **Potion effects**, and **Wild Pokémon changes** (sizes, levels, hidden abilities and IVs of wild Pokémon near you). Turn one off to stop it without taking the cards out.
 
 To open the binder you are wearing, use the **Open Card Binder** key. It has no key by default: set one in Options, Controls, Key Binds, under CobbleBoosters. Changes you make take effect straight away. The **Equipped** list on the left of the binder screen shows the perks and totals the binder gives.
 

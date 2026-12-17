@@ -15,6 +15,8 @@ class ModConfig {
 
     var spawnLure = SpawnLure()
 
+    var wildEffects = WildEffects()
+
     /** Server-wide overrides for perks, for balancing without editing every perk file. */
     var perks = Perks()
 
@@ -78,6 +80,14 @@ class ModConfig {
 
         /** Each further card counts this much less: 1st x1, 2nd x falloff, 3rd x falloff², ... 1.0 = plain sum. */
         var falloff = 1.0
+    }
+
+    class WildEffects {
+        /**
+         * Whether card effects on wild Pokémon (size, level, hidden ability, IVs) also apply to Cobblemon's natural spawns
+         * near the player. Off: only to Pokémon the player's own lure effects spawn.
+         */
+        var naturalSpawns = true
     }
 
     class Perks {
@@ -147,6 +157,7 @@ class ModConfig {
         if (collection.personal.maxCards < 0) collection.personal.maxCards = 0.also { fix("collection.personal.max_cards", "is below 0") }
         if (collection.team.maxCards < 0) collection.team.maxCards = 0.also { fix("collection.team.max_cards", "is below 0") }
         if (itemCards == null) itemCards = defaults.itemCards.also { fix("item_cards", "is missing") }
+        if (wildEffects == null) wildEffects = defaults.wildEffects.also { fix("wild_effects", "is missing") }
         if (binderTiers == null || binderTiers.values.all { it == null }) {
             binderTiers = defaults.binderTiers.also { fix("binder_tiers", "is missing or empty") }
         }

@@ -1,9 +1,13 @@
 {
-  "_comment": "Chest loot: a 2% chance of a booster in any chest, as Cobblemon Cards had.",
+  "_comment": "Chest loot: a 2% chance of a booster in any chest, as Cobblemon Cards had. Tables that other chest tables pull in (vault rewards, campsite barrels, castle rewards) are left out so one chest doesn't roll twice.",
   "tables": [
     "*:chests/*"
   ],
-  "exclude": [],
+  "exclude": [
+    "minecraft:chests/trial_chambers/reward_*",
+    "artifacts:chests/campsite_barrel/*",
+    "frostiful:chests/frostologer_castle/*/reward_*"
+  ],
   "chance": 0.02,
   "boosters": {
     "standard": 10,

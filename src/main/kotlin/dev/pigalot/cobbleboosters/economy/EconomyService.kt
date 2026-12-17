@@ -36,7 +36,15 @@ import net.minecraft.world.level.Level
 import kotlin.random.Random
 
 /** Server -> client: the player's dust balance, pity counter, auto-dust setting and the last action's result. */
-data class WalletPayload(val dust: Long, val pity: Int, val autoDust: Boolean, val message: Component, val success: Boolean) : CustomPacketPayload {
+data class WalletPayload(
+    val dust: Long,
+    val pity: Int,
+    val autoDust: Boolean,
+    val message: Component,
+    val success: Boolean,
+    /** The player's switched-off card effects (PlayerToggle bits). */
+    val disabled: Int = 0,
+) : CustomPacketPayload {
     override fun type() = TYPE
 
     companion object {
@@ -47,6 +55,7 @@ data class WalletPayload(val dust: Long, val pity: Int, val autoDust: Boolean, v
             ByteBufCodecs.BOOL, WalletPayload::autoDust,
             ComponentSerialization.TRUSTED_STREAM_CODEC, WalletPayload::message,
             ByteBufCodecs.BOOL, WalletPayload::success,
+            ByteBufCodecs.VAR_INT, WalletPayload::disabled,
             ::WalletPayload,
         )
     }
@@ -165,7 +174,7 @@ object EconomyService {
     fun sendWallet(player: ServerPlayer, message: Component = Component.empty(), success: Boolean = true) {
         if (!ServerPlayNetworking.canSend(player, WalletPayload.TYPE)) return
         val w = wallet(player)
-        ServerPlayNetworking.send(player, WalletPayload(w.dust, w.pity, w.autoDust, message, success))
+        ServerPlayNetworking.send(player, WalletPayload(w.dust, w.pity, w.autoDust, message, success, w.disabled))
     }
 
     fun message(reason: String, args: List<Any> = emptyList()): Component =

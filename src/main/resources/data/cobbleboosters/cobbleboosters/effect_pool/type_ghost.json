@@ -49,6 +49,20 @@
       "effect": "invincibility_ticks",
       "weight": 3,
       "min_rarity": "uncommon"
+    },
+    {
+      "effect": "lure_rarity_ghost",
+      "weight": 1,
+      "min_rarity": "rare"
+    },
+    {
+      "effect": "hidden_ability_ghost",
+      "weight": 1,
+      "min_rarity": "uncommon"
+    },
+    {
+      "effect": "item_drop_ghost",
+      "weight": 2
     }
   ]
 }

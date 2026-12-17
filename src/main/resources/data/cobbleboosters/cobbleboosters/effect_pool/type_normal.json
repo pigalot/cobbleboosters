@@ -82,6 +82,20 @@
     {
       "effect": "villager_reputation",
       "weight": 3
+    },
+    {
+      "effect": "lure_rarity_normal",
+      "weight": 1,
+      "min_rarity": "rare"
+    },
+    {
+      "effect": "hidden_ability_normal",
+      "weight": 1,
+      "min_rarity": "uncommon"
+    },
+    {
+      "effect": "item_drop_normal",
+      "weight": 2
     }
   ]
 }

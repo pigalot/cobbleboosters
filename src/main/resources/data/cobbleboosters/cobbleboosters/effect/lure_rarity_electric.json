@@ -1,0 +1,11 @@
+{
+  "type": "cobbleboosters:lure_rarity",
+  "elemental_type": "electric",
+  "format": "percent",
+  "cap": 1.0,
+  "stacking": {
+    "max_cards": 3,
+    "falloff": 0.7
+  },
+  "value": 0.15
+}

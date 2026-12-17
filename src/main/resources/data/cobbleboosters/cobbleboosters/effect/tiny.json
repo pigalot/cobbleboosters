@@ -1,0 +1,11 @@
+{
+  "type": "cobbleboosters:wild_size",
+  "scale": 0.75,
+  "format": "percent",
+  "cap": 0.15,
+  "stacking": {
+    "max_cards": 3,
+    "falloff": 0.7
+  },
+  "value": 0.02
+}

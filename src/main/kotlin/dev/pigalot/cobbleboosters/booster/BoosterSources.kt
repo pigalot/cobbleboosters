@@ -30,8 +30,9 @@ import kotlin.random.Random
  * Booster sources (see [BoosterSource]): boosters in loot tables, and for winning battles against NPC trainers.
  *
  * Loot: every loot table gets one extra pool with a [BoosterSourceEntry] that remembers the table's id. When the table
- * is rolled, the entry looks up the booster sources for that table in the current data, so `/reload` changes which
- * tables give boosters without reloading loot tables. Tables no source names roll the entry for nothing.
+ * is rolled, the entry looks up the booster sources for that table in the current data. It is looked up then, not when
+ * the pool is added, because loot tables are modified before a reload's card data is in place. Tables no source names
+ * roll the entry for nothing (and use no randomness, so seeded loot is unchanged).
  */
 object BoosterSources {
     lateinit var entryType: LootPoolEntryType

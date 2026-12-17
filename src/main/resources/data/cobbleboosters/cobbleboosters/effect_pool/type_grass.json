@@ -53,6 +53,20 @@
       "effect": "potion_farmers_blessing",
       "weight": 2,
       "min_rarity": "ultra_rare"
+    },
+    {
+      "effect": "lure_rarity_grass",
+      "weight": 1,
+      "min_rarity": "rare"
+    },
+    {
+      "effect": "hidden_ability_grass",
+      "weight": 1,
+      "min_rarity": "uncommon"
+    },
+    {
+      "effect": "item_drop_grass",
+      "weight": 2
     }
   ]
 }

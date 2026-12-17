@@ -2,7 +2,11 @@ package dev.pigalot.cobbleboosters.binder
 
 import dev.pigalot.cobbleboosters.card.PokemonCardItem
 import dev.pigalot.cobbleboosters.card.TrainerCardItem
+import dev.pigalot.cobbleboosters.collection.CollectionStore
+import dev.pigalot.cobbleboosters.economy.EconomyService
+import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
 import dev.pigalot.cobbleboosters.effect.PartyCardEffects
+import dev.pigalot.cobbleboosters.effect.PlayerToggle
 import dev.pigalot.cobbleboosters.giveOrDrop
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModMenus
@@ -10,6 +14,7 @@ import io.netty.buffer.ByteBuf
 import net.minecraft.core.NonNullList
 import net.minecraft.network.codec.ByteBufCodecs
 import net.minecraft.network.codec.StreamCodec
+import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.Container
 import net.minecraft.world.SimpleContainer
 import net.minecraft.world.entity.player.Inventory
@@ -115,6 +120,9 @@ class BinderMenu private constructor(
 
         const val BUTTON_STRIP_PREV = 7
         const val BUTTON_STRIP_NEXT = 8
+
+        /** Switches PlayerToggle n on or off: button [BUTTON_TOGGLE] + n. */
+        const val BUTTON_TOGGLE = 20
 
         /** [holds]: the player still has [binder] where it was opened from (by default, inventory slot [lockedSlot]). */
         fun server(
@@ -240,6 +248,16 @@ class BinderMenu private constructor(
             BUTTON_STRIP_NEXT -> if (stripPage < data.pages - 1) stripPage++ else return false
             BUTTON_SECTION_PERSONAL -> if (data.personal) teamSection = false else return false
             BUTTON_SECTION_TEAM -> if (data.team) teamSection = true else return false
+            in BUTTON_TOGGLE until BUTTON_TOGGLE + PlayerToggle.entries.size -> {
+                // Only the server keeps these; the client learns the new state from the wallet it is sent.
+                val server = player as? ServerPlayer ?: return true
+                val toggle = PlayerToggle.entries[id - BUTTON_TOGGLE]
+                val wallet = CollectionStore.get(server.server).wallet(server.uuid)
+                wallet.disabled = wallet.disabled xor toggle.bit
+                CollectionStore.get(server.server).setDirty()
+                ActiveCardEffects.update(server)
+                EconomyService.sendWallet(server)
+            }
             else -> return false
         }
         return true

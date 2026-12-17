@@ -50,12 +50,12 @@
       "weight": 2
     },
     {
-      "effect": "humongo",
+      "effect": "giant",
       "weight": 1,
       "min_rarity": "uncommon"
     },
     {
-      "effect": "teensy",
+      "effect": "tiny",
       "weight": 1,
       "min_rarity": "uncommon"
     },
@@ -79,11 +79,6 @@
       "min_rarity": "ultra_rare"
     },
     {
-      "effect": "potion_saturation",
-      "weight": 2,
-      "min_rarity": "ultra_rare"
-    },
-    {
       "effect": "potion_glowing",
       "weight": 1,
       "min_rarity": "ultra_rare"
@@ -100,6 +95,21 @@
     {
       "effect": "eating_speed",
       "weight": 1
+    },
+    {
+      "effect": "humongo",
+      "weight": 1,
+      "min_rarity": "uncommon"
+    },
+    {
+      "effect": "teensy",
+      "weight": 1,
+      "min_rarity": "uncommon"
+    },
+    {
+      "effect": "lure_rarity",
+      "weight": 1,
+      "min_rarity": "rare"
     }
   ]
 }

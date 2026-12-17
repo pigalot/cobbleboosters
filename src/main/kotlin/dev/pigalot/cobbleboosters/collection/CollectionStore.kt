@@ -21,7 +21,7 @@ class CollectionStore : SavedData() {
     private val team = HashMap<UUID, MutableList<ItemStack>>()
 
     /** Per-player economy state: dust balance, pity counter (random crafts since the last good pull), auto-dust. */
-    data class Wallet(var dust: Long = 0, var pity: Int = 0, var autoDust: Boolean = false)
+    data class Wallet(var dust: Long = 0, var pity: Int = 0, var autoDust: Boolean = false, var disabled: Int = 0)
 
     private val wallets = HashMap<UUID, Wallet>()
 
@@ -48,6 +48,7 @@ class CollectionStore : SavedData() {
                     it.putLong("dust", wallet.dust)
                     it.putInt("pity", wallet.pity)
                     it.putBoolean("auto_dust", wallet.autoDust)
+                    it.putInt("disabled", wallet.disabled)
                 }
             )
         }
@@ -102,7 +103,7 @@ class CollectionStore : SavedData() {
             for (key in w.allKeys) {
                 val id = runCatching { UUID.fromString(key) }.getOrNull() ?: continue
                 val c = w.getCompound(key)
-                store.wallets[id] = Wallet(c.getLong("dust"), c.getInt("pity"), c.getBoolean("auto_dust"))
+                store.wallets[id] = Wallet(c.getLong("dust"), c.getInt("pity"), c.getBoolean("auto_dust"), c.getInt("disabled"))
             }
             return store
         }

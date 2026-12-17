@@ -6,6 +6,6 @@
   "attribute": "artifacts:generic.swim_speed",
   "operation": "add_value",
   "format": "flat",
-  "cap": 3,
+  "cap": 1,
   "value": 0.25
 }

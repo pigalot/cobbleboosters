@@ -112,6 +112,8 @@ class BinderItem(properties: Properties) : Item(properties) {
                 collectionTab = config.binderTabWithoutAddon || BinderAddon.COLLECTION in unlocks,
                 workshop = workshopActions.isNotEmpty(),
             )
+            // The binder shows the player's switches, which come with the wallet.
+            EconomyService.sendWallet(player)
             player.openMenu(object : ExtendedScreenHandlerFactory<BinderOpenData> {
                 override fun getScreenOpeningData(player: ServerPlayer) = data
                 override fun getDisplayName(): Component = stack.hoverName

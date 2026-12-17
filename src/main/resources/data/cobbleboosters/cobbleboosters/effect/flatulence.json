@@ -5,7 +5,7 @@
   "type": "cobbleboosters:attribute",
   "attribute": "artifacts:generic.flatulence",
   "operation": "add_value",
-  "format": "flat",
-  "cap": 3,
-  "value": 0.25
+  "format": "percent",
+  "cap": 1,
+  "value": 0.03
 }

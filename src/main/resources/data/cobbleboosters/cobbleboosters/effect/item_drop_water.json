@@ -1,0 +1,11 @@
+{
+  "type": "cobbleboosters:wild_drops",
+  "elemental_type": "water",
+  "format": "percent",
+  "cap": 2.0,
+  "stacking": {
+    "max_cards": 5,
+    "falloff": 0.8
+  },
+  "value": 0.1
+}

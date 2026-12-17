@@ -29,6 +29,8 @@ import dev.pigalot.cobbleboosters.card.CardValues
 import dev.pigalot.cobbleboosters.card.CustomCardKind
 import dev.pigalot.cobbleboosters.card.TrainerCardData
 import dev.pigalot.cobbleboosters.card.TrainerCardItem
+import dev.pigalot.cobbleboosters.collection.CollectionStore
+import dev.pigalot.cobbleboosters.config.ModConfig
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.EffectDefinition
 import dev.pigalot.cobbleboosters.data.parseId
@@ -37,6 +39,8 @@ import dev.pigalot.cobbleboosters.effect.AttributeBinding
 import dev.pigalot.cobbleboosters.effect.EffectTypes
 import dev.pigalot.cobbleboosters.effect.ItemCardHooks
 import dev.pigalot.cobbleboosters.effect.PartyCardEffects
+import dev.pigalot.cobbleboosters.effect.PlayerToggle
+import dev.pigalot.cobbleboosters.effect.SpawnLure
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModItems
 import io.wispforest.accessories.api.AccessoriesCapability
@@ -46,6 +50,7 @@ import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.effect.MobEffects
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.component.ItemContainerContents
 import net.minecraft.world.level.GameType
@@ -210,7 +215,7 @@ class EffectCoverageGameTests : FabricGameTest {
             player,
             binder(
                 listOf(
-                    pokemonCard(0, parseId("humongo"), 1.0),
+                    pokemonCard(0, parseId("giant"), 1.0),
                     pokemonCard(1, parseId("hidden_ability"), 1.0),
                     pokemonCard(2, parseId("perfect_ivs"), 1.0),
                 ),
@@ -223,12 +228,72 @@ class EffectCoverageGameTests : FabricGameTest {
             helper.wild("charmander level=5").also { CobblemonEvents.ENTITY_SPAWN.post(SpawnEvent(it, position)) }.pokemon
         }
         wear(player, null)
-        val humongo = spawned.count { abs(it.scaleModifier - 1.5f) < 1e-4 }
+        val giant = spawned.count { abs(it.scaleModifier - 1.5f) < 1e-4 }
         val hidden = spawned.count { HiddenAbilityProperty(true).matches(it) }
         val perfect = spawned.count { p -> Stats.PERMANENT.any { (p.ivs[it] ?: 0) == 31 } }
-        helper.check(humongo > 0) { "no Humongo in 200 spawns (cap 15%)" }
+        helper.check(giant > 0) { "no Giant in 200 spawns (cap 15%)" }
         helper.check(hidden > 0) { "no hidden ability in 200 spawns (cap 8%)" }
         helper.check(perfect > 0) { "no perfect IV in 200 spawns (cap 30%)" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun humongoAndTeensyChangeWildLevels(helper: GameTestHelper) {
+        val player = helper.player()
+        Cobblemon.storage.getParty(player).clearParty()
+        val cause = SpawnCause(BestSpawner.fishingSpawner, player)
+        val position = BasicSpawnablePosition(cause, helper.level, BlockPos.containing(player.position()), 15, 15, true, mutableListOf())
+        fun spawnLevel(): Int = helper.wild("charmander level=20").also { CobblemonEvents.ENTITY_SPAWN.post(SpawnEvent(it, position)) }.pokemon.level
+        wear(player, binder(listOf(pokemonCard(0, parseId("humongo"), 10.0))))
+        val up = spawnLevel()
+        wear(player, binder(listOf(pokemonCard(0, parseId("teensy"), -30.0))))
+        val down = spawnLevel()
+        // Natural spawns can be left out by the server: then only lure spawns are changed.
+        ModConfig.current.wildEffects.naturalSpawns = false
+        val natural = try {
+            spawnLevel()
+        } finally {
+            ModConfig.current.wildEffects.naturalSpawns = true
+        }
+        wear(player, null)
+        helper.check(up == 30) { "Humongo +10 on a level 20: $up" }
+        helper.check(down == 1) { "Teensy -30 on a level 20 stops at 1: $down" }
+        helper.check(natural == 20) { "with natural spawns off, a natural spawn was changed: $natural" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun rareLureWeighsRarerBuckets(helper: GameTestHelper) {
+        val weights = mutableMapOf("common" to 80f, "uncommon" to 10f, "rare" to 4f, "ultra-rare" to 1f)
+        SpawnLure.applyRarity(weights, 1.0)
+        helper.check(weights == mapOf("common" to 80f, "uncommon" to 20f, "rare" to 16f, "ultra-rare" to 8f)) { "bucket weights: $weights" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun playerSwitchesTurnCardEffectsOff(helper: GameTestHelper) {
+        val player = helper.player()
+        val wallet = CollectionStore.get(helper.level.server).wallet(player.uuid)
+        val speed = MobEffects.MOVEMENT_SPEED
+        wear(player, binder(listOf(pokemonCard(0, parseId("potion_speed"), 1.0), pokemonCard(1, parseId("humongo"), 10.0))))
+        helper.check(player.hasEffect(speed)) { "speed card gave no Speed" }
+
+        wallet.disabled = PlayerToggle.POTIONS.bit or PlayerToggle.WILD_CHANGES.bit or PlayerToggle.CARD_SPAWNS.bit
+        ActiveCardEffects.update(player)
+        val potionGone = !player.hasEffect(speed)
+        val cause = SpawnCause(BestSpawner.fishingSpawner, player)
+        val position = BasicSpawnablePosition(cause, helper.level, BlockPos.containing(player.position()), 15, 15, true, mutableListOf())
+        val level = helper.wild("charmander level=20").also { CobblemonEvents.ENTITY_SPAWN.post(SpawnEvent(it, position)) }.pokemon.level
+        val lureOff = PlayerToggle.isOff(player, PlayerToggle.CARD_SPAWNS)
+
+        wallet.disabled = 0
+        ActiveCardEffects.update(player)
+        val potionBack = player.hasEffect(speed)
+        wear(player, null)
+        helper.check(potionGone) { "potion effects switched off, but Speed stayed" }
+        helper.check(level == 20) { "wild changes switched off, but the level changed to $level" }
+        helper.check(lureOff) { "card spawns switch not read back" }
+        helper.check(potionBack) { "Speed didn't come back when potion effects were switched on" }
         helper.succeed()
     }
 

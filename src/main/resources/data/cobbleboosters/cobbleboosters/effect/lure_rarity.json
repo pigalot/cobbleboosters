@@ -1,0 +1,10 @@
+{
+  "type": "cobbleboosters:lure_rarity",
+  "format": "percent",
+  "cap": 1.0,
+  "stacking": {
+    "max_cards": 3,
+    "falloff": 0.7
+  },
+  "value": 0.1
+}

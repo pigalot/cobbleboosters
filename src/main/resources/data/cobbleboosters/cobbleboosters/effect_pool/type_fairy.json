@@ -63,6 +63,20 @@
       "effect": "mob_experience",
       "weight": 3,
       "min_rarity": "uncommon"
+    },
+    {
+      "effect": "lure_rarity_fairy",
+      "weight": 1,
+      "min_rarity": "rare"
+    },
+    {
+      "effect": "hidden_ability_fairy",
+      "weight": 1,
+      "min_rarity": "uncommon"
+    },
+    {
+      "effect": "item_drop_fairy",
+      "weight": 2
     }
   ]
 }

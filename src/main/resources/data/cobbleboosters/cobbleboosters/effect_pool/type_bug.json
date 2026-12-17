@@ -48,6 +48,20 @@
       "effect": "potion_satiation",
       "weight": 2,
       "min_rarity": "ultra_rare"
+    },
+    {
+      "effect": "lure_rarity_bug",
+      "weight": 1,
+      "min_rarity": "rare"
+    },
+    {
+      "effect": "hidden_ability_bug",
+      "weight": 1,
+      "min_rarity": "uncommon"
+    },
+    {
+      "effect": "item_drop_bug",
+      "weight": 2
     }
   ]
 }

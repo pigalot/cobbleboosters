@@ -1,9 +1,9 @@
 {
-  "_comment": "Beating an NPC trainer in battle (RCT and other trainer mods included): 5% chance of a booster per winning player.",
+  "_comment": "Beating an NPC trainer (any trainer mod) can give a booster. Off by default (chance 0): player-placed trainers, like battle clones, could be farmed. Set a chance in a datapack to turn it on.",
   "trigger": "npc_battle_win",
-  "chance": 0.05,
+  "chance": 0.0,
   "boosters": {
-    "standard": 10,
-    "generation_*": 3
+    "standard": 1,
+    "generation_*": 1
   }
 }
