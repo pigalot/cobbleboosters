@@ -6,6 +6,7 @@ import dev.pigalot.cobbleboosters.CobbleBoosters
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper
 import net.fabricmc.fabric.api.resource.ResourcePackActivationType
 import net.fabricmc.loader.api.FabricLoader
+import net.minecraft.ChatFormatting
 import net.minecraft.core.Registry
 import net.minecraft.core.component.DataComponentType
 import net.minecraft.core.registries.BuiltInRegistries
@@ -108,6 +109,7 @@ class LegacyItem(properties: Properties) : Item(properties) {
     }
 
     override fun appendHoverText(stack: ItemStack, context: TooltipContext, tooltip: MutableList<Component>, flag: TooltipFlag) {
-        tooltip += Component.translatable("tooltip.cobbleboosters.legacy")
+        tooltip += Component.translatable("tooltip.cobbleboosters.legacy").withStyle(ChatFormatting.GRAY)
+        tooltip += Component.translatable("tooltip.cobbleboosters.legacy.note").withStyle(ChatFormatting.DARK_GRAY)
     }
 }
