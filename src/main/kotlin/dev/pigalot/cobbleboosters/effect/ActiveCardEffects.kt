@@ -13,6 +13,8 @@ import dev.pigalot.cobbleboosters.data.CardDataSet
 import dev.pigalot.cobbleboosters.data.EffectDefinition
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import io.wispforest.accessories.api.AccessoriesCapability
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
 import net.minecraft.core.Holder
 import net.minecraft.resources.ResourceLocation
@@ -70,6 +72,10 @@ object ActiveCardEffects {
     private val states = WeakHashMap<ServerPlayer, State>()
 
     fun register() {
+        // Potion tracking holds server tick numbers, which mean nothing to the next server (a new singleplayer world).
+        ServerLifecycleEvents.SERVER_STOPPED.register { applied.clear() }
+        // A respawned player has no effects; that isn't "gone early", so they come back at once (a running wait stays).
+        ServerPlayerEvents.AFTER_RESPAWN.register { _, player, alive -> if (!alive) applied[player.uuid]?.at?.clear() }
         // Each player on their own tick of the second (TickSpread), not everyone on one tick.
         ServerTickEvents.END_SERVER_TICK.register { server ->
             for (player in server.playerList.players) {
@@ -143,6 +149,8 @@ object ActiveCardEffects {
         }
 
         old?.modifiers?.forEach { (attribute, id) -> player.getAttribute(attribute)?.removeModifier(id) }
+        // First check since login: a given-once effect of ours saved with the player that no longer applies is removed.
+        val stale = if (old == null) player.activeEffects.filter { it.isAmbient && !it.isVisible && it.isInfiniteDuration } else emptyList()
 
         val modifiers = mutableListOf<Pair<Holder<Attribute>, ResourceLocation>>()
         val mobEffects = mutableMapOf<Holder<MobEffect>, Int>()
@@ -168,6 +176,7 @@ object ActiveCardEffects {
         // Only potions that went away or changed level are removed: the rest stay as they are (a used-up Absorption
         // isn't refreshed by swapping some other card).
         old?.mobEffects?.forEach { (effect, amplifier) -> if (mobEffects[effect] != amplifier) removeOurEffect(player, effect, amplifier) }
+        stale.forEach { if (mobEffects[it.effect] != it.amplifier) removeOurEffect(player, it.effect, it.amplifier) }
         refreshMobEffects(player, mobEffects)
         if (player.health > player.maxHealth) player.health = player.maxHealth
         states[player] = State(totals, modifiers, mobEffects, potionsOff = potionsOff)
@@ -214,6 +223,8 @@ object ActiveCardEffects {
             }
             val ours = existing == null || isOurs(existing, amplifier)
             if (existing != null && !ours) continue
+            // A given-once effect saved with the player has no record yet: start one, so using it up starts the wait.
+            if (existing != null && ours && once) track.at.putIfAbsent(effect, now)
             if (existing != null && (once || existing.duration > EFFECT_REFRESH_BELOW)) continue
             val duration = if (once) MobEffectInstance.INFINITE_DURATION else EFFECT_DURATION
             player.addEffect(MobEffectInstance(effect, duration, amplifier, true, false, true))
@@ -227,7 +238,7 @@ object ActiveCardEffects {
         val track = applied[player.uuid]
         track?.at?.remove(effect)
         val existing = player.getEffect(effect) ?: return
-        if (isOurs(existing, amplifier) && existing.duration <= EFFECT_DURATION) {
+        if (isOurs(existing, amplifier) && (existing.isInfiniteDuration || existing.duration <= EFFECT_DURATION)) {
             player.removeEffect(effect)
             if (givenOnce(effect) && track != null) {
                 track.waitUntil.merge(effect, player.server.tickCount + REAPPLY_AFTER_GONE, ::maxOf)
@@ -240,6 +251,13 @@ object ActiveCardEffects {
         val container = AccessoriesCapability.get(player)?.containers?.get(SLOT) ?: return null
         val items = container.accessories
         return (0 until items.containerSize).map { items.getItem(it) }.firstOrNull { it.item is BinderItem }
+    }
+
+    /** This list less one occurrence of each of [picked]. */
+    private fun <T> List<T>.withoutOne(picked: List<T>): List<T> {
+        val rest = toMutableList()
+        picked.forEach { rest.remove(it) }
+        return rest
     }
 
     /** Pokémon cards in the binder's pockets (only as many pages as its tier has), with grade/foil/shiny applied. */
@@ -279,11 +297,10 @@ object ActiveCardEffects {
             )
         }
         // Curses on the other cards count too, so a better copy of the same Pokémon or trainer can't hide one.
+        // (By position, not equality: two identical cards are two cards.)
         val otherCurses = (
-            cards.filter { c -> best.none { it === c } }.flatMap { it.effects } +
-                trainers.filter { t -> bestTrainers.none { it === t } }.flatMap { it.effects }
-            )
-            .filter { data.effects[it.effect]?.curse == true }
+            cards.withoutOne(best).flatMap { it.effects } + trainers.withoutOne(bestTrainers).flatMap { it.effects }
+            ).filter { data.effects[it.effect]?.curse == true }
         val values = linkedMapOf<ResourceLocation, MutableList<Double>>()
         val perkLevels = linkedMapOf<ResourceLocation, MutableList<Int>>()
         for (effect in best.flatMap { it.effects } + bestTrainers.flatMap { it.effects } + otherCurses) {

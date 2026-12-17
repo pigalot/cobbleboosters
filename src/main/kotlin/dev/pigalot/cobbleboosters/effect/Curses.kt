@@ -43,10 +43,6 @@ object Curses {
     fun tick(player: ServerPlayer, seconds: Double, random: Random = Random.Default) {
         if (player.isCreative || player.isSpectator) return
         val level = player.serverLevel()
-        val rain = ActiveCardEffects.sum(player, EffectTypes.RAIN_DAMAGE)
-        if (rain > 0 && (level.isRainingAt(player.blockPosition()) || level.isRainingAt(player.blockPosition().above()))) {
-            player.hurt(level.damageSources().magic(), (rain * seconds).toFloat())
-        }
         // Lightning: the total is the chance per minute during a thunderstorm where the player stands. The bolt is only
         // for show, so it can't set fires or hurt anyone else; the cursed player takes a bolt's damage.
         val storm = ActiveCardEffects.sum(player, EffectTypes.STORM_LIGHTNING)
@@ -61,6 +57,11 @@ object Curses {
             } catch (e: Exception) {
                 CobbleBoosters.LOGGER.warn("Storm lightning curse failed: {}", e.toString())
             }
+        }
+        // Rain after lightning, so a strike isn't cut short by the rain hit's invulnerability.
+        val rain = ActiveCardEffects.sum(player, EffectTypes.RAIN_DAMAGE)
+        if (rain > 0 && (level.isRainingAt(player.blockPosition()) || level.isRainingAt(player.blockPosition().above()))) {
+            player.hurt(level.damageSources().magic(), (rain * seconds).toFloat())
         }
     }
 }

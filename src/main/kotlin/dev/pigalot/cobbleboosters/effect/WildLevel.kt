@@ -60,9 +60,9 @@ object WildLevel : SpawningInfluence {
         // Moves or a moveset builder set by the spawn's data, or a single level, are on purpose. (The detail's own
         // properties are shared by every spawn of it, and Cobblemon's player influence writes a level into them, so
         // their level says nothing.)
-        val wanted = (action.detail as? PokemonSpawnDetail)?.pokemon
-        if (wanted != null && (wanted.moves != null || wanted.movesetBuilders != null)) return
-        if (action.levelRange.first >= action.levelRange.last) return
+        if (action.props.moves != null || action.props.movesetBuilders != null) return
+        // Herd members are built at one level each (the leader's, or an offset), so only plain spawns skip one level.
+        if (action.detail is PokemonSpawnDetail && action.levelRange.first >= action.levelRange.last) return
         try {
             val levels = ActiveCardEffects.sum(player, EffectTypes.WILD_LEVEL, ActiveCardEffects.typeFilter(typesOf(action.props))).roundToInt()
             if (levels != 0) shift(action, levels)

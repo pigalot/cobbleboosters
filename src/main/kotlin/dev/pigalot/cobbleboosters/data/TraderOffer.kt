@@ -102,7 +102,9 @@ data class TraderOffer(
             require(prices.isEmpty() || sells is Sells.Card) { "\"prices\" by rarity is only for card offers" }
             require(price.isNotEmpty() || prices.isNotEmpty()) { "missing \"price\"" }
             if (sells is Sells.Card && price.isEmpty()) {
-                sells.rarity.weights?.keys?.firstOrNull { it !in prices }?.let { throw IllegalArgumentException("no price for rarity $it") }
+                // Without a fallback price, every rarity the offer can sell needs one: only weights say which those are.
+                val weights = sells.rarity.weights ?: throw IllegalArgumentException("a card offer without \"rarity\" weights needs \"price\"")
+                weights.keys.firstOrNull { it !in prices }?.let { throw IllegalArgumentException("no price for rarity $it") }
             }
 
             return TraderOffer(

@@ -11,6 +11,7 @@ import dev.pigalot.cobbleboosters.data.Weighted
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.resources.ResourceLocation
+import net.minecraft.world.entity.EntityType
 import net.minecraft.world.entity.npc.WanderingTrader
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
@@ -30,7 +31,8 @@ object TraderOffers {
 
     fun register() {
         ServerEntityEvents.ENTITY_LOAD.register { entity, _ ->
-            if (entity !is WanderingTrader || TAG in entity.tags) return@register
+            // Exactly the vanilla trader, not other mods' kinds of it. Tagged even with no offers loaded: once only.
+            if (entity !is WanderingTrader || entity.type != EntityType.WANDERING_TRADER || TAG in entity.tags) return@register
             entity.addTag(TAG)
             val offers = CardDataManager.data.traderOffers
             if (offers.isEmpty()) return@register

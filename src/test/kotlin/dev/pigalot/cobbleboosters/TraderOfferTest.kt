@@ -54,5 +54,9 @@ class TraderOfferTest {
         assertThrows(IllegalArgumentException::class.java) { offer("""{"sells": {}, $price}""") }
         assertThrows(IllegalArgumentException::class.java) { offer("""{"sells": {"trainer_card": "nope"}, $price}""") }
         assertThrows(IllegalArgumentException::class.java) { offer("""{"sells": {"booster": {"standard": 1}}}""") }
+        // Prices by rarity only, but the rarity isn't given by weights: some rarities would have no price.
+        assertThrows(IllegalArgumentException::class.java) {
+            offer("""{"sells": {"card": {"min_rarity": "common"}}, "prices": {"common": {"item": "card_dust", "count": 1}}}""")
+        }
     }
 }

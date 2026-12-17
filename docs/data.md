@@ -72,7 +72,7 @@ These come from Pokémon cards and trainer cards in the worn binder.
 | `cobbleboosters:card_drop_chance` | optional `trigger` | Card drop chance × (1 + total); see [card drops](#card-drops-card_dropnamejson). |
 | `cobbleboosters:card_drop_luck` | optional `trigger` | Pushes dropped cards towards higher rarities: each rarity's weight × (1 + total) per rank above the lowest. |
 | `cobbleboosters:wild_size` | `scale` (required, e.g. 1.5) | Chance that a wild Pokémon spawned for the player is that size. All size effects share one roll, split by their chances. Alpha Pokémon, and Pokémon a spawn already sized on purpose, keep their size. Ships as Giant (1.5) and Tiny (0.75, the smallest size Cobblemon still lets you ride). |
-| `cobbleboosters:wild_level` | | Levels added to a wild Pokémon spawned for the player (negative: taken away), between 1 and Cobblemon's max level. It shifts the level range the spawn picks from before the Pokémon is made, so its moves are those of its level. Spawns whose data sets a single level, moves or a moveset builder are left alone. Ships as Humongo (+) and Teensy (-), as Cobblemon Cards Plus had them, each capped at 10 levels. |
+| `cobbleboosters:wild_level` | | Levels added to a wild Pokémon spawned for the player (negative: taken away), between 1 and Cobblemon's max level. It shifts the level range the spawn picks from before the Pokémon is made, so its moves are those of its level. Spawns whose data sets a single level, moves or a moveset builder are left alone. It applies to players' natural spawns (habitat block influences included), Poké Rod and Poké Snack spawns and lure spawns; spawners of other mods (and a habitat block running its own spawner) don't get it. Ships as Humongo (+) and Teensy (-), as Cobblemon Cards Plus had them, each capped at 10 levels. |
 | `cobbleboosters:lure_rarity` | | Makes the player's lure spawns rarer: Cobblemon's spawn buckets above common get their weight × (1 + total) per step (uncommon 1, rare 2, ultra-rare 3). Only lure spawns; natural spawning is never changed. With `elemental_type`, counts when a lure of that type fires. Untyped and typed together are capped at 1. Ships as Rare Lure (Plus called it Atypical). |
 | `cobbleboosters:hidden_ability` | | Chance that a wild Pokémon spawned for the player has its hidden ability. |
 | `cobbleboosters:perfect_ivs` | optional `count` (default 1) | Chance that a wild Pokémon spawned for the player gets 31 IVs in `count` random stats. |
@@ -88,7 +88,7 @@ These come from Pokémon cards and trainer cards in the worn binder.
 
 #### Curses
 
-The mod ships some curses, in the spirit of Cobblemon Cards Plus: `curse_of_binder`, `curse_of_hate` (catch rate), `curse_of_weak_arms` (throw power), `curse_hurt_by_rain`, `curse_storm_lightning`, `curse_hunger`, `curse_slowness`, `curse_mining_fatigue`, `curse_unluck`, `curse_weakness`, `curse_levitation`, `curse_less_armor`, `curse_less_health`, `curse_fall_damage` and `curse_heavy`. None of them is in a shipped effect pool, so they never appear on cards unless a datapack adds them to a pool, a trainer card or a perk. Curses always count: the player's Potion effects switch doesn't turn off a curse's potion, and a curse on a card counts even when a better card of the same Pokémon or trainer is in the binder. `curse_levitation` is very harsh (the player never lands); it is there for packs that want it.
+The mod ships some curses, in the spirit of Cobblemon Cards Plus: `curse_of_binder`, `curse_of_hate` (catch rate), `curse_of_weak_arms` (throw power), `curse_hurt_by_rain`, `curse_storm_lightning`, `curse_hunger`, `curse_slowness`, `curse_mining_fatigue`, `curse_unluck`, `curse_weakness`, `curse_levitation`, `curse_less_armor`, `curse_less_health`, `curse_fall_damage` and `curse_heavy`. None of them is in a shipped effect pool, so they never appear on cards unless a datapack adds them to a pool, a trainer card or a perk. Curses always count: the player's Potion effects switch doesn't turn off a curse's potion, and a curse effect on a card counts even when a better card of the same Pokémon or trainer is in the binder (a curse inside a perk doesn't: the perk counts as on any card). `curse_levitation` is very harsh (the player never lands); it is there for packs that want it.
 
 ### Party effects
 
@@ -360,12 +360,12 @@ Offers added to wandering traders. Vanilla can't add trader offers from a datapa
 | `rolls` | Tries per trader, 0 to 16. Default 1. |
 | `chance` | Chance each try gives an offer, 0 to 1. Default 1. |
 | `sells` | One of: `card` (a random Pokémon card; `rarity` weights, or `min_rarity` / `max_rarity`, as in booster slots), `booster` (booster id to weight, patterns allowed as in booster sources), `trainer_card`, `item_card` or `meta_card` (an id), or `item` (an item id, with `count`). |
-| `price` | What it costs: one cost or a list of two (the trader's two input slots). A cost is `item` and `count` (1 to 64, or a `[min, max]` range rolled for each offer). |
-| `prices` | For `card` offers: the price by the card's rarity. A rarity not listed uses `price`. |
-| `max_uses` | How many times it can be bought before the trader runs out. Default 1. |
-| `xp` | Default 1. `price_multiplier`: how demand raises the price, default 0.05. |
+| `price` | What it costs: one cost or a list of two (the trader's two input slots). A cost is `item` (an id without a namespace means `cobbleboosters:`) and `count` (1 to 64, or a `[min, max]` range rolled for each offer; cut to the item's stack size). |
+| `prices` | For `card` offers: the price by the card's rarity. A rarity not listed uses `price`; without `price`, the offer needs `rarity` weights and a price for each of them. |
+| `max_uses` | How many times it can be bought, 1 to 64 (wandering traders never restock). Default 1. |
+| `xp`, `price_multiplier` | Passed to the offer as vanilla offers have them (default 1 and 0.05); wandering traders make little use of either. |
 
-The mod ships `cards.json`, Cobblemon Cards' card offers: on average about one card per trader, mostly commons, priced in Card Dust by rarity. To turn it off, put a file at the same path in a datapack with `"rolls": 0`.
+The mod ships `cards.json`, Cobblemon Cards' card offers: on average about one card per trader, mostly commons, priced in Card Dust by rarity. To turn it off, put a file at the same path in a datapack with `"rolls": 0`. It is paid in Card Dust items, so it needs `dust.item_value` above 0 (see [economy.md](economy.md)). Offers are made when a trader first appears: `/reload` doesn't change traders that already have theirs, and traders from saves made before the mod was added get offers the first time they load.
 
 ## Selectors
 
