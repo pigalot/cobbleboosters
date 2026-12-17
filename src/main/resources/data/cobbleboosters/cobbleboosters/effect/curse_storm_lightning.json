@@ -1,0 +1,7 @@
+{
+  "curse": true,
+  "type": "cobbleboosters:storm_lightning",
+  "format": "flat",
+  "cap": 3,
+  "value": 0.5
+}

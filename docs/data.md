@@ -53,6 +53,7 @@ An effect file says what an effect does. Pools and cards then refer to it by id.
 | `cap` | The most all of a binder's cards together can give, by absolute value. Negative totals are capped too. |
 | `stacking` | Optional `{ "max_cards": 5, "falloff": 0.85 }`. Overrides the server's `stacking` setting for this effect (see [server.md](server.md#stacking)). |
 | `elemental_type` | Optional, for every player effect type except `attribute`, `mob_effect`, `fishing_lure` and `gear_repair`: only counts for Pokémon of that type (the one caught, spawned, defeated or gaining EXP). |
+| `curse` | Optional, default false. Marks the effect as a curse: the card shows it in red. Curses are meant to be bad, so give them negative values where that applies. |
 
 The text on the card is the lang key `cobbleboosters.effect.<namespace>.<name>`, with `%s` where the value goes, for example `"%s Fire Catch Rate"`.
 
@@ -78,8 +79,16 @@ These come from Pokémon cards and trainer cards in the worn binder.
 | `cobbleboosters:wild_drops` | | Extra rolls of a defeated wild Pokémon's drops: 0.3 is a 30% chance of one more roll, 1.3 one more plus a 30% chance of another. Counts for battles the player wins and Pokémon they kill directly (Cobblemon credits no player for arrow or pet kills). |
 | `cobbleboosters:fishing_lure` | | Added to a Poké Rod's lure level on each cast, so bites come sooner (a fraction is a chance of one more level). Each level is strong: +1 roughly halves the wait. |
 | `cobbleboosters:gear_repair` | | Durability points a minute restored to worn armour, the off hand (when not in use) and hotbar items other than the one in hand, the most damaged first. The item in hand is left alone so mining isn't interrupted. |
+| `cobbleboosters:binder_lock` | | Curse: a card with this effect (value above 0) can't be taken out of a binder once it is in one. |
+| `cobbleboosters:throw_power` | | Speed of the player's thrown Poké Balls × (1 + total), between 0.1 and 3. Negative for a curse. |
+| `cobbleboosters:rain_damage` | | Curse: damage a second while the player stands in rain. |
+| `cobbleboosters:storm_lightning` | | Curse: chance a minute, during a thunderstorm, of lightning striking near the player. |
 
 "Spawned for the player" means Pokémon the player's lure spawns, and Cobblemon's natural spawns around the player and Poké Rod spawns from their bobber unless the server turns natural spawns off (`wild_effects` in the server config). The mod never changes what Cobblemon spawns naturally, only the Pokémon after it is chosen. Like catch rate, these take an optional `elemental_type` (the wild Pokémon's type); the mod ships a type shiny chance for each type as a foil effect in the type pools.
+
+#### Curses
+
+The mod ships some curses, in the spirit of Cobblemon Cards Plus: `curse_of_binder`, `curse_of_hate` (catch rate), `curse_of_weak_arms` (throw power), `curse_hurt_by_rain`, `curse_storm_lightning`, `curse_hunger`, `curse_slowness`, `curse_mining_fatigue`, `curse_unluck`, `curse_weakness`, `curse_levitation`, `curse_less_armor`, `curse_less_health`, `curse_fall_damage` and `curse_heavy`. None of them is in a shipped effect pool, so they never appear on cards unless a datapack adds them to a pool, a trainer card or a perk.
 
 ### Party effects
 

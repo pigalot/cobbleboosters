@@ -370,5 +370,20 @@
   "cobbleboosters.effect.cobbleboosters.item_drop_water": "%s Water Item Drops",
   "tooltip.cobbleboosters.booster.god_pack": "God Pack",
   "screen.cobbleboosters.reveal.god_pack": "God Pack!",
-  "cobbleboosters.meta_action.god_pack": "Makes a booster a God Pack: every Pokémon card in it rare and shiny"
+  "cobbleboosters.meta_action.god_pack": "Makes a booster a God Pack: every Pokémon card in it rare and shiny",
+  "cobbleboosters.effect.cobbleboosters.curse_of_binder": "Curse of Binder: can't be taken out of the binder",
+  "cobbleboosters.effect.cobbleboosters.curse_of_hate": "%s Catch Rate (Curse of Hate)",
+  "cobbleboosters.effect.cobbleboosters.curse_of_weak_arms": "%s Throw Power (Curse of Weak Arms)",
+  "cobbleboosters.effect.cobbleboosters.curse_hurt_by_rain": "Hurt by Rain: %s HP a second",
+  "cobbleboosters.effect.cobbleboosters.curse_storm_lightning": "Storm Lightning: %s strikes a minute",
+  "cobbleboosters.effect.cobbleboosters.curse_hunger": "%s Hunger level",
+  "cobbleboosters.effect.cobbleboosters.curse_slowness": "%s Slowness level",
+  "cobbleboosters.effect.cobbleboosters.curse_mining_fatigue": "%s Mining Fatigue level",
+  "cobbleboosters.effect.cobbleboosters.curse_unluck": "%s Bad Luck level",
+  "cobbleboosters.effect.cobbleboosters.curse_weakness": "%s Weakness level",
+  "cobbleboosters.effect.cobbleboosters.curse_levitation": "%s Levitation level",
+  "cobbleboosters.effect.cobbleboosters.curse_less_armor": "%s Armor",
+  "cobbleboosters.effect.cobbleboosters.curse_less_health": "%s Max Health",
+  "cobbleboosters.effect.cobbleboosters.curse_fall_damage": "%s Fall Damage",
+  "cobbleboosters.effect.cobbleboosters.curse_heavy": "%s Gravity"
 }

@@ -65,6 +65,20 @@ object EffectTypes {
      */
     val LURE_RARITY: ResourceLocation = parseId("lure_rarity")
 
+    // ---- curses: options, in no shipped pool (see Curses) --------------------------------------------------------------
+
+    /** The card can't be taken out of a binder (value 1). */
+    val BINDER_LOCK: ResourceLocation = parseId("binder_lock")
+
+    /** Poké Ball throw speed x (1 + total): negative throws shorter. */
+    val THROW_POWER: ResourceLocation = parseId("throw_power")
+
+    /** Damage per second while standing in rain. */
+    val RAIN_DAMAGE: ResourceLocation = parseId("rain_damage")
+
+    /** Chance per minute, in a thunderstorm, that lightning strikes near the player. */
+    val STORM_LIGHTNING: ResourceLocation = parseId("storm_lightning")
+
     /** Chance that a wild Pokémon spawned for the player has its hidden ability. Optional `elemental_type`. */
     val HIDDEN_ABILITY: ResourceLocation = parseId("hidden_ability")
 
@@ -128,6 +142,10 @@ object EffectTypes {
         WILD_SIZE,
         WILD_LEVEL,
         LURE_RARITY,
+        BINDER_LOCK,
+        THROW_POWER,
+        RAIN_DAMAGE,
+        STORM_LIGHTNING,
         HIDDEN_ABILITY,
         PERFECT_IVS,
         WILD_DROPS,

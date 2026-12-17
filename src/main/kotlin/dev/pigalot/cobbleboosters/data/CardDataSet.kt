@@ -98,6 +98,8 @@ data class EffectDefinition(
     val step: Double? = null,
     /** Optional `elemental_type` (lower case): the effect only counts for Pokémon of that type. */
     val elementalType: String? = null,
+    /** A downside (`"curse": true`): shown in red. */
+    val curse: Boolean = false,
 ) {
     /** Whether the definition gives values (rather than leaving them to legacy pool ranges). */
     val hasValues: Boolean get() = value != null || values.isNotEmpty()
@@ -128,6 +130,7 @@ data class EffectDefinition(
                 value = o.get("value")?.asDouble,
                 values = o.getAsJsonObject("values")?.entrySet()?.associate { (k, v) -> parseId(k) to v.asDouble } ?: emptyMap(),
                 step = o.get("step")?.asDouble?.also { require(it > 0) { "step must be above 0" } },
+                curse = o.get("curse")?.asBoolean ?: false,
                 elementalType = o.get("elemental_type")?.let { t ->
                     require(t.isJsonPrimitive && t.asJsonPrimitive.isString) { "elemental_type must be one type name, like \"fire\"" }
                     t.asString.lowercase()

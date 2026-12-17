@@ -30,6 +30,7 @@ object CardStatusText {
     /** A colour per effect category, shared with the binder screen's Equipped list. */
     fun effectColor(id: ResourceLocation): Int {
         CardDisplayRegistry.perk(id)?.let { return it.color }
+        if (CardDisplayRegistry.effect(id)?.curse == true) return CURSE_COLOR
         val type = CardDisplayRegistry.effect(id)?.type?.path ?: id.path
         return when {
             type.contains("catch") || type.contains("shiny") -> 0x7FE0A0
@@ -41,6 +42,9 @@ object CardStatusText {
             else -> 0xB8E8E0
         }
     }
+
+    /** Colour of curse effects. */
+    const val CURSE_COLOR = 0xFF6060
 
     fun divider(): Component = Component.literal(DIVIDER)
 

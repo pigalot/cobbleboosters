@@ -5,6 +5,7 @@ import dev.pigalot.cobbleboosters.card.TrainerCardItem
 import dev.pigalot.cobbleboosters.collection.CollectionStore
 import dev.pigalot.cobbleboosters.economy.EconomyService
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
+import dev.pigalot.cobbleboosters.effect.Curses
 import dev.pigalot.cobbleboosters.effect.PartyCardEffects
 import dev.pigalot.cobbleboosters.effect.PlayerToggle
 import dev.pigalot.cobbleboosters.giveOrDrop
@@ -348,6 +349,9 @@ class BinderMenu private constructor(
         override fun remove(amount: Int): ItemStack = if (inTier) container.removeItem(pos, amount) else ItemStack.EMPTY
         override fun getContainerSlot() = pos
         override fun mayPlace(stack: ItemStack) = inTier && isCard(stack)
+
+        // A cursed card (binder_lock) stays in the binder.
+        override fun mayPickup(player: Player) = !Curses.locksInBinder(item)
         override fun isActive() = tab == shownOn && inTier
         override fun isHighlightable() = false
         override fun setChanged() {
@@ -359,6 +363,7 @@ class BinderMenu private constructor(
     private inner class TieredSlot(index: Int, x: Int, y: Int, private val accepts: (ItemStack) -> Boolean, private val active: () -> Boolean) :
         Slot(container, index, x, y) {
         override fun mayPlace(stack: ItemStack) = active() && accepts(stack)
+        override fun mayPickup(player: Player) = !Curses.locksInBinder(item)
         override fun isActive() = active()
         override fun isHighlightable() = false
         override fun setChanged() {

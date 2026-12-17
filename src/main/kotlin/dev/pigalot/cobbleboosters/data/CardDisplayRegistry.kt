@@ -32,7 +32,7 @@ data class RarityDisplay(val id: ResourceLocation, val order: Int, val color: In
     }
 }
 
-data class EffectDisplay(val id: ResourceLocation, val percent: Boolean, val type: ResourceLocation = id) {
+data class EffectDisplay(val id: ResourceLocation, val percent: Boolean, val type: ResourceLocation = id, val curse: Boolean = false) {
     companion object {
         val STREAM_CODEC: StreamCodec<ByteBuf, EffectDisplay> = StreamCodec.composite(
             ResourceLocation.STREAM_CODEC,
@@ -41,6 +41,8 @@ data class EffectDisplay(val id: ResourceLocation, val percent: Boolean, val typ
             EffectDisplay::percent,
             ResourceLocation.STREAM_CODEC,
             EffectDisplay::type,
+            ByteBufCodecs.BOOL,
+            EffectDisplay::curse,
             ::EffectDisplay,
         )
     }
@@ -237,7 +239,7 @@ object CardDisplayRegistry {
         val species = runCatching { SpeciesCatalog.all }.getOrDefault(emptyList())
         return CardDisplaySyncPayload(
             set.rarities.map { RarityDisplay(it.id, it.order, it.color, it.symbol, it.reveal) },
-            set.effects.values.map { EffectDisplay(it.id, it.format == ValueFormat.PERCENT, it.type) },
+            set.effects.values.map { EffectDisplay(it.id, it.format == ValueFormat.PERCENT, it.type, it.curse) },
             set.boosters.values.map { b ->
                 BoosterDisplay(b.id, b.name ?: "", b.color, b.cardCount, opener.cover(b, species)?.toString() ?: "")
             },

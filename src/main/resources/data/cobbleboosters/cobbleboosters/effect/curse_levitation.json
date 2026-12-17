@@ -1,0 +1,8 @@
+{
+  "curse": true,
+  "type": "cobbleboosters:mob_effect",
+  "effect": "minecraft:levitation",
+  "format": "flat",
+  "cap": 2,
+  "value": 1
+}

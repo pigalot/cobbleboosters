@@ -1,0 +1,9 @@
+{
+  "curse": true,
+  "type": "cobbleboosters:attribute",
+  "attribute": "minecraft:generic.armor",
+  "operation": "add_value",
+  "format": "flat",
+  "cap": 6,
+  "value": -2
+}

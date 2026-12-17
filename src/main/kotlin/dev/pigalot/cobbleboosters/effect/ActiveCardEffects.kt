@@ -76,6 +76,7 @@ object ActiveCardEffects {
                 try {
                     update(player)
                     WildHooks.tickRepair(player, INTERVAL_TICKS / 20.0)
+                    Curses.tick(player, INTERVAL_TICKS / 20.0)
                 } catch (e: Exception) {
                     CobbleBoosters.LOGGER.warn("Card effects failed for {}: {}", player.scoreboardName, e.toString())
                 }

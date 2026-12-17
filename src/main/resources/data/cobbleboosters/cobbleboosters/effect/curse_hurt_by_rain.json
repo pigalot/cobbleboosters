@@ -1,0 +1,7 @@
+{
+  "curse": true,
+  "type": "cobbleboosters:rain_damage",
+  "format": "flat",
+  "cap": 4,
+  "value": 0.5
+}

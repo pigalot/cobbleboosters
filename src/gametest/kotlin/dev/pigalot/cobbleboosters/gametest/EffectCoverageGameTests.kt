@@ -20,9 +20,12 @@ import com.cobblemon.mod.common.battles.SuccessfulBattleStart
 import com.cobblemon.mod.common.battles.runner.ShowdownService
 import com.cobblemon.mod.common.battles.runner.graal.GraalShowdownService
 import com.cobblemon.mod.common.entity.fishing.PokeRodFishingBobberEntity
+import com.cobblemon.mod.common.entity.pokeball.EmptyPokeBallEntity
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity
 import com.cobblemon.mod.common.pokemon.properties.HiddenAbilityProperty
 import dev.pigalot.cobbleboosters.binder.BinderMenu
+import dev.pigalot.cobbleboosters.binder.BinderOpenData
+import dev.pigalot.cobbleboosters.binder.BinderTiers
 import dev.pigalot.cobbleboosters.card.CardData
 import dev.pigalot.cobbleboosters.card.CardEffect
 import dev.pigalot.cobbleboosters.card.CardValues
@@ -294,6 +297,39 @@ class EffectCoverageGameTests : FabricGameTest {
         helper.check(level == 20) { "wild changes switched off, but the level changed to $level" }
         helper.check(lureOff) { "card spawns switch not read back" }
         helper.check(potionBack) { "Speed didn't come back when potion effects were switched on" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun curseOfBinderKeepsTheCardIn(helper: GameTestHelper) {
+        val cursed = pokemonCard(0, parseId("curse_of_binder"), 1.0)
+        val plain = pokemonCard(1, parseId("luck"), 0.4)
+        val book = binder(listOf(cursed, plain))
+        val player = helper.player()
+        player.inventory.setItem(0, book)
+        val tier = BinderTiers.of(book)
+        val openData = BinderOpenData(0, tier.id, tier.pages, tier.trainerSlots, tier.itemSlots, true, false, "")
+        val menu = BinderMenu.server(1, player.inventory, book, 0, openData)
+        val cursedSlot = menu.slots.first { it.item.get(ModComponents.CARD)?.species?.path == "test0" }
+        val plainSlot = menu.slots.first { it.item.get(ModComponents.CARD)?.species?.path == "test1" }
+        helper.check(!cursedSlot.mayPickup(player)) { "a Curse of Binder card could be taken out" }
+        helper.check(plainSlot.mayPickup(player)) { "a plain card couldn't be taken out" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun curseOfWeakArmsShortensThrows(helper: GameTestHelper) {
+        val player = helper.player()
+        wear(player, binder(listOf(pokemonCard(0, parseId("curse_of_weak_arms"), -0.5))))
+        val ball = EmptyPokeBallEntity(helper.level)
+        ball.owner = player
+        ball.moveTo(helper.absoluteVec(Vec3(1.5, 3.0, 1.5)))
+        ball.deltaMovement = Vec3(1.0, 0.0, 0.0)
+        helper.level.addFreshEntity(ball)
+        val speed = ball.deltaMovement.x
+        ball.discard()
+        wear(player, null)
+        helper.check(abs(speed - 0.5) < 1e-6) { "thrown ball speed $speed, expected 0.5 (x(1 - 0.5))" }
         helper.succeed()
     }
 

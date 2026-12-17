@@ -1,0 +1,9 @@
+{
+  "curse": true,
+  "type": "cobbleboosters:attribute",
+  "attribute": "minecraft:generic.fall_damage_multiplier",
+  "operation": "add_multiplied_base",
+  "format": "percent",
+  "cap": 1,
+  "value": 0.25
+}
