@@ -48,7 +48,13 @@ object ActiveCardEffects {
         val totals: Map<ResourceLocation, Double>,
         val modifiers: List<Pair<Holder<Attribute>, ResourceLocation>>,
         val mobEffects: Map<Holder<MobEffect>, Int>,
-    )
+    ) {
+        /** [totals] grouped by effect type, built once, so hooks only look at the effects of their own type. */
+        val byType: Map<ResourceLocation, List<Pair<EffectDefinition, Double>>> by lazy {
+            val defs = CardDataManager.data.effects
+            totals.mapNotNull { (id, v) -> defs[id]?.let { it to v } }.groupBy({ it.first.type })
+        }
+    }
 
     private val states = WeakHashMap<ServerPlayer, State>()
 
@@ -68,12 +74,8 @@ object ActiveCardEffects {
 
     /** Sum of the player's totals for effects of [type] whose definition passes [filter]. For hooks. */
     fun sum(player: ServerPlayer, type: ResourceLocation, filter: (EffectDefinition) -> Boolean = { true }): Double {
-        val totals = states[player]?.totals ?: return 0.0
-        val effects = CardDataManager.data.effects
-        return totals.entries.sumOf { (id, value) ->
-            val def = effects[id] ?: return@sumOf 0.0
-            if (def.type == type && filter(def)) value else 0.0
-        }
+        val entries = states[player]?.byType?.get(type) ?: return 0.0
+        return entries.sumOf { (def, value) -> if (filter(def)) value else 0.0 }
     }
 
     /** Matches effects with no `elemental_type`, or one of [types]. */
