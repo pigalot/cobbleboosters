@@ -367,6 +367,24 @@ Offers added to wandering traders. Vanilla can't add trader offers from a datapa
 
 The mod ships `cards.json`, Cobblemon Cards' card offers: on average about one card per trader, mostly commons, priced in Card Dust by rarity. To turn it off, put a file at the same path in a datapack with `"rolls": 0`. It is paid in Card Dust items, so it needs `dust.item_value` above 0 (see [economy.md](economy.md)). Offers are made when a trader first appears: `/reload` doesn't change traders that already have theirs, and traders from saves made before the mod was added get offers the first time they load.
 
+## Retiring ids: `remap/<name>.json`
+
+When an effect turns out too strong, a card is cut, or a booster is replaced, a remap file changes what players already own instead of leaving dead cards behind:
+
+```json
+{ "effects": { "too_strong": "luck", "old_perk": "new_perk", "removed_effect": null },
+  "cards": { "old_trainer_card": "new_trainer_card" },
+  "boosters": { "old_booster": "standard" } }
+```
+
+| Field | Meaning |
+|---|---|
+| `effects` | An effect or perk on any card (Pokémon, trainer, item, finish effects) becomes another. Its value is the new effect's, from data, at the card's rarity. `null` takes it off. Two effects that become the same one count once. |
+| `cards` | A trainer, item or meta card becomes another, with that card's effects. |
+| `boosters` | An unopened booster becomes another. |
+
+All remap files are merged; a later one wins for the same id. Chains are followed (`a` to `b`, `b` to `c`), so a target may be another retired id; otherwise it must exist. Cards and boosters change as they load (an inventory, a chest, a binder, a collection) and are saved changed; effects count with their new id at once. To only weaken an effect, change its `value` and `cap` instead: values come from data, so every card follows.
+
 ## Selectors
 
 Pools, rules, boosters and drops pick species with a selector.

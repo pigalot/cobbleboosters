@@ -85,6 +85,7 @@ object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(
             modLoaded = FabricLoader.getInstance()::isModLoaded,
             traderOfferJson = read("trader_offer"),
             itemExists = BuiltInRegistries.ITEM::containsKey,
+            remapJson = read("remap"),
         )
 
         val settings = read("economy")[parseId("default")]

@@ -49,7 +49,7 @@ class BoosterPackItem(properties: Properties) : Item(properties) {
     override fun use(level: Level, player: Player, hand: InteractionHand): InteractionResultHolder<ItemStack> {
         val stack = player.getItemInHand(hand)
         if (player !is ServerPlayer) return InteractionResultHolder.sidedSuccess(stack, true)
-        val id = stack.get(ModComponents.BOOSTER)
+        val id = stack.get(ModComponents.BOOSTER)?.let { CardDataManager.data.remap.booster(it) }
         val booster = id?.let { CardDataManager.data.boosters[it] }
         if (booster == null) {
             player.displayClientMessage(Component.translatable("message.cobbleboosters.booster.unknown", id.toString()).withStyle(ChatFormatting.RED), true)

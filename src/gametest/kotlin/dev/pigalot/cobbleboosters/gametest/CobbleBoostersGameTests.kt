@@ -20,6 +20,7 @@ import com.cobblemon.mod.common.entity.pokeball.EmptyPokeBallEntity
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity
 import com.cobblemon.mod.common.pokemon.Pokemon
 import com.cobblemon.mod.common.pokemon.properties.HiddenAbilityProperty
+import com.mojang.serialization.Codec
 import com.mojang.serialization.JsonOps
 import dev.pigalot.cobbleboosters.binder.BinderItem
 import dev.pigalot.cobbleboosters.binder.BinderMenu
@@ -64,6 +65,7 @@ import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
 import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
+import net.minecraft.nbt.NbtOps
 import net.minecraft.network.RegistryFriendlyByteBuf
 import net.minecraft.resources.ResourceKey
 import net.minecraft.resources.ResourceLocation
@@ -988,6 +990,29 @@ class CobbleBoostersGameTests : FabricGameTest {
 
         val none = CardDrops.handle(player, pokemon, DropTrigger.CAPTURE, false, null, unlucky)
         helper.check(none.isEmpty()) { "unlucky roll should drop nothing: $none" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun remapReplacesRetiredIdsAsCardsLoad(helper: GameTestHelper) {
+        // The game test mod ships remap/test.json: cbtest:retired is now luck, cbtest:removed is gone, and an old
+        // trainer card and booster have replacements.
+        val ops = helper.level.registryAccess().createSerializationContext(NbtOps.INSTANCE)
+        fun <T> reload(codec: Codec<T>, value: T): T = codec.parse(ops, codec.encodeStart(ops, value).getOrThrow()).getOrThrow()
+
+        val card = CardData(
+            parseId("cobblemon:pikachu"),
+            parseId("common"),
+            listOf(CardEffect(ResourceLocation.parse("cbtest:retired"), 0.1), CardEffect(ResourceLocation.parse("cbtest:removed"), 0.1)),
+        )
+        val loaded = reload(CardData.CODEC, card)
+        val trainer = CardValues.custom(TrainerCardData(ResourceLocation.parse("cbtest:old_trainer"), parseId("common"), emptyList()))
+        val booster = BoosterPackItem.stack(parseId("standard")).also { it.set(ModComponents.BOOSTER, ResourceLocation.parse("cbtest:old_booster")) }
+        val boosterLoaded = reload(ItemStack.CODEC, booster)
+
+        helper.check(loaded.effects.map { it.effect } == listOf(parseId("luck"))) { "remapped card effects: ${loaded.effects}" }
+        helper.check(trainer.trainer == parseId("card_collector") && trainer.effects.isNotEmpty()) { "remapped trainer card: $trainer" }
+        helper.check(boosterLoaded.get(ModComponents.BOOSTER) == parseId("standard")) { "remapped booster: ${boosterLoaded.get(ModComponents.BOOSTER)}" }
         helper.succeed()
     }
 

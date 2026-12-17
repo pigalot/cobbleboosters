@@ -109,7 +109,10 @@ object ModComponents {
     val BOOSTER: DataComponentType<ResourceLocation> = Registry.register(
         BuiltInRegistries.DATA_COMPONENT_TYPE,
         parseId("booster"),
-        DataComponentType.builder<ResourceLocation>().persistent(ResourceLocation.CODEC).networkSynchronized(ResourceLocation.STREAM_CODEC).build(),
+        // A retired booster becomes its replacement as it loads (remap data).
+        DataComponentType.builder<ResourceLocation>()
+            .persistent(ResourceLocation.CODEC.xmap({ CardDataManager.data.remap.booster(it) }, { it }))
+            .networkSynchronized(ResourceLocation.STREAM_CODEC).build(),
     )
 
     /** On a booster pack: it opens as a god pack (put there by a God Pack Charm). */

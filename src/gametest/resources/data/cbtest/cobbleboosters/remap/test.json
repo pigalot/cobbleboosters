@@ -1,0 +1,5 @@
+{
+  "effects": { "cbtest:retired": "cobbleboosters:luck", "cbtest:removed": null },
+  "cards": { "cbtest:old_trainer": "cobbleboosters:card_collector" },
+  "boosters": { "cbtest:old_booster": "cobbleboosters:standard" }
+}
