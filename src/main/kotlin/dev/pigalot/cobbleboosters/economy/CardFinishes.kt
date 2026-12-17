@@ -42,7 +42,7 @@ object CardFinishes {
                 emptyList()
             } else {
                 CardDataManager.roller.rollFoilEffects(
-                    PokemonCardItem.speciesInfo(species),
+                    PokemonCardItem.speciesInfo(species).withForm(card.form),
                     rarity,
                     type.foilEffects,
                     random,

@@ -89,17 +89,18 @@ object CardDrops {
         val bonus = ActiveCardEffects.sum(player, EffectTypes.CARD_DROP_CHANCE, effectFilter(trigger, types))
         val luck = ActiveCardEffects.sum(player, EffectTypes.CARD_DROP_LUCK, effectFilter(trigger, types))
         val roller = CardDropRoller(data, CardDataManager.roller)
+        val form = pokemon.form.formOnlyShowdownId().takeIf { f -> CardDataManager.economy.cardForms.any { f in it.forms } }
 
         val dropped = mutableListOf<CardData>()
         for (rule in rules) {
-            val card = roller.roll(rule, info, species.resourceIdentifier, pokemon.shiny, bonus, luck, random) ?: continue
+            val card = roller.roll(rule, info, species.resourceIdentifier, pokemon.shiny, bonus, luck, random, form) ?: continue
             dropped += card
             // A shiny Pokémon gives a shiny card (economy `shiny.from_shiny_catch`); otherwise the normal shiny roll.
             val shiny = if (pokemon.shiny && CardDataManager.economy.shiny.fromShinyCatch) true else null
             val stack = CardFinishes.pokemonStack(card, random, shiny)
             deliver(player, stack, if (rule.delivery == DropDelivery.GROUND) at else null)
             val rarityName = CardDisplayRegistry.rarityName(card.rarity).withStyle { it.withColor(CardDisplayRegistry.rarity(card.rarity)?.color ?: 0xFFFFFF) }
-            player.displayClientMessage(Component.translatable("message.cobbleboosters.card_drop", species.translatedName, rarityName), true)
+            player.displayClientMessage(Component.translatable("message.cobbleboosters.card_drop", CardForms.name(card), rarityName), true)
             player.level().playSound(null, player.x, player.y, player.z, SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.4f, 1.6f)
         }
         return dropped

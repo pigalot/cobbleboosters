@@ -95,7 +95,7 @@ object CardStatusText {
     fun effectLines(effects: List<CardEffect>, stack: ItemStack, style: (CardEffect, MutableComponent) -> Component): List<Component> {
         val raw = CardStatus.of(stack)
         val status = stack.get(ModComponents.CARD)?.let { CardValues.status(raw, it.rarity) } ?: raw
-        val m = CardStatus.multiplier(status)
+        val m = CardStatus.multiplier(status) * CardDataManager.economy.formMultiplier(stack.get(ModComponents.CARD)?.form)
         val lines = mutableListOf<Component>()
         for (e in effects) {
             val s = e.scaled(m)

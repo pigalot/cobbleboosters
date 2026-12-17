@@ -9,8 +9,11 @@ import net.minecraft.resources.ResourceLocation
 import kotlin.math.roundToLong
 import kotlin.random.Random
 
-/** Rolls rarity and effects for a species against a loaded [CardDataSet]. Pure logic, no game state. */
-class CardRoller(private val data: CardDataSet) {
+/**
+ * Rolls rarity, form and effects for a species against a loaded [CardDataSet]. Pure logic, no game state. [formGroups]
+ * gives the card form groups (they come with the economy data).
+ */
+class CardRoller(private val data: CardDataSet, private val formGroups: () -> List<CardFormGroup> = { emptyList() }) {
 
     /** Rarities this species may have, after species rules (min/max) are applied, lowest first. */
     fun allowedRarities(species: SpeciesInfo): List<Rarity> {
@@ -76,9 +79,35 @@ class CardRoller(private val data: CardDataSet) {
     }
 
     /** Rolls a full card. [rarity] forces a rarity (still must exist); null rolls one. */
-    fun roll(species: SpeciesInfo, speciesId: ResourceLocation, random: Random, rarity: Rarity? = null): CardData? {
+    /**
+     * A new card. Its form is rolled from the form groups, unless [rollForm] is false: then it is [form] (a card
+     * dropped by a Pokémon keeps that Pokémon's form). Effects come from the form's types.
+     */
+    fun roll(
+        species: SpeciesInfo,
+        speciesId: ResourceLocation,
+        random: Random,
+        rarity: Rarity? = null,
+        form: String? = null,
+        rollForm: Boolean = true,
+    ): CardData? {
         val r = rarity ?: rollRarity(species, random) ?: return null
-        return CardData(speciesId, r.id, rollEffects(species, r, random))
+        val f = if (rollForm) rollForm(species, r, random) else form?.takeIf { it in species.forms }
+        return CardData(speciesId, r.id, rollEffects(species.withForm(f), r, random), f)
+    }
+
+    /** A form for a card of [rarity]: the first group (in order) that has forms of [species] at that rarity and wins its chance roll. */
+    fun rollForm(species: SpeciesInfo, rarity: Rarity, random: Random): String? {
+        if (species.forms.isEmpty()) return null
+        for (group in formGroups()) {
+            val min = group.minRarity?.let { data.raritiesById[it]?.order } ?: Int.MIN_VALUE
+            val max = group.maxRarity?.let { data.raritiesById[it]?.order } ?: Int.MAX_VALUE
+            if (rarity.order !in min..max) continue
+            val options = species.forms.keys.filter { it in group.forms }
+            if (options.isEmpty()) continue
+            if (random.nextDouble() < group.chance) return options[random.nextInt(options.size)]
+        }
+        return null
     }
 
     // Same precision as fixed values (EffectDefinition.valueAt), so a rolled legacy value never shows extra digits.

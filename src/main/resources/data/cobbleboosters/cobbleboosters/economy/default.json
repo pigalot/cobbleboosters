@@ -115,6 +115,19 @@
     "from_shiny_catch": true,
     "multiplier": 1.1
   },
+  "card_forms": {
+    "regional": {
+      "forms": ["alola", "galar", "hisui", "paldea", "paldeacombat", "paldeablaze", "paldeaaqua"],
+      "chance": 0.12,
+      "effect_multiplier": 1.2
+    },
+    "mega": {
+      "forms": ["mega", "megax", "megay"],
+      "chance": 0.16,
+      "min_rarity": "rare",
+      "effect_multiplier": 1.2
+    }
+  },
   "auto_dust_duplicates": {
     "allowed": true,
     "keep": 1

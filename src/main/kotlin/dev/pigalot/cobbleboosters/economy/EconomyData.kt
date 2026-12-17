@@ -2,6 +2,8 @@ package dev.pigalot.cobbleboosters.economy
 
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
+import dev.pigalot.cobbleboosters.card.CardFormGroup
+import dev.pigalot.cobbleboosters.card.CardForms
 import dev.pigalot.cobbleboosters.card.CardStatus
 import dev.pigalot.cobbleboosters.data.TrainerCardDefinition
 import dev.pigalot.cobbleboosters.data.parseColor
@@ -127,6 +129,7 @@ data class EconomyData(
     val foils: Map<ResourceLocation, FoilType> = emptyMap(),
     val metaCards: Map<ResourceLocation, MetaCardDefinition> = emptyMap(),
     val addons: Map<ResourceLocation, BinderAddon> = emptyMap(),
+    val cardForms: List<CardFormGroup> = emptyList(),
 ) {
     data class Shiny(val chance: Double = 0.0, val fromShinyCatch: Boolean = true, val multiplier: Double = 1.0)
 
@@ -141,6 +144,10 @@ data class EconomyData(
         if (status.shiny) v *= shinyDustMultiplier
         return kotlin.math.floor(v + 1e-9).toInt().coerceAtLeast(0)
     }
+
+    /** Effect multiplier for a card in form [form]: its form group's `effect_multiplier` (1.0 for none). */
+    fun formMultiplier(form: String?): Double =
+        form?.let { f -> cardForms.firstOrNull { f in it.forms }?.effectMultiplier } ?: 1.0
 
     /** Effect multiplier for a grade: the value for the highest listed grade at or below it (1.0 if none). */
     fun gradeMultiplier(grade: Int): Double =
@@ -239,6 +246,7 @@ data class EconomyData(
                 ),
                 autoDustAllowed = auto.get("allowed")?.asBoolean ?: false,
                 autoDustKeep = (auto.get("keep")?.asInt ?: 1).coerceAtLeast(1),
+                cardForms = CardForms.parse(o.getAsJsonObject("card_forms"), rarities, errors),
             )
         }
 

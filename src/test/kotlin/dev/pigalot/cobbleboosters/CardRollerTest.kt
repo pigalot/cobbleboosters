@@ -3,6 +3,7 @@ package dev.pigalot.cobbleboosters
 import com.google.gson.JsonParser
 import dev.pigalot.cobbleboosters.card.CardData
 import dev.pigalot.cobbleboosters.card.CardEffect
+import dev.pigalot.cobbleboosters.card.CardFormGroup
 import dev.pigalot.cobbleboosters.card.CardRoller
 import dev.pigalot.cobbleboosters.config.ModConfig
 import dev.pigalot.cobbleboosters.data.CardDataSet
@@ -52,6 +53,30 @@ class CardRollerTest {
         validateEffect = EffectTypes::validate,
         errors = errors,
     )
+
+    @Test
+    fun `forms roll by group, within rarity limits, with the form's types`() {
+        val vulpix = SpeciesInfo("cobblemon:vulpix", setOf("fire"), emptySet(), emptySet(), forms = mapOf("alola" to setOf("ice")))
+        val id = parseId("cobblemon:vulpix")
+        val set = dataSet()
+        val common = set.raritiesById.getValue(parseId("common"))
+        val rare = set.raritiesById.getValue(parseId("rare"))
+        val always = CardRoller(set) { listOf(CardFormGroup("regional", setOf("alola"), 1.0)) }
+        val alolan = always.roll(vulpix, id, Random(1), common)!!
+        assertEquals("alola", alolan.form)
+        // An Alolan Vulpix is Ice: the Fire pool doesn't apply to it.
+        assertTrue(alolan.effects.none { it.effect == parseId("fire_catch") }, "form card rolled from the base form's pools")
+
+        val rareUp = CardRoller(set) { listOf(CardFormGroup("regional", setOf("alola"), 1.0, minRarity = parseId("rare"))) }
+        assertEquals(null, rareUp.roll(vulpix, id, Random(1), common)!!.form)
+        assertEquals("alola", rareUp.roll(vulpix, id, Random(1), rare)!!.form)
+        assertEquals(null, CardRoller(set) { listOf(CardFormGroup("regional", setOf("alola"), 0.0)) }.roll(vulpix, id, Random(1), common)!!.form)
+
+        // A dropped card keeps the Pokémon's form, and only a form the species has.
+        assertEquals(null, always.roll(vulpix, id, Random(1), common, form = null, rollForm = false)!!.form)
+        assertEquals("alola", always.roll(vulpix, id, Random(1), common, form = "alola", rollForm = false)!!.form)
+        assertEquals(null, always.roll(vulpix, id, Random(1), common, form = "galar", rollForm = false)!!.form)
+    }
 
     @Test
     fun `bad effect type is reported and skipped`() {

@@ -72,21 +72,24 @@ class EconomyRules(val economy: EconomyData, val data: CardDataSet, val roller: 
         val from = data.raritiesById[first.rarity] ?: return Outcome.Fail("merge.no_step")
         val to = nextRarity(first.rarity) ?: return Outcome.Fail("max_rarity")
         if (!allows(species, to.id)) return Outcome.Fail("species_rarity")
+        // The new card keeps a form all the merged cards share.
+        val form = cards.map { it.card.form }.distinct().singleOrNull()
+        val pools = species.withForm(form)
         val effects = when (economy.mergeKeep) {
-            MergeKeep.REROLL -> roller.rollEffects(species, to, random)
+            MergeKeep.REROLL -> roller.rollEffects(pools, to, random)
             MergeKeep.COMBINE -> {
                 val best = cards.flatMap { it.card.effects }.groupBy { it.effect }
                     .map { (_, list) -> list.maxBy { strength(it, from) } }
                     .sortedByDescending { strength(it, from) }
                     .take(maxOf(to.effectRolls, from.effectRolls))
-                roller.rescale(species, best, from, to, random)
+                roller.rescale(pools, best, from, to, random)
             }
             MergeKeep.BEST_EFFECTS -> {
                 val strongest = cards.maxBy { c -> c.card.effects.sumOf { strength(it, from) } }
-                roller.rescale(species, strongest.card.effects, from, to, random)
+                roller.rescale(pools, strongest.card.effects, from, to, random)
             }
         }
-        return Outcome.Ok(CardData(first.species, to.id, effects))
+        return Outcome.Ok(CardData(first.species, to.id, effects, form))
     }
 
     // ---- trade-up --------------------------------------------------------------------------------------------------
@@ -222,7 +225,7 @@ class EconomyRules(val economy: EconomyData, val data: CardDataSet, val roller: 
                 rarityOrder(meta.maxRarity)?.let { max -> if (to.order > max) to = data.raritiesById.getValue(meta.maxRarity!!) }
                 if (to.order <= from.order) return Outcome.Fail("meta.too_high")
                 if (!allows(species, to.id)) return Outcome.Fail("species_rarity")
-                Outcome.Ok(PokemonCard(CardData(c.species, to.id, roller.rescale(species, c.effects, from, to, random)), s))
+                Outcome.Ok(PokemonCard(c.copy(rarity = to.id, effects = roller.rescale(species.withForm(c.form), c.effects, from, to, random)), s))
             }
             "foil" -> {
                 val type = economy.foils[meta.foil] ?: return Outcome.Fail("meta.target")
@@ -230,7 +233,7 @@ class EconomyRules(val economy: EconomyData, val data: CardDataSet, val roller: 
                 val extra = if (s.isFoil && s.foilEffects.isNotEmpty()) {
                     s.foilEffects
                 } else {
-                    roller.rollFoilEffects(species, rarity, type.foilEffects, random, c.effects.map { it.effect }.toSet())
+                    roller.rollFoilEffects(species.withForm(c.form), rarity, type.foilEffects, random, c.effects.map { it.effect }.toSet())
                 }
                 Outcome.Ok(PokemonCard(c, s.copy(foil = type.id.toString(), foilEffects = extra)))
             }
@@ -238,8 +241,8 @@ class EconomyRules(val economy: EconomyData, val data: CardDataSet, val roller: 
             "make_shiny" -> Outcome.Ok(PokemonCard(c, s.copy(shiny = true)))
             "reroll_effects" -> {
                 val rarity = data.raritiesById[c.rarity] ?: return Outcome.Fail("meta.target")
-                val foil = if (s.isFoil) roller.rollFoilEffects(species, rarity, s.foilEffects.size, random, emptySet()) else s.foilEffects
-                Outcome.Ok(PokemonCard(c.copy(effects = roller.rollEffects(species, rarity, random)), s.copy(foilEffects = foil)))
+                val foil = if (s.isFoil) roller.rollFoilEffects(species.withForm(c.form), rarity, s.foilEffects.size, random, emptySet()) else s.foilEffects
+                Outcome.Ok(PokemonCard(c.copy(effects = roller.rollEffects(species.withForm(c.form), rarity, random)), s.copy(foilEffects = foil)))
             }
             else -> Outcome.Fail("meta.target")
         }

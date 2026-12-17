@@ -7,6 +7,7 @@ import io.netty.buffer.ByteBuf
 import net.minecraft.network.codec.ByteBufCodecs
 import net.minecraft.network.codec.StreamCodec
 import net.minecraft.resources.ResourceLocation
+import java.util.Optional
 
 /** An effect on a card and its value (the value comes from data; see CardValues). */
 data class CardEffect(val effect: ResourceLocation, val value: Double) {
@@ -43,6 +44,8 @@ data class CardData(
     val species: ResourceLocation,
     val rarity: ResourceLocation,
     val effects: List<CardEffect>,
+    /** A Cobblemon form of the species (its Showdown form id, such as `alola` or `mega`), or null for the base form. */
+    val form: String? = null,
 ) {
     companion object {
         val CODEC: Codec<CardData> = RecordCodecBuilder.create { i ->
@@ -50,7 +53,8 @@ data class CardData(
                 ResourceLocation.CODEC.fieldOf("species").forGetter(CardData::species),
                 ResourceLocation.CODEC.fieldOf("rarity").forGetter(CardData::rarity),
                 CardEffect.CODEC.listOf().optionalFieldOf("effects", emptyList()).forGetter(CardData::effects),
-            ).apply(i, ::CardData)
+                Codec.STRING.optionalFieldOf("form").forGetter { Optional.ofNullable(it.form) },
+            ).apply(i) { species, rarity, effects, form -> CardData(species, rarity, effects, form.orElse(null)) }
         }.xmap(CardValues::card) { it }
         val STREAM_CODEC: StreamCodec<ByteBuf, CardData> = StreamCodec.composite(
             ResourceLocation.STREAM_CODEC,
@@ -59,7 +63,9 @@ data class CardData(
             CardData::rarity,
             CardEffect.STREAM_CODEC.apply(ByteBufCodecs.list()),
             CardData::effects,
-            ::CardData,
+            ByteBufCodecs.optional(ByteBufCodecs.STRING_UTF8),
+            { Optional.ofNullable(it.form) },
+            { species, rarity, effects, form -> CardData(species, rarity, effects, form.orElse(null)) },
         )
     }
 }

@@ -67,7 +67,11 @@ data class CardStatus(
         fun effectiveCard(stack: ItemStack): CardData? = stack.get(ModComponents.CARD)?.let { raw ->
             val c = CardValues.card(raw)
             val s = CardValues.status(of(stack), c.rarity)
-            if (s == NONE) c else c.copy(effects = activeEffects(c.effects, s))
+            // A form card (regional, mega) can be worth more.
+            val m = CardDataManager.economy.formMultiplier(c.form)
+            if (s == NONE && m == 1.0) return@let c
+            val active = if (s == NONE) c.effects else activeEffects(c.effects, s)
+            c.copy(effects = if (m == 1.0) active else active.map { it.scaled(m) })
         }
 
         /** The trainer/item card ([component]) on [stack] with its effects as they count, or null. */

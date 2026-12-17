@@ -111,7 +111,7 @@ object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(
 
     override fun apply(loaded: Loaded, manager: ResourceManager, profiler: ProfilerFiller) {
         data = loaded.set
-        roller = CardRoller(loaded.set)
+        roller = CardRoller(loaded.set) { economy.cardForms }
         economy = loaded.economy
         economySync = loaded.sync
         loadErrors = loaded.errors

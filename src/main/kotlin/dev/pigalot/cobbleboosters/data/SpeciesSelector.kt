@@ -9,7 +9,12 @@ data class SpeciesInfo(
     val types: Set<String>,
     val labels: Set<String>,
     val eggGroups: Set<String>,
-)
+    /** The species' Cobblemon forms (Showdown form id) and each form's types. */
+    val forms: Map<String, Set<String>> = emptyMap(),
+) {
+    /** This species as its form [form] (that form's types), or as it is for the base form or an unknown one. */
+    fun withForm(form: String?): SpeciesInfo = form?.let { forms[it] }?.let { copy(types = it) } ?: this
+}
 
 /**
  * Picks which species a pool or rule applies to.

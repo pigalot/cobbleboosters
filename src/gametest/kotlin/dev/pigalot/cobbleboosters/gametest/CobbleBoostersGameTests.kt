@@ -20,6 +20,7 @@ import com.cobblemon.mod.common.entity.pokeball.EmptyPokeBallEntity
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity
 import com.cobblemon.mod.common.pokemon.Pokemon
 import com.cobblemon.mod.common.pokemon.properties.HiddenAbilityProperty
+import com.mojang.serialization.JsonOps
 import dev.pigalot.cobbleboosters.binder.BinderItem
 import dev.pigalot.cobbleboosters.binder.BinderMenu
 import dev.pigalot.cobbleboosters.binder.BinderOpenData
@@ -30,6 +31,7 @@ import dev.pigalot.cobbleboosters.card.CardData
 import dev.pigalot.cobbleboosters.card.CardDropRoller
 import dev.pigalot.cobbleboosters.card.CardDrops
 import dev.pigalot.cobbleboosters.card.CardEffect
+import dev.pigalot.cobbleboosters.card.CardForms
 import dev.pigalot.cobbleboosters.card.CardStatus
 import dev.pigalot.cobbleboosters.card.CardValues
 import dev.pigalot.cobbleboosters.card.CustomCardKind
@@ -986,6 +988,35 @@ class CobbleBoostersGameTests : FabricGameTest {
 
         val none = CardDrops.handle(player, pokemon, DropTrigger.CAPTURE, false, null, unlucky)
         helper.check(none.isEmpty()) { "unlucky roll should drop nothing: $none" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun formCardsKeepTheirForm(helper: GameTestHelper) {
+        val player = helper.player()
+        player.inventory.clearContent()
+        val vulpix = PokemonSpecies.getByName("vulpix")!!
+        val info = PokemonCardItem.speciesInfo(vulpix)
+        helper.check(info.forms["alola"] == setOf("ice")) { "Vulpix forms: ${info.forms}" }
+
+        val card = CardData(vulpix.resourceIdentifier, parseId("common"), listOf(CardEffect(parseId("luck"), 1.0)), "alola")
+        val name = CardForms.name(card).string
+        val json = CardData.CODEC.encodeStart(JsonOps.INSTANCE, card).getOrThrow()
+        val back = CardData.CODEC.parse(JsonOps.INSTANCE, json).getOrThrow()
+
+        // Effects of a regional card are worth effect_multiplier (1.2) times as much.
+        fun value(c: CardData) = ItemStack(ModItems.POKEMON_CARD).also { it.set(ModComponents.CARD, c) }
+            .let { CardStatus.effectiveCard(it)!!.effects.single().value }
+        val ratio = value(card) / value(card.copy(form = null))
+
+        // A card dropped by an Alolan Vulpix is an Alolan Vulpix card; a plain Vulpix gives a plain card.
+        val alolanDrop = CardDrops.handle(player, PokemonProperties.parse("vulpix alolan").create(), DropTrigger.CAPTURE, false, null, lucky)
+        val plainDrop = CardDrops.handle(player, PokemonProperties.parse("vulpix").create(), DropTrigger.CAPTURE, false, null, lucky)
+        helper.check(name == "Alolan Vulpix") { "form card name: $name" }
+        helper.check(back == card) { "form lost when saved: $back" }
+        helper.check(kotlin.math.abs(ratio - 1.2) < 1e-6) { "form multiplier: $ratio" }
+        helper.check(alolanDrop.single().form == "alola") { "Alolan Vulpix dropped ${alolanDrop.map { it.form }}" }
+        helper.check(plainDrop.single().form == null) { "plain Vulpix dropped ${plainDrop.map { it.form }}" }
         helper.succeed()
     }
 

@@ -24,6 +24,7 @@ The card back shows from behind, for example when held.
 | The whole face, every rarity | `assets/<ns>/textures/cobbleboosters/card_full/<species>.png` | |
 | The art, one rarity | `assets/<ns>/textures/cobbleboosters/card_art/<species>/<rarity>.png` | For special art on Illustration Rares and the like. Fills the art window (52 × 40 by default). |
 | The art, every rarity | `assets/<ns>/textures/cobbleboosters/card_art/<species>.png` | Used instead of the 3D model. |
+| A form | any of the above with `<species>_<form>` for `<species>` (`vulpix_alola`) | Tried first for a form card (see `card_forms` in [economy.md](economy.md)), then the species' images. |
 | The frame, one rarity | `assets/cobbleboosters/textures/card/frame/<rarity>.png` | Not tinted. Leave the art window transparent. |
 | The frame, default | `assets/cobbleboosters/textures/card/frame/default.png` | Tinted with the rarity colour; white parts take the full colour. |
 | The background, one type | `assets/cobbleboosters/textures/card/background/<type>.png` | Not tinted. |

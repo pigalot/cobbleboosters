@@ -4,6 +4,7 @@ import com.cobblemon.mod.common.api.pokemon.PokemonSpecies
 import com.mojang.blaze3d.vertex.PoseStack
 import dev.pigalot.cobbleboosters.CobbleBoosters
 import dev.pigalot.cobbleboosters.card.CardData
+import dev.pigalot.cobbleboosters.card.CardForms
 import dev.pigalot.cobbleboosters.card.CardStatus
 import dev.pigalot.cobbleboosters.card.CardStatusText
 import dev.pigalot.cobbleboosters.card.CustomCardKind
@@ -77,14 +78,14 @@ object CardRenderer {
         status: CardStatus = CardStatus.NONE,
     ) {
         val style = CardStyle
-        val full = style.fullCard(card.species, card.rarity)
+        val full = fullCard(card)
         if (full != null) {
             quad(pose, buffers, full, 0f, 0f, style.width, style.height, Z_BACKGROUND, 0xFFFFFF, light)
             foil(status, pose, buffers, light)
             return
         }
         val species = PokemonSpecies.getByIdentifier(card.species)
-        val primaryType = species?.primaryType?.showdownId
+        val primaryType = types(card)?.firstOrNull()?.showdownId
         val (bg, tintBg) = style.background(primaryType)
         val bgColor = if (tintBg) style.typeColors[primaryType] ?: 0xDDDDDD else 0xFFFFFF
         quad(pose, buffers, bg, 0f, 0f, style.width, style.height, Z_BACKGROUND, bgColor, light)
@@ -94,6 +95,23 @@ object CardRenderer {
         frame(card.rarity, pose, buffers, light)
         marks(status, pose, buffers, light)
     }
+
+    /** A form card's own texture id (`<species>_<form>`), tried before the species' textures. */
+    private fun formId(card: CardData): ResourceLocation? =
+        card.form?.let { ResourceLocation.fromNamespaceAndPath(card.species.namespace, "${card.species.path}_$it") }
+
+    private fun fullCard(card: CardData): ResourceLocation? =
+        formId(card)?.let { CardStyle.fullCard(it, card.rarity) } ?: CardStyle.fullCard(card.species, card.rarity)
+
+    private fun artImage(card: CardData): ResourceLocation? =
+        formId(card)?.let { CardStyle.artImage(it, card.rarity) } ?: CardStyle.artImage(card.species, card.rarity)
+
+    /** The model aspects of the card's form (Alolan, Mega), so the art shows that form. */
+    private fun formAspects(card: CardData): Set<String> = CardForms.formData(card.species, card.form)?.aspects?.toSet() ?: emptySet()
+
+    /** The card's types: its form's, or its species' (null for an unknown species). */
+    private fun types(card: CardData) =
+        CardForms.formData(card.species, card.form)?.types?.toList() ?: PokemonSpecies.getByIdentifier(card.species)?.types?.toList()
 
     private fun art(
         card: CardData,
@@ -105,12 +123,12 @@ object CardRenderer {
         status: CardStatus,
         known: Boolean,
     ) {
-        val image = CardStyle.artImage(card.species, card.rarity)
+        val image = artImage(card)
         if (image != null) {
             quad(pose, buffers, image, rect.x, rect.y, rect.w, rect.h, Z_ART, 0xFFFFFF, light)
         } else if (drawModel && known) {
             // Baked off-screen image of the 3D model (null for a frame or two while it is being baked).
-            ModelArtBaker.art(card.species, status.shiny)?.let { baked ->
+            ModelArtBaker.art(card.species, status.shiny, formAspects(card))?.let { baked ->
                 // Render-target images are stored bottom-up, so flip v.
                 quad(pose, buffers, baked, rect.x, rect.y, rect.w, rect.h, Z_ART, 0xFFFFFF, light, flipV = true)
             }
@@ -232,13 +250,13 @@ object CardRenderer {
         val iconArt = Rect(3f, 10f, 58f, 58f * style.art.h / style.art.w)
         val rarity: ResourceLocation
         if (card != null) {
-            val full = style.fullCard(card.species, card.rarity)
+            val full = fullCard(card)
             if (full != null) {
                 quad(pose, buffers, full, 0f, 0f, style.width, style.height, Z_BACKGROUND, 0xFFFFFF, light)
                 return
             }
             val species = PokemonSpecies.getByIdentifier(card.species)
-            val type = species?.primaryType?.showdownId
+            val type = types(card)?.firstOrNull()?.showdownId
             val (bg, tintBg) = style.background(type)
             quad(pose, buffers, bg, 0f, 0f, style.width, style.height, Z_BACKGROUND, if (tintBg) style.typeColors[type] ?: 0xDDDDDD else 0xFFFFFF, light)
             art(card, pose, buffers, light, iconArt, drawArt, status, species != null)
@@ -357,7 +375,7 @@ object CardRenderer {
      */
     fun renderText(card: CardData, status: CardStatus, pose: PoseStack, buffers: MultiBufferSource, font: Font, light: Int, detail: Boolean = true) {
         val style = CardStyle
-        if (style.fullCard(card.species, card.rarity) != null) return
+        if (fullCard(card) != null) return
         val t = Text(pose, buffers, font, light)
         val species = PokemonSpecies.getByIdentifier(card.species)
         val name = style.name
@@ -373,12 +391,12 @@ object CardRenderer {
                     maxScale = 0.5f
                 )
         }
-        draw(t, species?.translatedName ?: Component.literal(card.species.path), Rect(name.x, name.y, name.w - numberW - 2f, name.h), style.textColor)
+        draw(t, CardForms.name(card), Rect(name.x, name.y, name.w - numberW - 2f, name.h), style.textColor)
 
         val info = style.info
         if (species != null) {
             val types = Component.empty()
-            species.types.forEachIndexed { i, type ->
+            (types(card) ?: species.types).forEachIndexed { i, type ->
                 if (i > 0) types.append(Component.literal(" / ").withStyle { it.withColor(DIM) })
                 types.append(type.displayName.copy().withStyle { it.withColor(typeText(style.typeColors[type.showdownId] ?: 0xDDDDDD)) })
             }
@@ -393,7 +411,7 @@ object CardRenderer {
         val rows = 3
         val scale = 0.5f
         val width = (info.w / scale).toInt()
-        val m = CardStatus.multiplier(status)
+        val m = CardStatus.multiplier(status) * CardDataManager.economy.formMultiplier(card.form)
         val effects = card.effects
         val out = mutableListOf<Pair<FormattedCharSequence, Int>>()
         if (effects.size > rows) {

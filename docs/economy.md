@@ -74,6 +74,22 @@ One file; a datapack replaces it by shipping the same path. A section that is mi
 | `grading.multiplier` | Effect multiplier per grade: the value for the highest listed grade at or below the card's grade (1.0 below all). |
 | `grading.upgrade` | Keyed by the *current* grade: the cost and chance to go up one. A failed roll keeps the grade (the dust is spent). |
 | `auto_dust_duplicates` | `allowed`: whether players may turn auto-dust on (the Spares switch beside the inventory in the Workbench). Then a plain card going into the collection is dusted when the section already holds `keep` copies of that species at the same rarity or better. Locked, foil, shiny and graded cards are never auto-dusted. |
+| `card_forms` | Groups of Cobblemon forms cards can come in (see below). Missing: every card is of the base form. |
+
+### Card forms
+
+```json
+"card_forms": {
+  "regional": { "forms": ["alola", "galar", "hisui", "paldea"], "chance": 0.12, "effect_multiplier": 1.2 },
+  "mega": { "forms": ["mega", "megax", "megay"], "chance": 0.16, "min_rarity": "rare", "effect_multiplier": 1.2 }
+}
+```
+
+A new card (from a booster, crafting, a trade-up, a trader) for a species that has forms in a group gets one of them with the group's `chance`, if its rarity is between the group's optional `min_rarity` and `max_rarity`. Groups are tried in order; the first that wins its roll decides. Forms are Cobblemon's form names in lower case without spaces or dashes, as Showdown writes them (`alola`, `galar`, `hisui`, `paldeacombat`, `mega`, `megax`, `gmax`, ...).
+
+A form card shows the form's model and types, is named with the lang key `cobbleboosters.form.<form>` (`"Alolan %s"`), rolls its effects from the pools for the form's types, and its effects are worth `effect_multiplier` times as much. A card dropped by a Pokémon (capture, defeat, kill) is of that Pokémon's form when the form is in a group, and of the base form otherwise. Merging keeps a form all the merged cards share. A form card counts as its species: only one card per species counts in a binder.
+
+The defaults match Cobblemon Cards: a 12% chance of a regional form and, from Rare up, a 16% chance of a Mega, each 20% stronger.
 
 ## Finishes: `foil/<name>.json`
 

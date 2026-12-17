@@ -26,8 +26,7 @@ class PokemonCardItem(properties: Properties) : Item(properties) {
 
     override fun getName(stack: ItemStack): Component {
         val data = stack.get(ModComponents.CARD) ?: return super.getName(stack)
-        val speciesName = PokemonSpecies.getByIdentifier(data.species)?.translatedName
-            ?: Component.literal(data.species.path)
+        val speciesName = CardForms.name(data)
         val color = CardDisplayRegistry.rarity(data.rarity)?.color ?: 0xFFFFFF
         return Component.translatable("item.cobbleboosters.pokemon_card.named", speciesName)
             .withStyle { it.withColor(color) }
@@ -77,6 +76,7 @@ class PokemonCardItem(properties: Properties) : Item(properties) {
             types = species.types.map { it.showdownId }.toSet(),
             labels = species.labels.map { it.lowercase() }.toSet(),
             eggGroups = species.eggGroups.map { it.name.lowercase() }.toSet(),
+            forms = species.forms.associate { f -> f.formOnlyShowdownId() to f.types.map { it.showdownId }.toSet() },
         )
 
         /** Rolls a new card for [species]. Returns null if no rarities are loaded. */

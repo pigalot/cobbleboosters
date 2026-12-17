@@ -44,10 +44,20 @@ class CardDropRoller(private val data: CardDataSet, private val roller: CardRoll
     }
 
     /** Rolls [rule] once. Returns the card, or null if the chance roll failed. */
-    fun roll(rule: CardDropRule, species: SpeciesInfo, speciesId: ResourceLocation, shiny: Boolean, bonus: Double, luck: Double, random: Random): CardData? {
+    fun roll(
+        rule: CardDropRule,
+        species: SpeciesInfo,
+        speciesId: ResourceLocation,
+        shiny: Boolean,
+        bonus: Double,
+        luck: Double,
+        random: Random,
+        form: String? = null,
+    ): CardData? {
         if (!rule.selector.test(species)) return null
         if (random.nextDouble() >= chance(rule, species, shiny, bonus)) return null
         val rarity = rarity(rule, species, luck, random) ?: return null
-        return roller.roll(species, speciesId, random, rarity)
+        // The card is of the Pokémon that dropped it: its form if cards come in that form, else the base form.
+        return roller.roll(species, speciesId, random, rarity, form, rollForm = false)
     }
 }
