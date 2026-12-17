@@ -6,12 +6,19 @@ import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.data.Rarity
 import dev.pigalot.cobbleboosters.data.SpeciesInfo
+import dev.pigalot.cobbleboosters.economy.CardFinishes
+import dev.pigalot.cobbleboosters.economy.EconomyService
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.Component
+import net.minecraft.world.InteractionHand
+import net.minecraft.world.InteractionResultHolder
+import net.minecraft.world.entity.player.Player
+import net.minecraft.world.inventory.tooltip.TooltipComponent
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.TooltipFlag
+import net.minecraft.world.level.Level
 import kotlin.random.Random
 
 /** One item for every basic Pokémon card; the species, rarity and effects live in [ModComponents.CARD]. */
@@ -27,11 +34,10 @@ class PokemonCardItem(properties: Properties) : Item(properties) {
     }
 
     /** Sneak + use: lock or unlock the card (locked cards can't be dusted, merged or traded up). */
-    override fun use(level: net.minecraft.world.level.Level, player: net.minecraft.world.entity.player.Player, hand: net.minecraft.world.InteractionHand):
-        net.minecraft.world.InteractionResultHolder<ItemStack> =
-        dev.pigalot.cobbleboosters.economy.EconomyService.useLock(level, player, hand) ?: super.use(level, player, hand)
+    override fun use(level: Level, player: Player, hand: InteractionHand): InteractionResultHolder<ItemStack> =
+        EconomyService.useLock(level, player, hand) ?: super.use(level, player, hand)
 
-    override fun getTooltipImage(stack: ItemStack): java.util.Optional<net.minecraft.world.inventory.tooltip.TooltipComponent> =
+    override fun getTooltipImage(stack: ItemStack): java.util.Optional<TooltipComponent> =
         java.util.Optional.ofNullable(stack.get(ModComponents.CARD)?.let { CardTooltipData(it, CardStatus.of(stack)) })
 
     override fun appendHoverText(stack: ItemStack, context: TooltipContext, tooltip: MutableList<Component>, flag: TooltipFlag) {
@@ -56,7 +62,8 @@ class PokemonCardItem(properties: Properties) : Item(properties) {
         if (!CardStatusText.previewShown()) {
             PokemonSpecies.getByIdentifier(data.species)?.let { species ->
                 val types = species.types.joinToString(" / ") { it.displayName.string }
-                tooltip += Component.literal("#%03d · %s".format(species.nationalPokedexNumber, types)).withStyle(ChatFormatting.GRAY)
+                tooltip +=
+                    Component.literal(String.format(java.util.Locale.ROOT, "#%03d · %s", species.nationalPokedexNumber, types)).withStyle(ChatFormatting.GRAY)
             }
         }
         if (flag.isAdvanced) {
@@ -76,7 +83,7 @@ class PokemonCardItem(properties: Properties) : Item(properties) {
         fun create(species: Species, random: Random = Random.Default, rarity: Rarity? = null): ItemStack? {
             val data = CardDataManager.roller.roll(speciesInfo(species), species.resourceIdentifier, random, rarity)
                 ?: return null
-            return dev.pigalot.cobbleboosters.economy.CardFinishes.pokemonStack(data, random)
+            return CardFinishes.pokemonStack(data, random)
         }
     }
 }

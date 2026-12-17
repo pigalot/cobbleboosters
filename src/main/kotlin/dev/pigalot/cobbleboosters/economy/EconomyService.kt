@@ -28,7 +28,11 @@ import net.minecraft.network.codec.StreamCodec
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.InteractionHand
+import net.minecraft.world.InteractionResultHolder
+import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.ItemStack
+import net.minecraft.world.level.Level
 import kotlin.random.Random
 
 /** Server -> client: the player's dust balance, pity counter, auto-dust setting and the last action's result. */
@@ -85,6 +89,7 @@ object EconomyService {
             val player = context.player()
             context.server().execute {
                 val menu = player.containerMenu as? WorkbenchMenu ?: return@execute
+                if (!player.isAlive || !menu.stillValid(player)) return@execute
                 menu.craft(player, payload)
             }
         }
@@ -157,8 +162,9 @@ object EconomyService {
     // ---- actions ----------------------------------------------------------------------------------------------------
 
     /** Dusts every unlocked card in [stacks] (emptying them); returns the dust gained. */
-    fun dust(player: ServerPlayer, stacks: List<ItemStack>): Int {
-        var total = 0
+    fun dust(player: ServerPlayer, stacks: List<ItemStack>): Long {
+        // Long, so a large stack of valuable cards can't overflow into a negative total.
+        var total = 0L
         for (stack in stacks) {
             // Locked cards, non-cards and cards with no dust value are left alone.
             val value = dustValue(stack)
@@ -166,21 +172,21 @@ object EconomyService {
             total += value
             stack.count = 0
         }
-        if (total > 0) addDust(player, total.toLong())
+        if (total > 0) addDust(player, total)
         return total
     }
 
     /** Card Dust items in [stacks] become balance; returns dust gained. */
-    fun depositDustItems(player: ServerPlayer, stacks: List<ItemStack>): Int {
+    fun depositDustItems(player: ServerPlayer, stacks: List<ItemStack>): Long {
         val per = CardDataManager.economy.dustItemValue
         if (per <= 0) return 0
-        var total = 0
+        var total = 0L
         for (stack in stacks) {
             if (!stack.`is`(ModItems.CARD_DUST)) continue
-            total += stack.count * per
+            total += stack.count.toLong() * per
             stack.count = 0
         }
-        if (total > 0) addDust(player, total.toLong())
+        if (total > 0) addDust(player, total)
         return total
     }
 
@@ -387,8 +393,7 @@ object EconomyService {
     }
 
     /** Sneak-use on a card in hand toggles its lock; null when not sneaking (normal use). */
-    fun useLock(level: net.minecraft.world.level.Level, player: net.minecraft.world.entity.player.Player, hand: net.minecraft.world.InteractionHand):
-        net.minecraft.world.InteractionResultHolder<ItemStack>? {
+    fun useLock(level: Level, player: Player, hand: InteractionHand): InteractionResultHolder<ItemStack>? {
         if (!player.isShiftKeyDown) return null
         val stack = player.getItemInHand(hand)
         if (kind(stack) == null || kind(stack) == "meta") return null
@@ -396,7 +401,7 @@ object EconomyService {
             val r = toggleLock(stack)
             if (r is Outcome.Ok) player.displayClientMessage(message(if (r.value) "locked_on" else "locked_off"), true)
         }
-        return net.minecraft.world.InteractionResultHolder.sidedSuccess(stack, level.isClientSide)
+        return InteractionResultHolder.sidedSuccess(stack, level.isClientSide)
     }
 
     /** Workshop actions a binder's add-ons unlock (plus "collection" for the Collection tab). */

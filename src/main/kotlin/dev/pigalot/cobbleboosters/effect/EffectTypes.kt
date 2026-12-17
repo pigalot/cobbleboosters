@@ -3,6 +3,7 @@ package dev.pigalot.cobbleboosters.effect
 import dev.pigalot.cobbleboosters.data.EffectDefinition
 import dev.pigalot.cobbleboosters.data.parseId
 import net.minecraft.core.Holder
+import net.minecraft.core.particles.SimpleParticleType
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.effect.MobEffect
@@ -126,6 +127,22 @@ object EffectTypes {
         when (def.type) {
             ATTRIBUTE -> AttributeBinding.of(def).let { null }
             MOB_EFFECT -> mobEffect(def).let { null }
+            PERFECT_IVS -> {
+                val count = def.params.get("count")
+                if (count == null || (count.isJsonPrimitive && count.asJsonPrimitive.isNumber && count.asInt in 1..6)) {
+                    null
+                } else {
+                    "perfect_ivs \"count\" must be a number from 1 to 6"
+                }
+            }
+            CARD_DROP_CHANCE, CARD_DROP_LUCK -> {
+                val trigger = def.params.get("trigger")
+                if (trigger == null || (trigger.isJsonPrimitive && trigger.asString in setOf("capture", "defeat", "kill"))) {
+                    null
+                } else {
+                    "\"trigger\" must be capture, defeat or kill"
+                }
+            }
             WILD_SIZE -> {
                 val scale = def.params.get("scale")?.asFloat
                 if (scale != null && scale > 0) null else "wild_size effect needs \"scale\" above 0"
@@ -142,7 +159,7 @@ object EffectTypes {
                         def.params.get("particle")?.asString ?: throw IllegalArgumentException("cosmetic particles need \"particle\"")
                     )
                     val type = BuiltInRegistries.PARTICLE_TYPE.get(id) ?: throw IllegalArgumentException("unknown particle $id")
-                    if (type !is net.minecraft.core.particles.SimpleParticleType) "particle $id needs extra options; use a simple particle" else null
+                    if (type !is SimpleParticleType) "particle $id needs extra options; use a simple particle" else null
                 }
                 else -> "cosmetic effect needs \"kind\": particles, glow or aspect"
             }

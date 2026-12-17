@@ -18,6 +18,7 @@ import com.cobblemon.mod.common.util.asIdentifierDefaultingNamespace
 import dev.pigalot.cobbleboosters.CobbleBoosters
 import dev.pigalot.cobbleboosters.config.ModConfig
 import dev.pigalot.cobbleboosters.data.CardDataManager
+import dev.pigalot.cobbleboosters.data.Weighted
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
 import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
@@ -111,11 +112,7 @@ object SpawnLure {
         if (Random.nextDouble() >= chance) return
 
         // Pick which lure fired, weighted by its value. null type = any Pokémon.
-        var pick = Random.nextDouble() * lures.sumOf { it.second }
-        val type = lures.first { (_, v) ->
-            pick -= v
-            pick < 0
-        }.first
+        val type = Weighted.pick(lures, Random.Default) { it.second }?.first
 
         spawnFor(player, type, config)?.let { state.lured += it }
     }

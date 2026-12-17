@@ -3,6 +3,8 @@ package dev.pigalot.cobbleboosters.effect
 import com.cobblemon.mod.common.Cobblemon
 import com.cobblemon.mod.common.pokemon.Pokemon
 import dev.pigalot.cobbleboosters.binder.BinderMenu
+import dev.pigalot.cobbleboosters.binder.BinderTiers
+import dev.pigalot.cobbleboosters.card.CardStatus
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDataSet
 import dev.pigalot.cobbleboosters.data.EffectDefinition
@@ -10,6 +12,7 @@ import dev.pigalot.cobbleboosters.registry.ModComponents
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.item.ItemStack
+import java.util.WeakHashMap
 import kotlin.math.abs
 import kotlin.math.sign
 
@@ -19,7 +22,7 @@ import kotlin.math.sign
  */
 object PartyCardEffects {
     /** Effects for each party slot (0-5) that has an item card. */
-    private val cache = java.util.WeakHashMap<ServerPlayer, Pair<ActiveCardEffects.BinderKey, Map<Int, Map<ResourceLocation, Double>>>>()
+    private val cache = WeakHashMap<ServerPlayer, Pair<ActiveCardEffects.BinderKey, Map<Int, Map<ResourceLocation, Double>>>>()
 
     /**
      * Item card effects of the player's worn binder. Hooks call this on every EXP, EV, friendship and aspect event,
@@ -35,10 +38,10 @@ object PartyCardEffects {
     fun forBinder(binder: ItemStack, data: CardDataSet = CardDataManager.data): Map<Int, Map<ResourceLocation, Double>> {
         if (!binder.has(ModComponents.BINDER_CONTENTS)) return emptyMap()
         val items = BinderMenu.contents(binder)
-        val slots = dev.pigalot.cobbleboosters.binder.BinderTiers.of(binder).itemSlots
+        val slots = BinderTiers.of(binder).itemSlots
         val result = mutableMapOf<Int, Map<ResourceLocation, Double>>()
         for (slot in 0 until slots) {
-            val card = dev.pigalot.cobbleboosters.card.CardStatus.effectiveCustom(items[BinderMenu.ITEM_START + slot], ModComponents.ITEM_CARD) ?: continue
+            val card = CardStatus.effectiveCustom(items[BinderMenu.ITEM_START + slot], ModComponents.ITEM_CARD) ?: continue
             val effects = linkedMapOf<ResourceLocation, Double>()
             val perks = card.effects.filter { it.effect in data.perks }.groupBy({ it.effect }) { Perks.level(it.value) }
             val plain = card.effects.filter { it.effect !in data.perks }.map { it.effect to it.value }

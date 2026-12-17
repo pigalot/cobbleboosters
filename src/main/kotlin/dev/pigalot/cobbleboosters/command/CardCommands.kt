@@ -10,6 +10,7 @@ import com.mojang.brigadier.suggestion.SuggestionProvider
 import dev.pigalot.cobbleboosters.booster.BoosterOpener
 import dev.pigalot.cobbleboosters.booster.BoosterPackItem
 import dev.pigalot.cobbleboosters.booster.SpeciesCatalog
+import dev.pigalot.cobbleboosters.card.CustomCardKind
 import dev.pigalot.cobbleboosters.card.PokemonCardItem
 import dev.pigalot.cobbleboosters.card.TrainerCardItem
 import dev.pigalot.cobbleboosters.config.ModConfig
@@ -17,6 +18,8 @@ import dev.pigalot.cobbleboosters.data.BoosterDefinition
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.data.Rarity
+import dev.pigalot.cobbleboosters.economy.BinderAddonItem
+import dev.pigalot.cobbleboosters.economy.EconomyService
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
 import dev.pigalot.cobbleboosters.effect.SpawnLure
 import net.minecraft.commands.CommandSourceStack
@@ -71,7 +74,7 @@ object CardCommands {
 
     private fun dustGet(ctx: CommandContext<CommandSourceStack>): Int {
         val p = EntityArgument.getPlayer(ctx, "target")
-        val dust = dev.pigalot.cobbleboosters.economy.EconomyService.wallet(p).dust
+        val dust = EconomyService.wallet(p).dust
         ctx.source.sendSuccess({ Component.translatable("commands.cobbleboosters.dust.get", p.displayName, dust) }, false)
         return dust.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     }
@@ -79,7 +82,7 @@ object CardCommands {
     private fun dustChange(ctx: CommandContext<CommandSourceStack>, set: Boolean): Int {
         val amount = IntegerArgumentType.getInteger(ctx, "amount")
         val players = EntityArgument.getPlayers(ctx, "targets")
-        val economy = dev.pigalot.cobbleboosters.economy.EconomyService
+        val economy = EconomyService
         for (p in players) {
             if (set) economy.wallet(p).dust = 0
             economy.addDust(p, amount.toLong())
@@ -95,7 +98,7 @@ object CardCommands {
         if (id !in CardDataManager.economy.metaCards) throw UNKNOWN_ECONOMY.create(id.toString())
         val players = EntityArgument.getPlayers(ctx, "targets")
         for (p in players) {
-            val stack = TrainerCardItem.create(id, dev.pigalot.cobbleboosters.card.CustomCardKind.META) ?: continue
+            val stack = TrainerCardItem.create(id, CustomCardKind.META) ?: continue
             if (!p.inventory.add(stack)) p.drop(stack, false)
         }
         return players.size
@@ -107,7 +110,7 @@ object CardCommands {
         if (id !in CardDataManager.economy.addons) throw UNKNOWN_ECONOMY.create(id.toString())
         val players = EntityArgument.getPlayers(ctx, "targets")
         for (p in players) {
-            val stack = dev.pigalot.cobbleboosters.economy.BinderAddonItem.stack(id)
+            val stack = BinderAddonItem.stack(id)
             if (!p.inventory.add(stack)) p.drop(stack, false)
         }
         return players.size
@@ -311,7 +314,7 @@ object CardCommands {
         val raw = ResourceLocationArgument.getId(ctx, "item_card")
         val id = if (raw.namespace == ResourceLocation.DEFAULT_NAMESPACE) ResourceLocation.fromNamespaceAndPath("cobbleboosters", raw.path) else raw
         if (id !in CardDataManager.data.itemCards) throw UNKNOWN_TRAINER.create(id.toString())
-        val kind = dev.pigalot.cobbleboosters.card.CustomCardKind.ITEM
+        val kind = CustomCardKind.ITEM
         val targets = EntityArgument.getPlayers(ctx, "targets")
         for (player in targets) TrainerCardItem.create(id, kind)?.let { giveTo(player, it) }
         ctx.source.sendSuccess({ Component.translatable("commands.cobbleboosters.trainer", TrainerCardItem.name(id, kind), targets.size) }, true)

@@ -118,7 +118,7 @@ class BinderMenu private constructor(
             binder: ItemStack,
             lockedSlot: Int,
             data: BinderOpenData,
-            holds: (Player) -> Boolean = { p -> !p.isRemoved && p.inventory.getItem(lockedSlot) === binder },
+            holds: (Player) -> Boolean = { p -> !p.isRemoved && !binder.isEmpty && p.inventory.getItem(lockedSlot) === binder },
         ): BinderMenu {
             returnOverflow(inventory.player, binder, BinderTiers.of(binder))
             return BinderMenu(syncId, inventory, BinderContainer(binder), data.copy(lockedSlot = lockedSlot), holds)
@@ -188,6 +188,9 @@ class BinderMenu private constructor(
 
     /** Server side: called after the binder's contents change (effect summary refresh). */
     var onContentsChanged: (() -> Unit)? = null
+
+    /** Set when the binder's cards change; the next [broadcastChanges] runs [onContentsChanged] (summary refresh). */
+    private var contentsDirty = true
 
     init {
         container.startOpen(playerInventory.player)
@@ -285,6 +288,7 @@ class BinderMenu private constructor(
         val free = range.firstOrNull { container.getItem(it).isEmpty } ?: return false
         container.setItem(free, stack.split(1))
         container.setChanged()
+        contentsDirty = true
         return true
     }
 
@@ -302,8 +306,6 @@ class BinderMenu private constructor(
         super.removed(player)
         container.stopOpen(player)
     }
-
-    private var contentsDirty = true
 
     // ---- slots ---------------------------------------------------------------------------------------------------
 

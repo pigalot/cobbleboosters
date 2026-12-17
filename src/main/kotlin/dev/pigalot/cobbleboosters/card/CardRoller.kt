@@ -4,6 +4,7 @@ import dev.pigalot.cobbleboosters.data.CardDataSet
 import dev.pigalot.cobbleboosters.data.PoolEntry
 import dev.pigalot.cobbleboosters.data.Rarity
 import dev.pigalot.cobbleboosters.data.SpeciesInfo
+import dev.pigalot.cobbleboosters.data.Weighted
 import net.minecraft.resources.ResourceLocation
 import kotlin.math.roundToLong
 import kotlin.random.Random
@@ -80,16 +81,8 @@ class CardRoller(private val data: CardDataSet) {
         return CardData(speciesId, r.id, rollEffects(species, r, random))
     }
 
-    private fun round(v: Double) = (v * 10_000).roundToLong() / 10_000.0
+    // Same precision as fixed values (EffectDefinition.valueAt), so a rolled legacy value never shows extra digits.
+    private fun round(v: Double) = (v * 1_000_000).roundToLong() / 1_000_000.0
 
-    private fun <T> weighted(items: List<T>, random: Random, weight: (T) -> Int): T? {
-        val total = items.sumOf { maxOf(0, weight(it)) }
-        if (total <= 0) return null
-        var pick = random.nextInt(total)
-        for (item in items) {
-            pick -= maxOf(0, weight(item))
-            if (pick < 0) return item
-        }
-        return null
-    }
+    private fun <T> weighted(items: List<T>, random: Random, weight: (T) -> Int): T? = Weighted.pickInt(items, random, weight)
 }

@@ -8,6 +8,7 @@ import dev.pigalot.cobbleboosters.card.CardEffect
 import dev.pigalot.cobbleboosters.card.CardStatus
 import dev.pigalot.cobbleboosters.card.CustomCardKind
 import dev.pigalot.cobbleboosters.card.TrainerCardItem
+import dev.pigalot.cobbleboosters.collection.CollectionActionPayload
 import dev.pigalot.cobbleboosters.collection.CollectionService
 import dev.pigalot.cobbleboosters.collection.CollectionStore
 import dev.pigalot.cobbleboosters.data.CardDataManager
@@ -277,7 +278,7 @@ class EconomyGameTests : FabricGameTest {
         cabinet.collectionStore = { card, team -> CollectionService.store(player, card, team) }
         player.containerMenu = cabinet
         cabinet.setCarried(card("mew", "rare"))
-        CollectionService.handle(player, dev.pigalot.cobbleboosters.collection.CollectionActionPayload(1, false, -1, ItemStack.EMPTY))
+        CollectionService.handle(player, CollectionActionPayload(1, false, -1, ItemStack.EMPTY))
         helper.check(CollectionStore.get(player.server).list(player.uuid, false).size == 1) { "stored through the cabinet" }
         player.containerMenu = player.inventoryMenu
         helper.succeed()

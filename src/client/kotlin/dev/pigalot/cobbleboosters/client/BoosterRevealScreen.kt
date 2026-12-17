@@ -12,6 +12,7 @@ import dev.pigalot.cobbleboosters.client.ui.Shape
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import net.minecraft.ChatFormatting
+import net.minecraft.Util
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.renderer.LightTexture
@@ -62,10 +63,16 @@ class BoosterRevealScreen(booster: ResourceLocation, pulled: List<ItemStack>) : 
 
     private fun rarityOrder(stack: ItemStack): Int = rarityId(stack)?.let { CardDisplayRegistry.rarity(it)?.order } ?: 0
 
+    /** Whether the HUD state has been saved; init() runs again on every resize, when the HUD is already hidden. */
+    private var hudSaved = false
+
     override fun init() {
         super.init()
         val options = minecraft!!.options
-        hudWasHidden = options.hideGui
+        if (!hudSaved) {
+            hudWasHidden = options.hideGui
+            hudSaved = true
+        }
         options.hideGui = true
     }
 
@@ -123,7 +130,7 @@ class BoosterRevealScreen(booster: ResourceLocation, pulled: List<ItemStack>) : 
     private fun glow(g: GuiGraphics, x: Float, y: Float, w: Float, h: Float, rgb: Int, order: Int) {
         val bands = if (order >= 5) 3 else 2
         val alphas = intArrayOf(0x90, 0x58, 0x28)
-        val pulse = if (bands == 3) 0.6f + 0.4f * ((sin(net.minecraft.Util.getMillis() / 300.0).toFloat() + 1f) / 2f) else 1f
+        val pulse = if (bands == 3) 0.6f + 0.4f * ((sin(Util.getMillis() / 300.0).toFloat() + 1f) / 2f) else 1f
         for (b in bands downTo 1) {
             val r = 1 + b * 2
             val a = (alphas[b - 1] * if (b == bands) pulse else 1f).toInt()
@@ -141,6 +148,7 @@ class BoosterRevealScreen(booster: ResourceLocation, pulled: List<ItemStack>) : 
 
     override fun render(graphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         super.render(graphics, mouseX, mouseY, partialTick)
+        if (cards.isEmpty()) return
         val (scale, positions) = layout()
         val cw = CardStyle.width * scale
         val ch = CardStyle.height * scale

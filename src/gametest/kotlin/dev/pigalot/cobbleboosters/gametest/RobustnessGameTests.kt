@@ -1,13 +1,20 @@
 package dev.pigalot.cobbleboosters.gametest
 
+import com.cobblemon.mod.common.Cobblemon
 import com.cobblemon.mod.common.api.battles.model.PokemonBattle
+import com.cobblemon.mod.common.api.pokemon.PokemonProperties
 import com.cobblemon.mod.common.battles.BattleBuilder
 import com.cobblemon.mod.common.battles.SuccessfulBattleStart
+import com.cobblemon.mod.common.battles.runner.ShowdownService
+import com.cobblemon.mod.common.battles.runner.graal.GraalShowdownService
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity
 import dev.pigalot.cobbleboosters.binder.BinderMenu
 import dev.pigalot.cobbleboosters.card.CardData
 import dev.pigalot.cobbleboosters.card.CardEffect
 import dev.pigalot.cobbleboosters.card.CardStatus
+import dev.pigalot.cobbleboosters.card.CustomCardKind
+import dev.pigalot.cobbleboosters.card.TrainerCardData
+import dev.pigalot.cobbleboosters.card.TrainerCardItem
 import dev.pigalot.cobbleboosters.collection.CollectionChunkPayload
 import dev.pigalot.cobbleboosters.collection.CollectionDeltaPayload
 import dev.pigalot.cobbleboosters.collection.CollectionMirror
@@ -33,6 +40,8 @@ import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.entity.ai.attributes.Attributes
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.component.ItemContainerContents
+import net.minecraft.world.level.GameType
+import net.minecraft.world.phys.Vec3
 import java.util.UUID
 import kotlin.math.abs
 
@@ -145,7 +154,7 @@ class RobustnessGameTests : FabricGameTest {
 
         // Party effects follow the same cache rules.
         helper.check(PartyCardEffects.forPlayer(player).isEmpty()) { "no item card yet" }
-        val itemCard = dev.pigalot.cobbleboosters.card.TrainerCardItem.create(parseId("strength_band"), dev.pigalot.cobbleboosters.card.CustomCardKind.ITEM)!!
+        val itemCard = TrainerCardItem.create(parseId("strength_band"), CustomCardKind.ITEM)!!
         binder.set(ModComponents.BINDER_CONTENTS, binderWith(4.0, itemCard).get(ModComponents.BINDER_CONTENTS)!!)
         helper.check(PartyCardEffects.forPlayer(player).containsKey(0)) { "item card seen at once" }
 
@@ -162,30 +171,30 @@ class RobustnessGameTests : FabricGameTest {
     private fun GameTestHelper.battleSetup(): Triple<ServerPlayer, PokemonEntity, String> {
         @Suppress("DEPRECATION") // vanilla marks the mock player "for tests only"
         val player = makeMockServerPlayerInLevel()
-        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL)
-        val party = com.cobblemon.mod.common.Cobblemon.storage.getParty(player)
+        player.setGameMode(GameType.SURVIVAL)
+        val party = Cobblemon.storage.getParty(player)
         party.clearParty()
-        val lead = com.cobblemon.mod.common.api.pokemon.PokemonProperties.parse("eevee level=50 ability=runaway").create()
+        val lead = PokemonProperties.parse("eevee level=50 ability=runaway").create()
         party.set(0, lead)
         val items = MutableList(BinderMenu.STORAGE) { ItemStack.EMPTY }
-        items[BinderMenu.ITEM_START] = dev.pigalot.cobbleboosters.card.TrainerCardItem.stack(
-            dev.pigalot.cobbleboosters.card.TrainerCardData(parseId("strength_band"), parseId("rare"), listOf(CardEffect(parseId("battle_atk"), 0.1))),
-            dev.pigalot.cobbleboosters.card.CustomCardKind.ITEM,
+        items[BinderMenu.ITEM_START] = TrainerCardItem.stack(
+            TrainerCardData(parseId("strength_band"), parseId("rare"), listOf(CardEffect(parseId("battle_atk"), 0.1))),
+            CustomCardKind.ITEM,
         )
         val binder = ItemStack(ModItems.BINDER).also {
             it.set(ModComponents.BINDER_CONTENTS, ItemContainerContents.fromItems(items))
             it.set(ModComponents.BINDER_TIER, "netherite")
         }
         AccessoriesCapability.get(player)!!.containers[ActiveCardEffects.SLOT]!!.accessories.setItem(0, binder)
-        val wild = com.cobblemon.mod.common.api.pokemon.PokemonProperties.parse("rattata level=5").createEntity(level)
-        wild.moveTo(absoluteVec(net.minecraft.world.phys.Vec3(1.5, 2.0, 1.5)))
+        val wild = PokemonProperties.parse("rattata level=5").createEntity(level)
+        wild.moveTo(absoluteVec(Vec3(1.5, 2.0, 1.5)))
         level.addFreshEntity(wild)
         return Triple(player, wild, lead.uuid.toString())
     }
 
     /** Removes the Pokémon a battle test put in the world: the wild one and any party Pokémon Cobblemon sent out. */
     private fun cleanUp(player: ServerPlayer, wild: PokemonEntity) {
-        for (p in com.cobblemon.mod.common.Cobblemon.storage.getParty(player)) p.entity?.discard()
+        for (p in Cobblemon.storage.getParty(player)) p.entity?.discard()
         wild.discard()
     }
 
@@ -206,8 +215,8 @@ class RobustnessGameTests : FabricGameTest {
 
     private fun showdownHas(vararg ids: String): Boolean {
         val js = "(function(k){const m=globalThis.cobbleBoostersCards; return !!m && k.some(id => m.has(id));})(${com.google.gson.Gson().toJson(ids.toList())})"
-        val service = com.cobblemon.mod.common.battles.runner.ShowdownService.service
-        val ctx = (service as com.cobblemon.mod.common.battles.runner.graal.GraalShowdownService).context
+        val service = ShowdownService.service
+        val ctx = (service as GraalShowdownService).context
         return ctx.eval("js", js).asBoolean()
     }
 

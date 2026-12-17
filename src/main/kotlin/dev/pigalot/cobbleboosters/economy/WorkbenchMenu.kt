@@ -1,5 +1,7 @@
 package dev.pigalot.cobbleboosters.economy
 
+import dev.pigalot.cobbleboosters.collection.CollectionStore
+import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.registry.ModItems
 import dev.pigalot.cobbleboosters.registry.ModMenus
 import io.netty.buffer.ByteBuf
@@ -157,7 +159,7 @@ class WorkbenchMenu(
             return true
         }
         val server = player as? ServerPlayer ?: return true
-        val economy = dev.pigalot.cobbleboosters.data.CardDataManager.economy
+        val economy = CardDataManager.economy
         val result: Outcome<*> = when (id) {
             BUTTON_DUST -> if (!allowed(Tab.DUST)) {
                 Outcome.Fail("disabled")
@@ -187,7 +189,7 @@ class WorkbenchMenu(
             } else {
                 val w = EconomyService.wallet(server)
                 w.autoDust = !w.autoDust
-                dev.pigalot.cobbleboosters.collection.CollectionStore.get(server.server).setDirty()
+                CollectionStore.get(server.server).setDirty()
                 Outcome.Ok(EconomyService.message(if (w.autoDust) "auto_dust.on" else "auto_dust.off"))
             }
             BUTTON_CRAFT_RANDOM -> if (!allowed(Tab.CRAFT)) Outcome.Fail("disabled") else output(server, EconomyService.craftRandom(server))

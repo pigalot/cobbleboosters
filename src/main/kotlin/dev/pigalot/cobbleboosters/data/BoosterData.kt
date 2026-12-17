@@ -1,8 +1,8 @@
 package dev.pigalot.cobbleboosters.data
 
+import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
-import com.google.gson.JsonParser
 import net.minecraft.resources.ResourceLocation
 
 /**
@@ -135,13 +135,7 @@ object BoosterGenerator {
     /** Returns (booster id, booster JSON) pairs ready for [BoosterDefinition.parse]. */
     fun expand(id: ResourceLocation, o: JsonObject, eggGroups: List<String>): List<Pair<ResourceLocation, JsonObject>> {
         val kind = o.get("for_each")?.asString ?: throw IllegalArgumentException("missing \"for_each\"")
-        val key = when (kind) {
-            "type" -> "type"
-            "generation" -> "generation"
-            "egg_group" -> "egg_group"
-            "label" -> "label"
-            else -> throw IllegalArgumentException("for_each must be type, generation, egg_group or label")
-        }
+        require(kind in setOf("type", "generation", "egg_group", "label")) { "for_each must be type, generation, egg_group or label" }
         val values = o.getAsJsonArray("values")?.map { it.asString.lowercase() } ?: defaultValues(kind, eggGroups)
         val template = o.getAsJsonObject("template") ?: JsonObject()
         val idFormat = o.get("id_format")?.asString ?: "${id.path}_%s"
@@ -151,9 +145,28 @@ object BoosterGenerator {
 
         return values.map { value ->
             val booster = template.deepCopy()
-            val own = JsonParser.parseString("""{"$key": ${if (kind == "generation") value else "\"$value\""}}""")
+            // Built as JSON objects, not text, so any value (quotes, backslashes) stays a plain string.
+            val own = JsonObject()
+            if (kind == "generation") {
+                own.addProperty(kind, value.toIntOrNull() ?: throw IllegalArgumentException("generation \"$value\" is not a number"))
+            } else {
+                own.addProperty(kind, value)
+            }
             val base: JsonElement? = template.get("species")
-            booster.add("species", if (base == null) own else JsonParser.parseString("""{"all_of": [$own, $base]}"""))
+            val species = if (base == null) {
+                own
+            } else {
+                JsonObject().also { all ->
+                    all.add(
+                        "all_of",
+                        JsonArray().also {
+                            it.add(own)
+                            it.add(base)
+                        }
+                    )
+                }
+            }
+            booster.add("species", species)
             if (!booster.has("name")) booster.addProperty("name", nameFormat.format(display(kind, value)))
             val color = colors[value] ?: if (kind == "type") TYPE_COLORS[value] else null
             if (color != null && !booster.has("color")) booster.addProperty("color", color)

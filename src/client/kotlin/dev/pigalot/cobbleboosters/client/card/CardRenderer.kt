@@ -2,19 +2,27 @@ package dev.pigalot.cobbleboosters.client.card
 
 import com.cobblemon.mod.common.api.pokemon.PokemonSpecies
 import com.mojang.blaze3d.vertex.PoseStack
+import dev.pigalot.cobbleboosters.CobbleBoosters
 import dev.pigalot.cobbleboosters.card.CardData
 import dev.pigalot.cobbleboosters.card.CardStatus
 import dev.pigalot.cobbleboosters.card.CardStatusText
 import dev.pigalot.cobbleboosters.card.CustomCardKind
 import dev.pigalot.cobbleboosters.card.TrainerCardData
+import dev.pigalot.cobbleboosters.card.TrainerCardItem
+import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
+import dev.pigalot.cobbleboosters.data.parseId
+import dev.pigalot.cobbleboosters.registry.ModComponents
+import net.minecraft.Util
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.renderer.MultiBufferSource
 import net.minecraft.client.renderer.RenderType
+import net.minecraft.locale.Language
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.util.FormattedCharSequence
+import net.minecraft.world.item.ItemStack
 
 /**
  * Draws a card face in *card pixel space*: origin top-left, x right, y down, [CardStyle.width] x [CardStyle.height].
@@ -136,13 +144,22 @@ object CardRenderer {
      * The foil shine: `textures/card/foil/<pattern>.png` (replaceable), tinted with the finish's colour and slowly
      * scrolling. Holo and cosmos shine on the art; reverse, etched and gold on the card around it.
      */
+    private val foilTextures = HashMap<String, ResourceLocation>()
+
+    private fun foilTexture(pattern: String): ResourceLocation = foilTextures.getOrPut(pattern) {
+        ResourceLocation.tryBuild(CobbleBoosters.MOD_ID, "textures/card/foil/$pattern.png")
+            ?: ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/foil/sweep.png")
+    }
+
     private fun foil(status: CardStatus, pose: PoseStack, buffers: MultiBufferSource, light: Int) {
         if (!status.isFoil) return
-        val type = dev.pigalot.cobbleboosters.data.CardDataManager.economy.foils[ResourceLocation.parse(status.foil)]
+        // parseId as on the server (a bare foil name means cobbleboosters:); a malformed id or pattern from data
+        // falls back to the plain sweep rather than throwing every frame.
+        val type = runCatching { parseId(status.foil) }.getOrNull()?.let { CardDataManager.economy.foils[it] }
         val pattern = type?.pattern ?: "sweep"
-        val texture = ResourceLocation.fromNamespaceAndPath("cobbleboosters", "textures/card/foil/$pattern.png")
+        val texture = foilTexture(pattern)
         val color = type?.color ?: 0xFFFFFF
-        val shift = (net.minecraft.Util.getMillis() % 4000L) / 4000f
+        val shift = (Util.getMillis() % 4000L) / 4000f
         val s = CardStyle
         val a = s.art
         val regions = when (pattern) {
@@ -286,7 +303,7 @@ object CardRenderer {
             val room = (rect.w / scale).toInt()
             val ellipsis = "..."
             val cut = font.substrByWidth(text, room - font.width(ellipsis))
-            val visual = net.minecraft.locale.Language.getInstance().getVisualOrder(cut)
+            val visual = Language.getInstance().getVisualOrder(cut)
             seq = FormattedCharSequence.composite(visual, Component.literal(ellipsis).withStyle(text.style).visualOrderText)
             drawnWidth = font.width(seq).toFloat()
         }
@@ -349,7 +366,15 @@ object CardRenderer {
         val name = style.name
         var numberW = 0f
         if (species != null) {
-            numberW = draw(t, Component.literal("#%03d".format(species.nationalPokedexNumber)), name, DIM, Align.RIGHT, maxScale = 0.5f)
+            numberW =
+                draw(
+                    t,
+                    Component.literal(String.format(java.util.Locale.ROOT, "#%03d", species.nationalPokedexNumber)),
+                    name,
+                    DIM,
+                    Align.RIGHT,
+                    maxScale = 0.5f
+                )
         }
         draw(t, species?.translatedName ?: Component.literal(card.species.path), Rect(name.x, name.y, name.w - numberW - 2f, name.h), style.textColor)
 
@@ -401,7 +426,7 @@ object CardRenderer {
     private fun fitRow(font: Font, text: Component, width: Int): FormattedCharSequence {
         if (font.width(text) <= width) return text.visualOrderText
         val cut = font.substrByWidth(text, width - font.width("..."))
-        return FormattedCharSequence.composite(net.minecraft.locale.Language.getInstance().getVisualOrder(cut), Component.literal("...").visualOrderText)
+        return FormattedCharSequence.composite(Language.getInstance().getVisualOrder(cut), Component.literal("...").visualOrderText)
     }
 
     /** A trainer, item or meta card's text: name; category heading; the description, wrapped (not in item frames). */
@@ -420,10 +445,10 @@ object CardRenderer {
         val t = Text(pose, buffers, font, light)
         val display = kind.display(card.trainer)
         val name = style.name
-        draw(t, dev.pigalot.cobbleboosters.card.TrainerCardItem.name(card.trainer, kind), Rect(name.x, name.y, name.w - 9f, name.h), style.textColor)
+        draw(t, TrainerCardItem.name(card.trainer, kind), Rect(name.x, name.y, name.w - 9f, name.h), style.textColor)
 
         val info = style.info
-        val category = dev.pigalot.cobbleboosters.card.TrainerCardItem.categoryText(display?.category ?: kind.defaultCategory)
+        val category = TrainerCardItem.categoryText(display?.category ?: kind.defaultCategory)
         draw(t, category.copy().withStyle { it.withColor(kindColor(kind)) }, Rect(info.x, info.y, info.w, 6f), style.textColor)
         raritySymbol(t, card.rarity)
         statusText(t, status)
@@ -432,7 +457,7 @@ object CardRenderer {
         val scale = 0.5f
         val lineH = 5f
         val lines = display?.description.orEmpty().flatMap {
-            font.split(dev.pigalot.cobbleboosters.card.TrainerCardItem.textOrKey(it), (info.w / scale).toInt())
+            font.split(TrainerCardItem.textOrKey(it), (info.w / scale).toInt())
         }
         val room = ((info.h - 8f) / lineH).toInt()
         lines.take(room).forEachIndexed { i, line ->
@@ -443,10 +468,10 @@ object CardRenderer {
     }
 
     /** Text for any card stack, for callers with a pose and buffers (world, preview, reveal). */
-    fun renderStackText(stack: net.minecraft.world.item.ItemStack, pose: PoseStack, buffers: MultiBufferSource, light: Int, detail: Boolean = true) {
+    fun renderStackText(stack: ItemStack, pose: PoseStack, buffers: MultiBufferSource, light: Int, detail: Boolean = true) {
         val font = Minecraft.getInstance().font
         val status = CardStatus.of(stack)
-        stack.get(dev.pigalot.cobbleboosters.registry.ModComponents.CARD)?.let { renderText(it, status, pose, buffers, font, light, detail) }
+        stack.get(ModComponents.CARD)?.let { renderText(it, status, pose, buffers, font, light, detail) }
         for (kind in CustomCardKind.entries) {
             stack.get(kind.component)?.let { renderTrainerText(it, kind, status, pose, buffers, font, light, detail) }
         }

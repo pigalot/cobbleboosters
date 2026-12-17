@@ -1,6 +1,7 @@
 package dev.pigalot.cobbleboosters.collection
 
 import dev.pigalot.cobbleboosters.data.parseId
+import dev.pigalot.cobbleboosters.registry.ModComponents
 import net.minecraft.core.UUIDUtil
 import net.minecraft.network.RegistryFriendlyByteBuf
 import net.minecraft.network.codec.ByteBufCodecs
@@ -181,7 +182,7 @@ class CollectionMirror {
          */
         fun fingerprint(items: List<ItemStack>): String {
             val text = items.joinToString("|") { stack ->
-                val card = stack.get(dev.pigalot.cobbleboosters.registry.ModComponents.CARD)
+                val card = stack.get(ModComponents.CARD)
                 if (card == null) stack.item.toString() else "${card.species}/${card.rarity}/${card.effects.joinToString(",") { "${it.effect}=${it.value}" }}"
             }
             return "%08x:%d".format(text.hashCode(), items.size)

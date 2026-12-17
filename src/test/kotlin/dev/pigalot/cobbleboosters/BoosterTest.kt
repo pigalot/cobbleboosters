@@ -5,6 +5,7 @@ import dev.pigalot.cobbleboosters.booster.BoosterOpener
 import dev.pigalot.cobbleboosters.booster.SpeciesEntry
 import dev.pigalot.cobbleboosters.booster.pokemonCards
 import dev.pigalot.cobbleboosters.booster.trainerCards
+import dev.pigalot.cobbleboosters.card.TrainerCardData
 import dev.pigalot.cobbleboosters.data.CardDataSet
 import dev.pigalot.cobbleboosters.data.SpeciesInfo
 import dev.pigalot.cobbleboosters.data.parseId
@@ -148,7 +149,7 @@ class BoosterTest {
         val researcher = set.trainerCards.getValue(parseId("researcher"))
         assertEquals("Supporter", researcher.category)
         repeat(50) { seed ->
-            val card = dev.pigalot.cobbleboosters.card.TrainerCardData.of(researcher)
+            val card = TrainerCardData.of(researcher)
             assertEquals(parseId("uncommon"), card.rarity)
             assertTrue(card.effects.single().value in 0.1..0.2)
         }

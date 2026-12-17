@@ -117,6 +117,46 @@ class ModConfig {
         var maxTotal = 60
     }
 
+    /**
+     * Replaces nulls (Gson writes `"x": null` into fields Kotlin thinks can't be null) and out-of-range numbers with
+     * defaults, logging each fix, so a hand-edited file can't break the server later.
+     */
+    @Suppress("SENSELESS_COMPARISON")
+    private fun sanitize(file: String) {
+        fun fix(what: String, why: String) = CobbleBoosters.LOGGER.error("{}: {} {}; using the default", file, what, why)
+        val defaults = ModConfig()
+        if (stacking == null) stacking = defaults.stacking.also { fix("stacking", "is missing") }
+        if (stacking.maxCards < 0) stacking.maxCards = 0.also { fix("stacking.max_cards", "is below 0") }
+        if (stacking.falloff !in 0.0..1.0) stacking.falloff = 1.0.also { fix("stacking.falloff", "must be between 0 and 1") }
+        if (perks == null) perks = defaults.perks.also { fix("perks", "is missing") }
+        if (perks.stacking == null || perks.stacking.lowercase() !in setOf("data", "sum", "highest")) {
+            perks.stacking = "data".also { fix("perks.stacking", "must be \"data\", \"sum\" or \"highest\"") }
+        }
+        if (perks.maxLevel < 0) perks.maxLevel = 0.also { fix("perks.max_level", "is below 0") }
+        if (perks.strength < 0) perks.strength = 1.0.also { fix("perks.strength", "is below 0") }
+        if (spawnLure == null) spawnLure = defaults.spawnLure.also { fix("spawn_lure", "is missing") }
+        with(spawnLure) {
+            if (maxActive < 0) maxActive = defaults.spawnLure.maxActive.also { fix("spawn_lure.max_active", "is below 0") }
+            if (cooldownSeconds < 1) cooldownSeconds = defaults.spawnLure.cooldownSeconds.also { fix("spawn_lure.cooldown_seconds", "is below 1") }
+            if (minDistance < 0) minDistance = defaults.spawnLure.minDistance.also { fix("spawn_lure.min_distance", "is below 0") }
+            if (maxTotal < 0) maxTotal = defaults.spawnLure.maxTotal.also { fix("spawn_lure.max_total", "is below 0") }
+        }
+        if (collection == null) collection = defaults.collection.also { fix("collection", "is missing") }
+        if (collection.personal == null) collection.personal = defaults.collection.personal.also { fix("collection.personal", "is missing") }
+        if (collection.team == null) collection.team = defaults.collection.team.also { fix("collection.team", "is missing") }
+        if (collection.personal.maxCards < 0) collection.personal.maxCards = 0.also { fix("collection.personal.max_cards", "is below 0") }
+        if (collection.team.maxCards < 0) collection.team.maxCards = 0.also { fix("collection.team.max_cards", "is below 0") }
+        if (itemCards == null) itemCards = defaults.itemCards.also { fix("item_cards", "is missing") }
+        if (binderTiers == null || binderTiers.values.all { it == null }) {
+            binderTiers = defaults.binderTiers.also { fix("binder_tiers", "is missing or empty") }
+        }
+        binderTiers.entries.removeIf { (id, tier) -> (tier == null).also { if (it) fix("binder_tiers.$id", "is null") } }
+        binderTiers.forEach { (id, tier) ->
+            if (tier.name == null) tier.name = id.also { fix("binder_tiers.$id.name", "is missing") }
+            if (tier.color == null) tier.color = "#8A5A34".also { fix("binder_tiers.$id.color", "is missing") }
+        }
+    }
+
     companion object {
         private val GSON = GsonBuilder().setPrettyPrinting().setFieldNamingStrategy { f ->
             f.name.replace(Regex("([A-Z])")) { "_" + it.value.lowercase() }
@@ -128,22 +168,14 @@ class ModConfig {
 
         fun load() {
             val path = FabricLoader.getInstance().configDir.resolve("${CobbleBoosters.MOD_ID}.json")
-            current = try {
-                if (Files.exists(path)) {
-                    Files.newBufferedReader(path).use { GSON.fromJson(it, ModConfig::class.java) } ?: ModConfig()
-                } else {
-                    ModConfig()
-                }
+            val read = try {
+                if (Files.exists(path)) Files.newBufferedReader(path).use { GSON.fromJson(it, ModConfig::class.java) } ?: ModConfig() else ModConfig()
             } catch (e: Exception) {
-                CobbleBoosters.LOGGER.error("Could not read {}, using defaults: {}", path, e.message)
-                ModConfig()
+                // Keep what was running (defaults on first start) and leave the admin's file alone so it can be fixed.
+                CobbleBoosters.LOGGER.error("Could not read {}, keeping the previous settings and not touching the file: {}", path, e.message)
+                return
             }
-            current.perks.stacking.lowercase().let { s ->
-                if (s !in setOf("data", "sum", "highest")) {
-                    CobbleBoosters.LOGGER.error("{}: perks.stacking must be \"data\", \"sum\" or \"highest\", not \"{}\"; using \"data\"", path, s)
-                    current.perks.stacking = "data"
-                }
-            }
+            current = read.also { it.sanitize(path.toString()) }
             // Write back so new fields appear in the file with their defaults.
             runCatching { Files.writeString(path, GSON.toJson(current)) }
                 .onFailure { CobbleBoosters.LOGGER.warn("Could not write {}: {}", path, it.message) }

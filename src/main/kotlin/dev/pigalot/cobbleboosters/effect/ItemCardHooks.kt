@@ -32,12 +32,7 @@ object ItemCardHooks {
     private val cosmetics = WeakHashMap<ServerPlayer, Cosmetics>()
 
     fun register() {
-        CobblemonEvents.EXPERIENCE_GAINED_EVENT_PRE.subscribe(Priority.NORMAL) { event ->
-            safely {
-                val bonus = PartyCardEffects.sum(PartyCardEffects.forPokemon(event.pokemon), EffectTypes.POKEMON_EXPERIENCE)
-                if (bonus != 0.0) event.experience = (event.experience * (1 + bonus)).roundToInt().coerceAtLeast(0)
-            }
-        }
+        // The item card EXP bonus is applied with the binder's in CobblemonHooks, so the two round once together.
 
         // Exp. Share for one Pokémon: when a party member gains battle EXP, the carded Pokémon gets a share.
         CobblemonEvents.EXPERIENCE_GAINED_EVENT_POST.subscribe(Priority.NORMAL) { event ->

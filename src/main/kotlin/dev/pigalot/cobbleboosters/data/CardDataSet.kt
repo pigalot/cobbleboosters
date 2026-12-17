@@ -4,6 +4,7 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import dev.pigalot.cobbleboosters.CobbleBoosters
 import dev.pigalot.cobbleboosters.data.SpeciesSelector.Companion.selector
+import dev.pigalot.cobbleboosters.effect.EffectTypes
 import net.minecraft.resources.ResourceLocation
 
 /** Parses an id; a bare name gets the `cobbleboosters` namespace. */
@@ -73,6 +74,8 @@ data class EffectDefinition(
     val values: Map<ResourceLocation, Double> = emptyMap(),
     /** Rounding step (null: 0.25% for percent effects, 0.05 for flat ones). */
     val step: Double? = null,
+    /** Optional `elemental_type` (lower case): the effect only counts for Pokémon of that type. */
+    val elementalType: String? = null,
 ) {
     /** Whether the definition gives values (rather than leaving them to legacy pool ranges). */
     val hasValues: Boolean get() = value != null || values.isNotEmpty()
@@ -86,9 +89,6 @@ data class EffectDefinition(
         // Clean up float error (0.0025 * 3 = 0.007500000000000001).
         return Math.round(steps * s * 1_000_000) / 1_000_000.0
     }
-
-    /** Optional `elemental_type` parameter shared by the Cobblemon effect types. */
-    val elementalType: String? get() = params.get("elemental_type")?.asString?.lowercase()
 
     companion object {
         fun parse(id: ResourceLocation, o: JsonObject): EffectDefinition {
@@ -106,6 +106,10 @@ data class EffectDefinition(
                 value = o.get("value")?.asDouble,
                 values = o.getAsJsonObject("values")?.entrySet()?.associate { (k, v) -> parseId(k) to v.asDouble } ?: emptyMap(),
                 step = o.get("step")?.asDouble?.also { require(it > 0) { "step must be above 0" } },
+                elementalType = o.get("elemental_type")?.let { t ->
+                    require(t.isJsonPrimitive && t.asJsonPrimitive.isString) { "elemental_type must be one type name, like \"fire\"" }
+                    t.asString.lowercase()
+                },
             )
         }
     }
@@ -210,7 +214,8 @@ class CardDataSet(
                         f(id, o)
                     } catch (e: Skipped) {
                         skipped += "$kind $id"
-                        skippedIds += id
+                        // Only effects and perks are referred to by other files.
+                        if (kind == "effect" || kind == "perk") skippedIds += id
                         null
                     } catch (e: Exception) {
                         errors += "$kind $id: ${e.message}"
@@ -240,7 +245,7 @@ class CardDataSet(
             fun perkFits(id: ResourceLocation, pokemon: Boolean): String? {
                 val perk = perks[id] ?: return null
                 val wrong = perk.levels.flatMap { it.keys }.toSet().filter { e ->
-                    effects[e]?.let { dev.pigalot.cobbleboosters.effect.EffectTypes.isPokemonEffect(it.type) } != pokemon
+                    effects[e]?.let { EffectTypes.isPokemonEffect(it.type) } != pokemon
                 }
                 if (wrong.isEmpty()) return null
                 val kind = if (pokemon) "item cards (Pokémon effects only)" else "Pokémon and trainer cards (player effects only)"

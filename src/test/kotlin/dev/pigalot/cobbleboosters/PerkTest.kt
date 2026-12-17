@@ -9,6 +9,7 @@ import dev.pigalot.cobbleboosters.data.CardDataSet
 import dev.pigalot.cobbleboosters.data.SpeciesInfo
 import dev.pigalot.cobbleboosters.data.parseId
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
+import dev.pigalot.cobbleboosters.effect.WildHooks
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -97,9 +98,9 @@ class PerkTest {
     @Test
     fun `an expected count of rolls averages out`() {
         val random = Random(7)
-        assertEquals(0, dev.pigalot.cobbleboosters.effect.WildHooks.rolls(0.0, random))
-        assertEquals(2, dev.pigalot.cobbleboosters.effect.WildHooks.rolls(2.0, random))
-        val mean = (1..10_000).sumOf { dev.pigalot.cobbleboosters.effect.WildHooks.rolls(1.3, random) } / 10_000.0
+        assertEquals(0, WildHooks.rolls(0.0, random))
+        assertEquals(2, WildHooks.rolls(2.0, random))
+        val mean = (1..10_000).sumOf { WildHooks.rolls(1.3, random) } / 10_000.0
         assertEquals(1.3, mean, 0.03)
     }
 

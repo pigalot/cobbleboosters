@@ -2,6 +2,7 @@ package dev.pigalot.cobbleboosters.card
 
 import com.mojang.serialization.Codec
 import com.mojang.serialization.codecs.RecordCodecBuilder
+import dev.pigalot.cobbleboosters.effect.Perks
 import io.netty.buffer.ByteBuf
 import net.minecraft.network.codec.ByteBufCodecs
 import net.minecraft.network.codec.StreamCodec
@@ -10,7 +11,7 @@ import net.minecraft.resources.ResourceLocation
 /** An effect on a card and its value (the value comes from data; see CardValues). */
 data class CardEffect(val effect: ResourceLocation, val value: Double) {
     /** Whether this is a perk (value = level) rather than a plain effect. */
-    val isPerk: Boolean get() = dev.pigalot.cobbleboosters.effect.Perks.isPerk(effect)
+    val isPerk: Boolean get() = Perks.isPerk(effect)
 
     /** This effect with its value times [m] (grade, finish, shiny); a perk keeps its level. */
     fun scaled(m: Double): CardEffect = if (m == 1.0 || isPerk) this else CardEffect(effect, value * m)

@@ -7,6 +7,7 @@ import dev.ftb.mods.ftbteams.data.TeamManagerImpl
 import dev.pigalot.cobbleboosters.binder.BinderMenu
 import dev.pigalot.cobbleboosters.binder.BinderOpenData
 import dev.pigalot.cobbleboosters.card.CardData
+import dev.pigalot.cobbleboosters.collection.CollectionActionPayload
 import dev.pigalot.cobbleboosters.collection.CollectionService
 import dev.pigalot.cobbleboosters.collection.CollectionStore
 import dev.pigalot.cobbleboosters.collection.TeamLookup
@@ -89,7 +90,7 @@ class FtbTeamsGameTests : FabricGameTest {
         val menu = BinderMenu.server(1, b.inventory, book, 0, data)
         b.containerMenu = menu
         val pikachu = store.list(team.id, true).first { it.get(ModComponents.CARD)!!.species.path == "pikachu" }
-        CollectionService.handle(b, dev.pigalot.cobbleboosters.collection.CollectionActionPayload(0, true, 0, pikachu))
+        CollectionService.handle(b, CollectionActionPayload(0, true, 0, pikachu))
         helper.check(menu.carried.get(ModComponents.CARD)?.species?.path == "pikachu") { "B now holds A's card" }
         helper.check(store.list(team.id, true).size == 1) { "one card left in the team section" }
         b.containerMenu = b.inventoryMenu

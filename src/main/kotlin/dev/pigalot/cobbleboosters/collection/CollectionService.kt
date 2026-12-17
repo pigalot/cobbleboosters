@@ -3,12 +3,16 @@ package dev.pigalot.cobbleboosters.collection
 import dev.pigalot.cobbleboosters.binder.BinderMenu
 import dev.pigalot.cobbleboosters.binder.BinderTiers
 import dev.pigalot.cobbleboosters.card.CardEffect
+import dev.pigalot.cobbleboosters.card.CardStatus
 import dev.pigalot.cobbleboosters.config.ModConfig
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.parseId
+import dev.pigalot.cobbleboosters.economy.EconomyService
+import dev.pigalot.cobbleboosters.economy.PokemonCard
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking
 import net.minecraft.network.RegistryFriendlyByteBuf
 import net.minecraft.network.codec.ByteBufCodecs
@@ -69,7 +73,7 @@ object CollectionService {
         PayloadTypeRegistry.playS2C().register(CollectionChunkPayload.TYPE, CollectionChunkPayload.STREAM_CODEC)
         PayloadTypeRegistry.playS2C().register(CollectionDeltaPayload.TYPE, CollectionDeltaPayload.STREAM_CODEC)
         PayloadTypeRegistry.playS2C().register(BinderSummaryPayload.TYPE, BinderSummaryPayload.STREAM_CODEC)
-        net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register { handler, _ -> forget(handler.player.uuid) }
+        ServerPlayConnectionEvents.DISCONNECT.register { handler, _ -> forget(handler.player.uuid) }
         ServerPlayNetworking.registerGlobalReceiver(CollectionActionPayload.TYPE) { payload, context ->
             val player = context.player()
             context.server().execute { handle(player, payload) }
@@ -101,7 +105,7 @@ object CollectionService {
         val list = list(player, team) ?: return stack
         // Auto-dust: spare plain copies are dusted instead of stored (player setting, if the economy allows it).
         if (autoDusts(player, stack, list)) {
-            val economy = dev.pigalot.cobbleboosters.economy.EconomyService
+            val economy = EconomyService
             val gained = economy.dust(player, listOf(stack))
             if (gained > 0) {
                 economy.sendWallet(player, economy.message("auto_dusted", listOf(gained)))
@@ -120,33 +124,38 @@ object CollectionService {
     }
 
     private fun autoDusts(player: ServerPlayer, stack: ItemStack, section: List<ItemStack>): Boolean {
-        val economy = dev.pigalot.cobbleboosters.economy.EconomyService
+        val economy = EconomyService
         if (!CardDataManager.economy.autoDustAllowed || !economy.wallet(player).autoDust) return false
         val card = stack.get(ModComponents.CARD) ?: return false
-        val incoming = dev.pigalot.cobbleboosters.economy.PokemonCard(card, dev.pigalot.cobbleboosters.card.CardStatus.of(stack))
+        val incoming = PokemonCard(card, CardStatus.of(stack))
         return economy.rules().autoDust(incoming, section.mapNotNull { it.get(ModComponents.CARD) })
+    }
+
+    /** A full copy of both sections, at most once a second per player however often a client causes one. */
+    private fun throttledResync(player: ServerPlayer) {
+        val now = player.server.tickCount
+        if (now - (lastResync[player.uuid] ?: Int.MIN_VALUE / 2) < 20) return
+        lastResync[player.uuid] = now
+        sync(player, force = true)
     }
 
     /** Applies a collection action from [player] (who must have a binder open). Public for game tests. */
     fun handle(player: ServerPlayer, payload: CollectionActionPayload) {
         val menu = player.containerMenu as? BinderMenu ?: return
         if (!menu.data.cabinet && !menu.data.collectionTab) return
+        // As vanilla does for clicks and buttons: the menu must still be usable (binder still held, block in reach).
+        if (!player.isAlive || !menu.stillValid(player)) return
         when (payload.action) {
-            CollectionActionPayload.RESYNC -> {
-                // At most one full copy per second per player, however often a client asks.
-                val now = player.server.tickCount
-                if (now - (lastResync[player.uuid] ?: Int.MIN_VALUE / 2) < 20) return
-                lastResync[player.uuid] = now
-                sync(player, force = true)
-            }
+            CollectionActionPayload.RESYNC -> throttledResync(player)
             CollectionActionPayload.TAKE -> {
-                val list = list(player, payload.team) ?: return
+                // A section that is gone (turned off, team left) gets a fresh copy so the client stops showing it.
+                val list = list(player, payload.team) ?: return throttledResync(player)
                 // The client's index may be stale (a teammate changed the list): fall back to finding the same card.
                 var i = payload.index
                 if (i !in list.indices || !ItemStack.isSameItemSameComponents(list[i], payload.expect)) {
                     i = list.indexOfFirst { ItemStack.isSameItemSameComponents(it, payload.expect) }
                 }
-                if (i < 0) return sync(player, force = true)
+                if (i < 0) return throttledResync(player)
                 val card = list.removeAt(i)
                 changed(player, payload.team, CollectionDeltaPayload.REMOVE, i, ItemStack.EMPTY)
                 if (menu.carried.isEmpty) {
@@ -251,7 +260,7 @@ object CollectionService {
     private val NO_TEAM = UUID(0, 0)
 
     /** Totals and counts for the binder being viewed (whether or not it is worn). */
-    fun sendSummary(player: ServerPlayer, binder: net.minecraft.world.item.ItemStack) {
+    fun sendSummary(player: ServerPlayer, binder: ItemStack) {
         if (!ServerPlayNetworking.canSend(player, BinderSummaryPayload.TYPE)) return
         val tier = BinderTiers.of(binder)
         val items = BinderMenu.contents(binder)

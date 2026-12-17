@@ -14,6 +14,8 @@ import dev.pigalot.cobbleboosters.binder.BinderLayout.RIGHT_W
 import dev.pigalot.cobbleboosters.binder.BinderLayout.RIGHT_X
 import dev.pigalot.cobbleboosters.binder.BinderLayout.TOP
 import dev.pigalot.cobbleboosters.binder.BinderMenu
+import dev.pigalot.cobbleboosters.binder.BinderTiers
+import dev.pigalot.cobbleboosters.card.CardStatusText
 import dev.pigalot.cobbleboosters.client.card.CardStyle
 import dev.pigalot.cobbleboosters.client.card.ModelArtBaker
 import dev.pigalot.cobbleboosters.client.ui.Canvas
@@ -27,6 +29,8 @@ import dev.pigalot.cobbleboosters.client.ui.Shape
 import dev.pigalot.cobbleboosters.collection.CollectionActionPayload
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
+import dev.pigalot.cobbleboosters.economy.BinderAddon
+import dev.pigalot.cobbleboosters.economy.BinderAddonItem
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
 import dev.pigalot.cobbleboosters.effect.Perks
 import dev.pigalot.cobbleboosters.registry.ModComponents
@@ -169,8 +173,8 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
     }
 
     /** Every add-on, cheapest binder tier first, then by name. */
-    private fun addonsInOrder(): List<dev.pigalot.cobbleboosters.economy.BinderAddon> {
-        val tiers = dev.pigalot.cobbleboosters.binder.BinderTiers.all().map { it.id }
+    private fun addonsInOrder(): List<BinderAddon> {
+        val tiers = BinderTiers.all().map { it.id }
         return CardDataManager.economy.addons.values.sortedWith(compareBy({ a -> a.minTier?.let { tiers.indexOf(it) } ?: -1 }, { it.name }))
     }
 
@@ -744,7 +748,7 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         val fitted = fittedAddons().toSet()
         titleAndCount(g, "Add-ons", RIGHT_X + 15, ay + 5, "${all.count { it.id in fitted }}/${all.size}", RIGHT_X + RIGHT_W - 6, ay + 5, s)
         all.forEachIndexed { i, a ->
-            val name = dev.pigalot.cobbleboosters.economy.BinderAddonItem.name(a.id).string
+            val name = BinderAddonItem.name(a.id).string
             val have = a.id in fitted
             label(g, fit(name, RIGHT_W - 20, s), RIGHT_X + 15, ay + 17 + i * 9, if (have) Palette.WHITE else 0xFF4E4E4E.toInt(), s, shadow = have)
         }
@@ -763,7 +767,7 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         g.pose().popPose()
     }
 
-    private fun effectColor(id: ResourceLocation): Int = dev.pigalot.cobbleboosters.card.CardStatusText.effectColor(id) or (0xFF shl 24)
+    private fun effectColor(id: ResourceLocation): Int = CardStatusText.effectColor(id) or (0xFF shl 24)
 
     private fun collectionLabels(g: GuiGraphics, s: Float) {
         label(g, bold("Collection"), LEFT_X + 17, BODY + 6, Palette.WHITE, s)
@@ -877,7 +881,9 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
 
     private fun visibleEntries(): List<Pair<Int, ItemStack>> {
         val per = GRID_COLS * GRID_ROWS
-        return ClientCollection.filtered(menu.teamSection).drop(ClientCollection.page * per).take(per)
+        val all = ClientCollection.filtered(menu.teamSection)
+        val from = (ClientCollection.page * per).coerceIn(0, all.size)
+        return all.subList(from, minOf(all.size, from + per))
     }
 
     // ---- input --------------------------------------------------------------------------------------------------------
@@ -943,7 +949,7 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         val mx = x - leftPos
         val my = y - topPos
         if (tab == BinderMenu.Tab.COLLECTION && mx >= CENTRE_X && mx < CENTRE_X + CENTRE_W && my >= FRAME_Y && my < FRAME_BOTTOM) {
-            ClientCollection.page = maxOf(0, ClientCollection.page - sy.toInt().coerceIn(-1, 1))
+            ClientCollection.page = maxOf(0, ClientCollection.page - kotlin.math.sign(sy).toInt())
             return true
         }
         if (tab == BinderMenu.Tab.BINDER && mx >= CENTRE_X && mx < CENTRE_X + CENTRE_W && my >= FRAME_Y && my < FRAME_BOTTOM) {

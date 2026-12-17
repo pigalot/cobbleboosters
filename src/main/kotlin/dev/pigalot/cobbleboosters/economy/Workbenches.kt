@@ -6,9 +6,11 @@ import dev.pigalot.cobbleboosters.binder.BinderOpenData
 import dev.pigalot.cobbleboosters.collection.CollectionService
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.registry.ModComponents
+import dev.pigalot.cobbleboosters.registry.ModItems
 import net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerFactory
 import net.minecraft.ChatFormatting
 import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.level.ServerPlayer
@@ -77,7 +79,7 @@ object Workbenches {
 /** Base for our two facing blocks. */
 abstract class FacingBlock(properties: Properties) : HorizontalDirectionalBlock(properties) {
     init {
-        registerDefaultState(stateDefinition.any().setValue(FACING, net.minecraft.core.Direction.NORTH))
+        registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH))
     }
 
     override fun createBlockStateDefinition(builder: StateDefinition.Builder<Block, BlockState>) {
@@ -152,6 +154,6 @@ class BinderAddonItem(properties: Properties) : Item(properties) {
         }
 
         fun stack(id: ResourceLocation): ItemStack =
-            ItemStack(dev.pigalot.cobbleboosters.registry.ModItems.BINDER_ADDON).also { it.set(ModComponents.BINDER_ADDON, id) }
+            ItemStack(ModItems.BINDER_ADDON).also { it.set(ModComponents.BINDER_ADDON, id) }
     }
 }

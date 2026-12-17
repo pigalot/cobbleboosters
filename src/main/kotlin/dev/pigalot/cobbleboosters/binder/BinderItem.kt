@@ -2,6 +2,8 @@ package dev.pigalot.cobbleboosters.binder
 
 import dev.pigalot.cobbleboosters.card.CardStatusText
 import dev.pigalot.cobbleboosters.collection.CollectionService
+import dev.pigalot.cobbleboosters.config.ModConfig
+import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.economy.EconomyService
 import dev.pigalot.cobbleboosters.economy.WorkbenchOpenData
@@ -53,7 +55,7 @@ class BinderItem(properties: Properties) : Item(properties) {
             tooltip += CardStatusText.field("tooltip.cobbleboosters.binder.trainers", Component.literal("$trainers/${display.trainerSlots}"))
             tooltip += CardStatusText.field("tooltip.cobbleboosters.binder.items", Component.literal("$itemCards/${display.itemSlots}"))
         }
-        val addons = dev.pigalot.cobbleboosters.data.CardDataManager.economy.addons
+        val addons = CardDataManager.economy.addons
         val fitted = stack.getOrDefault(ModComponents.BINDER_ADDONS, emptyList())
         if (fitted.isNotEmpty()) tooltip += CardStatusText.divider()
         for (id in fitted) {
@@ -66,7 +68,7 @@ class BinderItem(properties: Properties) : Item(properties) {
     companion object {
         /** Workbench actions this binder's Workshop offers (add-on unlocks, or all with the config switch). */
         fun workshopActions(stack: ItemStack): List<String> =
-            if (dev.pigalot.cobbleboosters.config.ModConfig.current.collection.workshopWithoutAddons) {
+            if (ModConfig.current.collection.workshopWithoutAddons) {
                 WorkbenchOpenData.ALL
             } else {
                 EconomyService.unlocks(stack).let { u -> WorkbenchOpenData.ALL.filter { it in u } }
@@ -88,13 +90,15 @@ class BinderItem(properties: Properties) : Item(properties) {
          */
         fun open(player: ServerPlayer, stack: ItemStack, slot: Int) {
             val holds: (Player) -> Boolean = if (slot == WORN) {
-                { p -> !p.isRemoved && ActiveCardEffects.wornBinder(p) === stack }
+                { p -> !p.isRemoved && !stack.isEmpty && ActiveCardEffects.wornBinder(p) === stack }
             } else {
-                { p -> !p.isRemoved && p.inventory.getItem(slot) === stack }
+                // Not empty as well as the same instance: dropping or clearing the slot leaves this instance at count
+                // 0 in place (its cards went with the dropped copy), and the menu must not stay open on it.
+                { p -> !p.isRemoved && !stack.isEmpty && p.inventory.getItem(slot) === stack }
             }
             val tier = BinderTiers.of(stack)
             val team = CollectionService.teamFor(player)
-            val config = dev.pigalot.cobbleboosters.config.ModConfig.current.collection
+            val config = ModConfig.current.collection
             val unlocks = EconomyService.unlocks(stack)
             val workshopActions = workshopActions(stack)
             val data = BinderOpenData(

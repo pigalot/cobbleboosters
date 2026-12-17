@@ -1,8 +1,11 @@
 package dev.pigalot.cobbleboosters.effect
 
+import dev.pigalot.cobbleboosters.CobbleBoosters
 import dev.pigalot.cobbleboosters.binder.BinderItem
 import dev.pigalot.cobbleboosters.binder.BinderMenu
+import dev.pigalot.cobbleboosters.binder.BinderTiers
 import dev.pigalot.cobbleboosters.card.CardData
+import dev.pigalot.cobbleboosters.card.CardStatus
 import dev.pigalot.cobbleboosters.card.TrainerCardData
 import dev.pigalot.cobbleboosters.config.ModConfig
 import dev.pigalot.cobbleboosters.data.CardDataManager
@@ -22,7 +25,6 @@ import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.ItemStack
 import java.util.WeakHashMap
 import kotlin.math.abs
-import kotlin.math.floor
 import kotlin.math.pow
 import kotlin.math.sign
 
@@ -48,6 +50,8 @@ object ActiveCardEffects {
         val totals: Map<ResourceLocation, Double>,
         val modifiers: List<Pair<Holder<Attribute>, ResourceLocation>>,
         val mobEffects: Map<Holder<MobEffect>, Int>,
+        /** Set after a reload: rebuild even if the new totals happen to equal [totals]. */
+        val stale: Boolean = false,
     ) {
         /** [totals] grouped by effect type, built once, so hooks only look at the effects of their own type. */
         val byType: Map<ResourceLocation, List<Pair<EffectDefinition, Double>>> by lazy {
@@ -62,9 +66,13 @@ object ActiveCardEffects {
         // Each player on their own tick of the second (TickSpread), not everyone on one tick.
         ServerTickEvents.END_SERVER_TICK.register { server ->
             for (player in server.playerList.players) {
-                if (TickSpread.isTurn(player, server.tickCount, INTERVAL_TICKS)) {
+                if (!TickSpread.isTurn(player, server.tickCount, INTERVAL_TICKS)) continue
+                // One player's bad data must not stop the others' effects or break the server tick.
+                try {
                     update(player)
                     WildHooks.tickRepair(player, INTERVAL_TICKS / 20.0)
+                } catch (e: Exception) {
+                    CobbleBoosters.LOGGER.warn("Card effects failed for {}: {}", player.scoreboardName, e.toString())
                 }
             }
         }
@@ -87,7 +95,7 @@ object ActiveCardEffects {
     /** Forces every player's effects to be rebuilt on the next check (after /reload). */
     fun invalidateAll() {
         generation++
-        states.entries.forEach { it.setValue(State(emptyMap(), it.value.modifiers, it.value.mobEffects)) }
+        states.entries.forEach { it.setValue(State(emptyMap(), it.value.modifiers, it.value.mobEffects, stale = true)) }
     }
 
     /** Goes up on every data reload, so cached results from old data are never reused. */
@@ -120,7 +128,7 @@ object ActiveCardEffects {
         val data = CardDataManager.data
         val totals = currentTotals(player)
         val old = states[player]
-        if (old != null && old.totals == totals) {
+        if (old != null && !old.stale && old.totals == totals) {
             refreshMobEffects(player, old.mobEffects)
             return
         }
@@ -142,7 +150,7 @@ object ActiveCardEffects {
                 }
                 EffectTypes.MOB_EFFECT -> {
                     val effect = runCatching { EffectTypes.mobEffect(def) }.getOrNull() ?: continue
-                    val level = floor(value + 1e-9).toInt()
+                    val level = Perks.level(value)
                     if (level >= 1) mobEffects.merge(effect, level - 1, ::maxOf)
                 }
             }
@@ -152,11 +160,17 @@ object ActiveCardEffects {
         states[player] = State(totals, modifiers, mobEffects)
     }
 
+    /**
+     * Whether [instance] is one we applied: ambient, no particles, our level. Beacons and conduits are ambient too, but
+     * show particles, so theirs are left alone.
+     */
+    private fun isOurs(instance: MobEffectInstance, amplifier: Int) = instance.isAmbient && !instance.isVisible && instance.amplifier == amplifier
+
     /** (Re)applies our potion effects unless the player has a stronger or longer one of their own. */
     private fun refreshMobEffects(player: ServerPlayer, effects: Map<Holder<MobEffect>, Int>) {
         for ((effect, amplifier) in effects) {
             val existing = player.getEffect(effect)
-            val ours = existing == null || (existing.isAmbient && existing.amplifier == amplifier)
+            val ours = existing == null || isOurs(existing, amplifier)
             if (existing != null && !ours) continue
             if (existing != null && existing.duration > EFFECT_REFRESH_BELOW) continue
             player.addEffect(MobEffectInstance(effect, EFFECT_DURATION, amplifier, true, false, true))
@@ -165,7 +179,7 @@ object ActiveCardEffects {
 
     private fun removeOurEffect(player: ServerPlayer, effect: Holder<MobEffect>, amplifier: Int) {
         val existing = player.getEffect(effect) ?: return
-        if (existing.isAmbient && existing.amplifier == amplifier && existing.duration <= EFFECT_DURATION) {
+        if (isOurs(existing, amplifier) && existing.duration <= EFFECT_DURATION) {
             player.removeEffect(effect)
         }
     }
@@ -180,16 +194,16 @@ object ActiveCardEffects {
     /** Pokémon cards in the binder's pockets (only as many pages as its tier has), with grade/foil/shiny applied. */
     fun cards(binder: ItemStack): List<CardData> {
         val items = BinderMenu.contents(binder)
-        val tier = dev.pigalot.cobbleboosters.binder.BinderTiers.of(binder)
-        return (0 until tier.pockets).mapNotNull { dev.pigalot.cobbleboosters.card.CardStatus.effectiveCard(items[BinderMenu.POCKET_START + it]) }
+        val tier = BinderTiers.of(binder)
+        return (0 until tier.pockets).mapNotNull { CardStatus.effectiveCard(items[BinderMenu.POCKET_START + it]) }
     }
 
     /** Trainer cards in the binder's trainer slots (as many as its tier has). */
     fun trainerCards(binder: ItemStack): List<TrainerCardData> {
         val items = BinderMenu.contents(binder)
-        val tier = dev.pigalot.cobbleboosters.binder.BinderTiers.of(binder)
+        val tier = BinderTiers.of(binder)
         return (0 until tier.trainerSlots).mapNotNull {
-            dev.pigalot.cobbleboosters.card.CardStatus.effectiveCustom(items[BinderMenu.TRAINER_START + it], ModComponents.TRAINER_CARD)
+            CardStatus.effectiveCustom(items[BinderMenu.TRAINER_START + it], ModComponents.TRAINER_CARD)
         }
     }
 

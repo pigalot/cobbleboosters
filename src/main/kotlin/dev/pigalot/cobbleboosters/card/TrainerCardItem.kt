@@ -1,13 +1,19 @@
 package dev.pigalot.cobbleboosters.card
 
+import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
+import dev.pigalot.cobbleboosters.economy.EconomyService
 import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
+import net.minecraft.world.InteractionHand
+import net.minecraft.world.InteractionResultHolder
+import net.minecraft.world.entity.player.Player
 import net.minecraft.world.inventory.tooltip.TooltipComponent
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.TooltipFlag
+import net.minecraft.world.level.Level
 import java.util.Optional
 
 /**
@@ -23,9 +29,8 @@ class TrainerCardItem(properties: Properties, val kind: CustomCardKind = CustomC
     }
 
     /** Sneak + use: lock or unlock the card (locked cards can't be dusted, merged or traded up). */
-    override fun use(level: net.minecraft.world.level.Level, player: net.minecraft.world.entity.player.Player, hand: net.minecraft.world.InteractionHand):
-        net.minecraft.world.InteractionResultHolder<ItemStack> =
-        dev.pigalot.cobbleboosters.economy.EconomyService.useLock(level, player, hand) ?: super.use(level, player, hand)
+    override fun use(level: Level, player: Player, hand: InteractionHand): InteractionResultHolder<ItemStack> =
+        EconomyService.useLock(level, player, hand) ?: super.use(level, player, hand)
 
     override fun getTooltipImage(stack: ItemStack): Optional<TooltipComponent> =
         Optional.ofNullable(stack.get(kind.component)?.let { TrainerCardTooltipData(it, kind, CardStatus.of(stack)) })
@@ -50,11 +55,11 @@ class TrainerCardItem(properties: Properties, val kind: CustomCardKind = CustomC
         if (!CardStatusText.previewShown() && kind != CustomCardKind.META) {
             display?.description?.forEach { tooltip += textOrKey(it).copy().withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC) }
         }
-        val lines = CardStatusText.effectLines(CardValues.custom(data).effects, stack) { effect, line ->
+        val lines = CardStatusText.effectLines(CardValues.custom(data, kind).effects, stack) { effect, line ->
             line.withStyle { it.withColor(CardStatusText.effectColor(effect.effect)) }
         }.toMutableList()
         if (kind == CustomCardKind.META) {
-            dev.pigalot.cobbleboosters.data.CardDataManager.economy.metaCards[data.trainer]?.let { meta ->
+            CardDataManager.economy.metaCards[data.trainer]?.let { meta ->
                 val action = Component.translatable(
                     "cobbleboosters.meta_action.${meta.action}",
                     meta.steps,

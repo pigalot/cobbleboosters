@@ -11,6 +11,7 @@ import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.data.DropDelivery
 import dev.pigalot.cobbleboosters.data.DropTrigger
 import dev.pigalot.cobbleboosters.data.EffectDefinition
+import dev.pigalot.cobbleboosters.economy.CardFinishes
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
 import dev.pigalot.cobbleboosters.effect.EffectTypes
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents
@@ -94,7 +95,7 @@ object CardDrops {
             dropped += card
             // A shiny Pokémon gives a shiny card (economy `shiny.from_shiny_catch`); otherwise the normal shiny roll.
             val shiny = if (pokemon.shiny && CardDataManager.economy.shiny.fromShinyCatch) true else null
-            val stack = dev.pigalot.cobbleboosters.economy.CardFinishes.pokemonStack(card, random, shiny)
+            val stack = CardFinishes.pokemonStack(card, random, shiny)
             deliver(player, stack, if (rule.delivery == DropDelivery.GROUND) at else null)
             val rarityName = CardDisplayRegistry.rarityName(card.rarity).withStyle { it.withColor(CardDisplayRegistry.rarity(card.rarity)?.color ?: 0xFFFFFF) }
             player.displayClientMessage(Component.translatable("message.cobbleboosters.card_drop", species.translatedName, rarityName), true)

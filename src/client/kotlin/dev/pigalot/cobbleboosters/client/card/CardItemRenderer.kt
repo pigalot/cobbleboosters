@@ -1,11 +1,13 @@
 package dev.pigalot.cobbleboosters.client.card
 
 import com.mojang.blaze3d.vertex.PoseStack
+import dev.pigalot.cobbleboosters.card.CardStatus
 import dev.pigalot.cobbleboosters.card.CustomCardKind
 import dev.pigalot.cobbleboosters.client.ClientConfig
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry
 import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.renderer.LightTexture
 import net.minecraft.client.renderer.MultiBufferSource
 import net.minecraft.world.item.ItemDisplayContext
 import net.minecraft.world.item.ItemStack
@@ -24,7 +26,7 @@ object CardItemRenderer : BuiltinItemRendererRegistry.DynamicItemRenderer {
         pose.scale(scale, -scale, scale * 0.1f)
         if (mode == ItemDisplayContext.GUI) {
             // Inventory icon: a simpler layout that reads at 16 px.
-            val status = dev.pigalot.cobbleboosters.card.CardStatus.of(stack)
+            val status = CardStatus.of(stack)
             val custom = CustomCardKind.entries.firstNotNullOfOrNull { k -> stack.get(k.component)?.let { it to k } }
             CardRenderer.renderIcon(stack.get(ModComponents.CARD), custom, pose, buffers, light, ClientConfig.current.modelsInInventory, status)
         } else if (drawFace(stack, pose, buffers, light)) {
@@ -37,7 +39,7 @@ object CardItemRenderer : BuiltinItemRendererRegistry.DynamicItemRenderer {
 
     /** Draws the face of a Pokémon or trainer card stack in card pixel space. Returns false if it is neither. */
     fun drawFace(stack: ItemStack, pose: PoseStack, buffers: MultiBufferSource, light: Int, drawArt: Boolean = true): Boolean {
-        val status = dev.pigalot.cobbleboosters.card.CardStatus.of(stack)
+        val status = CardStatus.of(stack)
         stack.get(ModComponents.CARD)?.let {
             CardRenderer.render(it, pose, buffers, light, gui = true, drawModel = drawArt, status = status)
             return true
@@ -53,7 +55,7 @@ object CardItemRenderer : BuiltinItemRendererRegistry.DynamicItemRenderer {
 
     /** Text layer for GUI views of any card kind (tooltip preview, reveal screen), drawn through the GUI's buffers. */
     fun drawText(stack: ItemStack, graphics: GuiGraphics) {
-        CardRenderer.renderStackText(stack, graphics.pose(), graphics.bufferSource(), net.minecraft.client.renderer.LightTexture.FULL_BRIGHT)
+        CardRenderer.renderStackText(stack, graphics.pose(), graphics.bufferSource(), LightTexture.FULL_BRIGHT)
         graphics.flush()
     }
 }

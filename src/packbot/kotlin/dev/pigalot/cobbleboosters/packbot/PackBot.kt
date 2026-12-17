@@ -7,11 +7,13 @@ import dev.pigalot.cobbleboosters.client.ClientCollection
 import dev.pigalot.cobbleboosters.collection.CollectionActionPayload
 import dev.pigalot.cobbleboosters.collection.CollectionMirror
 import dev.pigalot.cobbleboosters.registry.ModItems
+import io.wispforest.accessories.api.AccessoriesCapability
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking
 import net.minecraft.client.Minecraft
 import net.minecraft.client.Screenshot
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.item.ItemStack
 import org.slf4j.LoggerFactory
@@ -131,7 +133,7 @@ object PackBot : ClientModInitializer {
      * in the real game (NoSuchMethodError, found on the pack test clients).
      */
     private fun binderMenu(screen: BinderScreen): BinderMenu =
-        (screen as net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<*>).menu as BinderMenu
+        (screen as AbstractContainerScreen<*>).menu as BinderMenu
 
     private fun press(mc: Minecraft, screen: BinderScreen, id: Int) {
         val menu = binderMenu(screen)
@@ -173,7 +175,7 @@ object PackBot : ClientModInitializer {
     private fun diagnose(mc: Minecraft): String {
         val player = mc.player ?: return "no player"
         val worn = runCatching {
-            io.wispforest.accessories.api.AccessoriesCapability.get(player)?.containers?.get("card_binder")?.accessories?.getItem(0)
+            AccessoriesCapability.get(player)?.containers?.get("card_binder")?.accessories?.getItem(0)
         }.getOrNull()
         return "main hand: ${player.mainHandItem}, binder slot: $worn, screen: ${mc.screen?.javaClass?.name}, " +
             "menu: ${player.containerMenu.javaClass.name}, sneaking: ${player.isShiftKeyDown}"

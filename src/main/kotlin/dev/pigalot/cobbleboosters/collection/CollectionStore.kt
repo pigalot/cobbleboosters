@@ -1,9 +1,10 @@
 package dev.pigalot.cobbleboosters.collection
 
-import com.mojang.serialization.Codec
+import com.mojang.serialization.DynamicOps
+import dev.pigalot.cobbleboosters.CobbleBoosters
 import net.minecraft.core.HolderLookup
-import net.minecraft.core.UUIDUtil
 import net.minecraft.nbt.CompoundTag
+import net.minecraft.nbt.ListTag
 import net.minecraft.nbt.NbtOps
 import net.minecraft.nbt.Tag
 import net.minecraft.server.MinecraftServer
@@ -24,6 +25,12 @@ class CollectionStore : SavedData() {
 
     private val wallets = HashMap<UUID, Wallet>()
 
+    /**
+     * Saved cards that could not be read (for example a component from a mod that was removed), by section key and
+     * owner. They are written back unchanged, so a later fix or reinstall gets them back.
+     */
+    private val unreadable = HashMap<String, MutableMap<String, ListTag>>()
+
     fun wallet(player: UUID): Wallet = wallets.getOrPut(player) { Wallet() }
 
     fun list(owner: UUID, isTeam: Boolean): MutableList<ItemStack> =
@@ -31,8 +38,8 @@ class CollectionStore : SavedData() {
 
     override fun save(tag: CompoundTag, registries: HolderLookup.Provider): CompoundTag {
         val ops = registries.createSerializationContext(NbtOps.INSTANCE)
-        tag.put("personal", MAP_CODEC.encodeStart(ops, personal).getOrThrow())
-        tag.put("team", MAP_CODEC.encodeStart(ops, team).getOrThrow())
+        tag.put("personal", writeSection("personal", personal, ops))
+        tag.put("team", writeSection("team", team, ops))
         val w = CompoundTag()
         wallets.forEach { (id, wallet) ->
             w.put(
@@ -48,17 +55,45 @@ class CollectionStore : SavedData() {
         return tag
     }
 
-    companion object {
-        private val MAP_CODEC: Codec<Map<UUID, List<ItemStack>>> =
-            Codec.unboundedMap(UUIDUtil.STRING_CODEC, ItemStack.OPTIONAL_CODEC.listOf())
+    /** One section as {owner: [stack, ...]}, card by card: a stack that can't be written is logged and left out. */
+    private fun writeSection(key: String, section: Map<UUID, List<ItemStack>>, ops: DynamicOps<Tag>): CompoundTag {
+        val out = CompoundTag()
+        for ((owner, stacks) in section) {
+            val list = ListTag()
+            for (stack in stacks) {
+                ItemStack.OPTIONAL_CODEC.encodeStart(ops, stack)
+                    .resultOrPartial { CobbleBoosters.LOGGER.error("Card collection: could not save a card of {}: {}", owner, it) }
+                    .ifPresent(list::add)
+            }
+            out.put(owner.toString(), list)
+        }
+        unreadable[key]?.forEach { (owner, raw) ->
+            val list = if (out.contains(owner)) out.getList(owner, Tag.TAG_COMPOUND.toInt()) else ListTag().also { out.put(owner, it) }
+            raw.forEach { list.add(it.copy()) }
+        }
+        return out
+    }
 
+    companion object {
         private fun load(tag: CompoundTag, registries: HolderLookup.Provider): CollectionStore {
             val store = CollectionStore()
             val ops = registries.createSerializationContext(NbtOps.INSTANCE)
+
+            // Card by card, so one unreadable card never costs anyone the rest of their collection.
             fun read(key: String, into: HashMap<UUID, MutableList<ItemStack>>) {
-                val raw: Tag = tag.get(key) ?: return
-                MAP_CODEC.parse(ops, raw).result().ifPresent { map ->
-                    map.forEach { (k, v) -> into[k] = v.filterNot(ItemStack::isEmpty).toMutableList() }
+                val section = tag.getCompound(key)
+                for (ownerKey in section.allKeys) {
+                    val owner = runCatching { UUID.fromString(ownerKey) }.getOrNull() ?: continue
+                    val cards = into.getOrPut(owner) { mutableListOf() }
+                    for (raw in section.getList(ownerKey, Tag.TAG_COMPOUND.toInt())) {
+                        val stack = ItemStack.OPTIONAL_CODEC.parse(ops, raw)
+                            .resultOrPartial { CobbleBoosters.LOGGER.error("Card collection: kept an unreadable card of {} as it is: {}", owner, it) }
+                        if (stack.isPresent) {
+                            if (!stack.get().isEmpty) cards += stack.get()
+                        } else {
+                            store.unreadable.getOrPut(key) { HashMap() }.getOrPut(ownerKey) { ListTag() }.add(raw.copy())
+                        }
+                    }
                 }
             }
             read("personal", store.personal)

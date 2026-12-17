@@ -15,6 +15,7 @@ import dev.pigalot.cobbleboosters.economy.EconomyData
 import dev.pigalot.cobbleboosters.economy.EconomyRules
 import dev.pigalot.cobbleboosters.economy.Outcome
 import dev.pigalot.cobbleboosters.economy.PokemonCard
+import dev.pigalot.cobbleboosters.effect.EffectTypes
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -50,7 +51,7 @@ class EconomyTest {
             ),
         ),
         ruleJson = mapOf(parseId("myth") to json("""{"selector":{"label":"mythical"},"min_rarity":"rare"}""")),
-        validateEffect = dev.pigalot.cobbleboosters.effect.EffectTypes::validate,
+        validateEffect = EffectTypes::validate,
         errors = mutableListOf(),
     )
 

@@ -3,9 +3,11 @@ package dev.pigalot.cobbleboosters.card
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.data.parseId
+import dev.pigalot.cobbleboosters.registry.ModComponents
 import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.MutableComponent
+import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.item.ItemStack
 
 /**
@@ -26,7 +28,7 @@ object CardStatusText {
     var previewShown: () -> Boolean = { false }
 
     /** A colour per effect category, shared with the binder screen's Equipped list. */
-    fun effectColor(id: net.minecraft.resources.ResourceLocation): Int {
+    fun effectColor(id: ResourceLocation): Int {
         CardDisplayRegistry.perk(id)?.let { return it.color }
         val type = CardDisplayRegistry.effect(id)?.type?.path ?: id.path
         return when {
@@ -88,7 +90,7 @@ object CardStatusText {
      */
     fun effectLines(effects: List<CardEffect>, stack: ItemStack, style: (CardEffect, MutableComponent) -> Component): List<Component> {
         val raw = CardStatus.of(stack)
-        val status = stack.get(dev.pigalot.cobbleboosters.registry.ModComponents.CARD)?.let { CardValues.status(raw, it.rarity) } ?: raw
+        val status = stack.get(ModComponents.CARD)?.let { CardValues.status(raw, it.rarity) } ?: raw
         val m = CardStatus.multiplier(status)
         val lines = mutableListOf<Component>()
         for (e in effects) {

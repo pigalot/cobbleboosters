@@ -37,6 +37,12 @@ object ClientCollection {
         info = CollectionInfoPayload("", listOf(0, 0))
         summary = BinderSummaryPayload(emptyList(), listOf(0, 0, 0, 0, 0, 0))
         filterCache = null
+        search = ""
+        kind = Kind.ALL
+        minRarity = -1
+        effect = EffectGroup.ANY
+        sort = Sort.RARITY
+        page = 0
     }
     var summary = BinderSummaryPayload(emptyList(), listOf(0, 0, 0, 0, 0, 0))
 

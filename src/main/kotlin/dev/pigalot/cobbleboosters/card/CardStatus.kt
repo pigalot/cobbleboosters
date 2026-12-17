@@ -6,6 +6,7 @@ import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.economy.EconomyData
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import io.netty.buffer.ByteBuf
+import net.minecraft.core.component.DataComponentType
 import net.minecraft.network.codec.ByteBufCodecs
 import net.minecraft.network.codec.StreamCodec
 import net.minecraft.world.item.ItemStack
@@ -67,9 +68,9 @@ data class CardStatus(
         }
 
         /** The trainer/item card ([component]) on [stack] with its effects as they count, or null. */
-        fun effectiveCustom(stack: ItemStack, component: net.minecraft.core.component.DataComponentType<TrainerCardData>): TrainerCardData? =
+        fun effectiveCustom(stack: ItemStack, component: DataComponentType<TrainerCardData>): TrainerCardData? =
             stack.get(component)?.let { raw ->
-                val c = CardValues.custom(raw)
+                val c = CardValues.custom(raw, CustomCardKind.entries.firstOrNull { it.component == component })
                 val s = of(stack)
                 if (s == NONE) c else c.copy(effects = activeEffects(c.effects, s))
             }

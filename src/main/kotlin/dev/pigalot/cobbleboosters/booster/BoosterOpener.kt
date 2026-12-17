@@ -9,6 +9,7 @@ import dev.pigalot.cobbleboosters.data.CardDataSet
 import dev.pigalot.cobbleboosters.data.Rarity
 import dev.pigalot.cobbleboosters.data.SpeciesInfo
 import dev.pigalot.cobbleboosters.data.TrainerCardDefinition
+import dev.pigalot.cobbleboosters.data.Weighted
 import net.minecraft.resources.ResourceLocation
 import kotlin.math.abs
 import kotlin.random.Random
@@ -125,14 +126,5 @@ class BoosterOpener(
         return weighted(options, random) { it.weight.toDouble() }
     }
 
-    private fun <T> weighted(items: List<T>, random: Random, weight: (T) -> Double): T? {
-        val total = items.sumOf { maxOf(0.0, weight(it)) }
-        if (total <= 0) return null
-        var pick = random.nextDouble() * total
-        for (item in items) {
-            pick -= maxOf(0.0, weight(item))
-            if (pick < 0) return item
-        }
-        return items.lastOrNull { weight(it) > 0 }
-    }
+    private fun <T> weighted(items: List<T>, random: Random, weight: (T) -> Double): T? = Weighted.pick(items, random, weight)
 }

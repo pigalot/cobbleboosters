@@ -2,6 +2,7 @@ package dev.pigalot.cobbleboosters.economy
 
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
+import dev.pigalot.cobbleboosters.card.CardStatus
 import dev.pigalot.cobbleboosters.data.TrainerCardDefinition
 import dev.pigalot.cobbleboosters.data.parseId
 import net.minecraft.resources.ResourceLocation
@@ -98,10 +99,10 @@ data class EconomyData(
     data class Shiny(val chance: Double = 0.0, val fromShinyCatch: Boolean = true, val multiplier: Double = 1.0)
 
     /** Dust for one card: rarity value x kind multiplier x (1 + grade bonus x grade) x foil and shiny multipliers. */
-    fun dustValue(kind: String, rarity: ResourceLocation, status: dev.pigalot.cobbleboosters.card.CardStatus): Int {
+    fun dustValue(kind: String, rarity: ResourceLocation, status: CardStatus): Int {
         val base = dustValue[rarity] ?: return 0
         var v = base * (kindMultiplier[kind] ?: 1.0) * (1 + gradeBonus * status.grade)
-        if (status.isFoil) v *= foils[ResourceLocation.parse(status.foil)]?.dustMultiplier ?: 1.0
+        if (status.isFoil) v *= runCatching { parseId(status.foil) }.getOrNull()?.let { foils[it]?.dustMultiplier } ?: 1.0
         if (status.shiny) v *= shinyDustMultiplier
         return kotlin.math.floor(v + 1e-9).toInt().coerceAtLeast(0)
     }

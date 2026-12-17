@@ -1,36 +1,83 @@
 package dev.pigalot.cobbleboosters.gametest
 
+import com.cobblemon.mod.common.Cobblemon
+import com.cobblemon.mod.common.api.battles.model.actor.ActorType
 import com.cobblemon.mod.common.api.events.CobblemonEvents
 import com.cobblemon.mod.common.api.events.pokeball.PokemonCatchRateEvent
 import com.cobblemon.mod.common.api.events.pokemon.ExperienceGainedEvent
+import com.cobblemon.mod.common.api.events.pokemon.FriendshipUpdatedEvent
 import com.cobblemon.mod.common.api.events.pokemon.ShinyChanceCalculationEvent
 import com.cobblemon.mod.common.api.pokemon.PokemonProperties
+import com.cobblemon.mod.common.api.pokemon.PokemonSpecies
+import com.cobblemon.mod.common.api.pokemon.experience.BattleExperienceSource
 import com.cobblemon.mod.common.api.pokemon.experience.SidemodExperienceSource
+import com.cobblemon.mod.common.api.pokemon.stats.Stats
+import com.cobblemon.mod.common.battles.BattleBuilder
+import com.cobblemon.mod.common.battles.SuccessfulBattleStart
+import com.cobblemon.mod.common.battles.runner.ShowdownService
+import com.cobblemon.mod.common.battles.runner.graal.GraalShowdownService
 import com.cobblemon.mod.common.entity.pokeball.EmptyPokeBallEntity
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity
+import com.cobblemon.mod.common.pokemon.Pokemon
+import com.cobblemon.mod.common.pokemon.properties.HiddenAbilityProperty
 import dev.pigalot.cobbleboosters.binder.BinderItem
 import dev.pigalot.cobbleboosters.binder.BinderMenu
+import dev.pigalot.cobbleboosters.binder.BinderOpenData
+import dev.pigalot.cobbleboosters.binder.BinderTiers
+import dev.pigalot.cobbleboosters.binder.BinderUpgradeRecipe
+import dev.pigalot.cobbleboosters.booster.BoosterPackItem
 import dev.pigalot.cobbleboosters.card.CardData
+import dev.pigalot.cobbleboosters.card.CardDropRoller
+import dev.pigalot.cobbleboosters.card.CardDrops
 import dev.pigalot.cobbleboosters.card.CardEffect
+import dev.pigalot.cobbleboosters.card.CardStatus
+import dev.pigalot.cobbleboosters.card.CardValues
+import dev.pigalot.cobbleboosters.card.CustomCardKind
+import dev.pigalot.cobbleboosters.card.PokemonCardItem
+import dev.pigalot.cobbleboosters.card.TrainerCardData
+import dev.pigalot.cobbleboosters.card.TrainerCardItem
+import dev.pigalot.cobbleboosters.collection.CollectionActionPayload
+import dev.pigalot.cobbleboosters.collection.CollectionService
+import dev.pigalot.cobbleboosters.collection.CollectionStore
+import dev.pigalot.cobbleboosters.collection.TeamLookup
+import dev.pigalot.cobbleboosters.collection.TeamRef
 import dev.pigalot.cobbleboosters.config.ModConfig
 import dev.pigalot.cobbleboosters.data.CardDataManager
+import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
+import dev.pigalot.cobbleboosters.data.CardDisplaySyncPayload
+import dev.pigalot.cobbleboosters.data.DropTrigger
 import dev.pigalot.cobbleboosters.data.parseId
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
+import dev.pigalot.cobbleboosters.effect.EffectTypes
+import dev.pigalot.cobbleboosters.effect.ItemCardBattles
 import dev.pigalot.cobbleboosters.effect.SpawnLure
+import dev.pigalot.cobbleboosters.effect.WildHooks
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModItems
+import io.netty.buffer.Unpooled
 import io.wispforest.accessories.api.AccessoriesCapability
+import io.wispforest.accessories.impl.PlayerEquipControl
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
+import net.minecraft.network.RegistryFriendlyByteBuf
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.InteractionHand
+import net.minecraft.world.effect.MobEffectInstance
 import net.minecraft.world.effect.MobEffects
+import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.ai.attributes.Attributes
+import net.minecraft.world.entity.item.ItemEntity
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.item.component.ItemContainerContents
+import net.minecraft.world.item.crafting.CraftingInput
+import net.minecraft.world.level.GameType
+import net.minecraft.world.phys.AABB
+import net.minecraft.world.phys.Vec3
+import java.util.UUID
 import kotlin.math.abs
 
 /**
@@ -41,7 +88,7 @@ class CobbleBoostersGameTests : FabricGameTest {
 
     init {
         // The tests build cards with chosen effect values to check the maths; in play, values come from data.
-        dev.pigalot.cobbleboosters.card.CardValues.enabled = false
+        CardValues.enabled = false
     }
 
     // ---- helpers ---------------------------------------------------------------------------------
@@ -70,10 +117,10 @@ class CobbleBoostersGameTests : FabricGameTest {
 
     /** Opens [book] (held in hotbar slot 0) the way BinderItem does, without the client. */
     private fun openMenu(player: ServerPlayer, book: ItemStack, personal: Boolean = true, team: Boolean = false): BinderMenu {
-        val tier = dev.pigalot.cobbleboosters.binder.BinderTiers.of(book)
-        val data = dev.pigalot.cobbleboosters.binder.BinderOpenData(0, tier.id, tier.pages, tier.trainerSlots, tier.itemSlots, personal, team, "")
+        val tier = BinderTiers.of(book)
+        val data = BinderOpenData(0, tier.id, tier.pages, tier.trainerSlots, tier.itemSlots, personal, team, "")
         return BinderMenu.server(1, player.inventory, book, 0, data).also { menu ->
-            menu.collectionStore = { card, isTeam -> dev.pigalot.cobbleboosters.collection.CollectionService.store(player, card, isTeam) }
+            menu.collectionStore = { card, isTeam -> CollectionService.store(player, card, isTeam) }
         }
     }
 
@@ -115,7 +162,7 @@ class CobbleBoostersGameTests : FabricGameTest {
         val player = helper.player()
         // Levels I + II = III. A grade multiplies plain effects but never a perk's level.
         val graded = card("vulpix", "rare", "fire_rate_up" to 2.0)
-        graded.set(ModComponents.CARD_STATUS, dev.pigalot.cobbleboosters.card.CardStatus(grade = 10))
+        graded.set(ModComponents.CARD_STATUS, CardStatus(grade = 10))
         wear(player, binder(card("charmander", "common", "fire_rate_up" to 1.0), graded))
         ActiveCardEffects.update(player)
         val totals = ActiveCardEffects.totals(player)
@@ -125,13 +172,13 @@ class CobbleBoostersGameTests : FabricGameTest {
 
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
     fun perkDisplaySurvivesTheNetwork(helper: GameTestHelper) {
-        val sent = dev.pigalot.cobbleboosters.data.CardDisplayRegistry.fromData(CardDataManager.data)
+        val sent = CardDisplayRegistry.fromData(CardDataManager.data)
         helper.check(sent.perks.size == CardDataManager.data.perks.size) { "perks missing from display sync" }
-        val buf = net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(), helper.level.registryAccess())
-        dev.pigalot.cobbleboosters.data.CardDisplaySyncPayload.STREAM_CODEC.encode(buf, sent)
-        val received = dev.pigalot.cobbleboosters.data.CardDisplaySyncPayload.STREAM_CODEC.decode(buf)
+        val buf = RegistryFriendlyByteBuf(Unpooled.buffer(), helper.level.registryAccess())
+        CardDisplaySyncPayload.STREAM_CODEC.encode(buf, sent)
+        val received = CardDisplaySyncPayload.STREAM_CODEC.decode(buf)
         helper.check(received == sent) { "display sync changed in transit" }
-        val line = dev.pigalot.cobbleboosters.data.CardDisplayRegistry.effectLine(parseId("fire_rate_up"), 2.0).string
+        val line = CardDisplayRegistry.effectLine(parseId("fire_rate_up"), 2.0).string
         helper.check(line == "Fire Rate Up II") { "perk line: $line" }
         helper.succeed()
     }
@@ -147,12 +194,12 @@ class CobbleBoostersGameTests : FabricGameTest {
         val random = kotlin.random.Random(1)
         val spawned = (1..200).map {
             PokemonProperties.parse("charmander level=5").create().also {
-                dev.pigalot.cobbleboosters.effect.WildHooks.onWildSpawn(player, it, random)
+                WildHooks.onWildSpawn(player, it, random)
             }
         }
         val humongo = spawned.count { abs(it.scaleModifier - 1.5f) < 1e-4 }
-        val hidden = spawned.count { com.cobblemon.mod.common.pokemon.properties.HiddenAbilityProperty(true).matches(it) }
-        val perfect = spawned.count { p -> com.cobblemon.mod.common.api.pokemon.stats.Stats.PERMANENT.any { (p.ivs[it] ?: 0) == 31 } }
+        val hidden = spawned.count { HiddenAbilityProperty(true).matches(it) }
+        val perfect = spawned.count { p -> Stats.PERMANENT.any { (p.ivs[it] ?: 0) == 31 } }
         helper.check(humongo in 10..60) { "Humongo on $humongo of 200" }
         helper.check(hidden in 3..40) { "hidden ability on $hidden of 200" }
         helper.check(perfect in 25..100) { "a perfect IV on $perfect of 200" }
@@ -163,12 +210,12 @@ class CobbleBoostersGameTests : FabricGameTest {
     fun gearRepairsOverTime(helper: GameTestHelper) {
         val player = helper.player()
         val helmet = ItemStack(Items.IRON_HELMET).also { it.damageValue = 50 }
-        player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, helmet)
+        player.setItemSlot(EquipmentSlot.HEAD, helmet)
         wear(player, binder(card("aron", "common", "gear_repair" to 20.0)))
         ActiveCardEffects.update(player)
         // Capped at 8 points a minute = 2 in 15 seconds.
-        dev.pigalot.cobbleboosters.effect.WildHooks.tickRepair(player, 15.0)
-        helper.check(player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD).damageValue == 48) {
+        WildHooks.tickRepair(player, 15.0)
+        helper.check(player.getItemBySlot(EquipmentSlot.HEAD).damageValue == 48) {
             "helmet damage ${player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD).damageValue}, expected 48"
         }
         helper.succeed()
@@ -244,7 +291,7 @@ class CobbleBoostersGameTests : FabricGameTest {
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
     fun ownStrongerPotionIsKept(helper: GameTestHelper) {
         val player = helper.player()
-        player.addEffect(net.minecraft.world.effect.MobEffectInstance(MobEffects.MOVEMENT_SPEED, 6000, 1))
+        player.addEffect(MobEffectInstance(MobEffects.MOVEMENT_SPEED, 6000, 1))
         wear(player, binder(card("pikachu", "hyper_rare", "potion_speed" to 1.0)))
         ActiveCardEffects.update(player)
         val effect = player.getEffect(MobEffects.MOVEMENT_SPEED)
@@ -259,7 +306,7 @@ class CobbleBoostersGameTests : FabricGameTest {
 
     private fun GameTestHelper.pokemon(props: String): PokemonEntity {
         val entity = PokemonProperties.parse(props).createEntity(level)
-        entity.moveTo(absoluteVec(net.minecraft.world.phys.Vec3(1.5, 2.0, 1.5)))
+        entity.moveTo(absoluteVec(Vec3(1.5, 2.0, 1.5)))
         return entity
     }
 
@@ -298,7 +345,7 @@ class CobbleBoostersGameTests : FabricGameTest {
         wear(player, binder(card("chansey", "rare", "experience" to 0.25)))
         ActiveCardEffects.update(player)
         val pokemon = PokemonProperties.parse("pikachu level=5").create()
-        com.cobblemon.mod.common.Cobblemon.storage.getParty(player).add(pokemon)
+        Cobblemon.storage.getParty(player).add(pokemon)
         helper.check(pokemon.getOwnerPlayer() == player) { "test Pokémon is not owned by the test player" }
         val event = ExperienceGainedEvent.Pre(pokemon, SidemodExperienceSource("cobbleboosters_test"), 100)
         CobblemonEvents.EXPERIENCE_GAINED_EVENT_PRE.post(event)
@@ -314,8 +361,8 @@ class CobbleBoostersGameTests : FabricGameTest {
     fun spawnLureLimitsSearchesPerTick(helper: GameTestHelper) {
         val players = (1..8).map {
             helper.player().also { p ->
-                p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL)
-                p.moveTo(helper.absoluteVec(net.minecraft.world.phys.Vec3(1.5, 2.0, 1.5)))
+                p.setGameMode(GameType.SURVIVAL)
+                p.moveTo(helper.absoluteVec(Vec3(1.5, 2.0, 1.5)))
                 wear(p, binder(card("snorlax", "hyper_rare", "spawn_lure" to 1.0)))
                 ActiveCardEffects.update(p)
             }
@@ -342,7 +389,7 @@ class CobbleBoostersGameTests : FabricGameTest {
         config.maxActive = 2
         config.cooldownSeconds = 1
         val player = helper.player()
-        player.moveTo(helper.absoluteVec(net.minecraft.world.phys.Vec3(1.5, 2.0, 1.5)))
+        player.moveTo(helper.absoluteVec(Vec3(1.5, 2.0, 1.5)))
         wear(player, binder(card("snorlax", "hyper_rare", "spawn_lure" to 1.0)))
         ActiveCardEffects.update(player)
 
@@ -369,16 +416,16 @@ class CobbleBoostersGameTests : FabricGameTest {
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
     fun rightClickOpensTheBinder(helper: GameTestHelper) {
         val player = helper.player()
-        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL)
+        player.setGameMode(GameType.SURVIVAL)
         val capability = AccessoriesCapability.get(player)!!
-        capability.holder.equipControl(io.wispforest.accessories.impl.PlayerEquipControl.MUST_NOT_CROUCH)
+        capability.holder.equipControl(PlayerEquipControl.MUST_NOT_CROUCH)
         val slot = capability.containers[ActiveCardEffects.SLOT]!!.accessories
         for (worn in listOf(null, binder(tier = "leather"))) {
             wear(player, worn)
             val book = binder()
             player.inventory.setItem(0, book)
             player.inventory.selected = 0
-            player.gameMode.useItem(player, player.serverLevel(), book, net.minecraft.world.InteractionHand.MAIN_HAND)
+            player.gameMode.useItem(player, player.serverLevel(), book, InteractionHand.MAIN_HAND)
             val label = if (worn == null) "with the binder slot empty" else "while wearing another binder"
             helper.check(player.containerMenu is BinderMenu) { "right-click $label should open the binder, menu is ${player.containerMenu}" }
             helper.check(player.mainHandItem === book) { "right-click $label should leave the binder in hand" }
@@ -386,6 +433,23 @@ class CobbleBoostersGameTests : FabricGameTest {
             player.closeContainer()
         }
         wear(player, null)
+        helper.succeed()
+    }
+
+    // Dropping the held binder while its menu is open (a modified client can) leaves the old instance at count 0 in
+    // the slot; the menu must close rather than let the player take the cards the dropped copy also has.
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun droppingTheOpenBinderClosesIt(helper: GameTestHelper) {
+        val player = helper.player()
+        val book = binder(card("bulbasaur", "common", "max_health" to 2.0))
+        player.inventory.setItem(0, book)
+        player.inventory.selected = 0
+        BinderItem.open(player, book, 0)
+        val menu = player.containerMenu as? BinderMenu ?: return helper.fail("binder did not open")
+        helper.check(menu.stillValid(player)) { "menu should be valid while the binder is held" }
+        player.drop(false)
+        helper.check(!menu.stillValid(player)) { "menu still valid after the binder was dropped" }
+        player.closeContainer()
         helper.succeed()
     }
 
@@ -444,14 +508,14 @@ class CobbleBoostersGameTests : FabricGameTest {
         val id = parseId(booster)
         check(CardDataManager.data.boosters.containsKey(id)) { "booster $id not loaded" }
         player.inventory.clearContent()
-        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL) // mock players start in creative, which keeps the pack
-        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, dev.pigalot.cobbleboosters.booster.BoosterPackItem.stack(id, 2))
-        ModItems.BOOSTER_PACK.use(level, player, net.minecraft.world.InteractionHand.MAIN_HAND)
+        player.setGameMode(GameType.SURVIVAL) // mock players start in creative, which keeps the pack
+        player.setItemInHand(InteractionHand.MAIN_HAND, BoosterPackItem.stack(id, 2))
+        ModItems.BOOSTER_PACK.use(level, player, InteractionHand.MAIN_HAND)
         check(player.mainHandItem.count == 1) { "opening should use up exactly one pack, hand has ${player.mainHandItem}" }
         return (0 until player.inventory.containerSize).map { player.inventory.getItem(it) }.mapNotNull { it.get(ModComponents.CARD) }
     }
 
-    private fun species(card: CardData) = com.cobblemon.mod.common.api.pokemon.PokemonSpecies.getByIdentifier(card.species)!!
+    private fun species(card: CardData) = PokemonSpecies.getByIdentifier(card.species)!!
 
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
     fun defaultBoostersLoad(helper: GameTestHelper) {
@@ -495,8 +559,8 @@ class CobbleBoostersGameTests : FabricGameTest {
     // ---- trainer cards ---------------------------------------------------------------------------
 
     private fun trainer(id: String, vararg effects: Pair<String, Double>): ItemStack =
-        dev.pigalot.cobbleboosters.card.TrainerCardItem.stack(
-            dev.pigalot.cobbleboosters.card.TrainerCardData(parseId(id), parseId("rare"), effects.map { (e, v) -> CardEffect(parseId(e), v) }),
+        TrainerCardItem.stack(
+            TrainerCardData(parseId(id), parseId("rare"), effects.map { (e, v) -> CardEffect(parseId(e), v) }),
         )
 
     /** A binder with Pokémon cards in the page and trainer cards in the trainer slots. */
@@ -514,7 +578,7 @@ class CobbleBoostersGameTests : FabricGameTest {
     fun defaultTrainerCardsLoad(helper: GameTestHelper) {
         val ids = CardDataManager.data.trainerCards.keys.map { it.path }.toSet()
         helper.check(ids.containsAll(setOf("field_researcher", "ball_artisan", "card_collector", "star_gazer"))) { "trainer cards: $ids" }
-        helper.check(dev.pigalot.cobbleboosters.binder.BinderTiers.get("leather").trainerSlots == 1) { "leather binder should have 1 trainer slot" }
+        helper.check(BinderTiers.get("leather").trainerSlots == 1) { "leather binder should have 1 trainer slot" }
         helper.succeed()
     }
 
@@ -578,9 +642,9 @@ class CobbleBoostersGameTests : FabricGameTest {
     fun trainerBoosterGivesTrainerCards(helper: GameTestHelper) {
         val player = helper.player()
         player.inventory.clearContent()
-        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL)
-        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, dev.pigalot.cobbleboosters.booster.BoosterPackItem.stack(parseId("trainer")))
-        ModItems.BOOSTER_PACK.use(helper.level, player, net.minecraft.world.InteractionHand.MAIN_HAND)
+        player.setGameMode(GameType.SURVIVAL)
+        player.setItemInHand(InteractionHand.MAIN_HAND, BoosterPackItem.stack(parseId("trainer")))
+        ModItems.BOOSTER_PACK.use(helper.level, player, InteractionHand.MAIN_HAND)
         val trainers = (0 until player.inventory.containerSize).mapNotNull { player.inventory.getItem(it).get(ModComponents.TRAINER_CARD) }
         helper.check(trainers.size == 3) { "trainer booster should give 3 trainer cards, got $trainers" }
         helper.check(trainers.map { it.trainer }.toSet().size == 3) { "duplicate trainer cards: $trainers" }
@@ -590,9 +654,9 @@ class CobbleBoostersGameTests : FabricGameTest {
     // ---- item cards ------------------------------------------------------------------------------
 
     private fun itemCard(id: String, vararg effects: Pair<String, Double>): ItemStack =
-        dev.pigalot.cobbleboosters.card.TrainerCardItem.stack(
-            dev.pigalot.cobbleboosters.card.TrainerCardData(parseId(id), parseId("rare"), effects.map { (e, v) -> CardEffect(parseId(e), v) }),
-            dev.pigalot.cobbleboosters.card.CustomCardKind.ITEM,
+        TrainerCardItem.stack(
+            TrainerCardData(parseId(id), parseId("rare"), effects.map { (e, v) -> CardEffect(parseId(e), v) }),
+            CustomCardKind.ITEM,
         )
 
     /** A binder with item cards in party slots (index = party slot). */
@@ -650,14 +714,14 @@ class CobbleBoostersGameTests : FabricGameTest {
         val book = binder(card("pikachu", "rare", "luck" to 0.5), tier = "leather")
         val recipe = helper.level.recipeManager.byKey(parseId("binder_iron")).orElseThrow {
             AssertionError("binder_iron recipe missing")
-        }.value() as dev.pigalot.cobbleboosters.binder.BinderUpgradeRecipe
+        }.value() as BinderUpgradeRecipe
         val grid = listOf(book) + List(4) { ItemStack(Items.IRON_INGOT) }
-        val input = net.minecraft.world.item.crafting.CraftingInput.of(3, 2, grid + List(6 - grid.size) { ItemStack.EMPTY })
+        val input = CraftingInput.of(3, 2, grid + List(6 - grid.size) { ItemStack.EMPTY })
         helper.check(recipe.matches(input, helper.level)) { "leather binder + 4 iron should match the iron upgrade" }
         val out = recipe.assemble(input, helper.level.registryAccess())
         helper.check(out.get(ModComponents.BINDER_TIER) == "iron") { "result should be an iron binder" }
         helper.check(BinderMenu.contents(out)[BinderMenu.POCKET_START].has(ModComponents.CARD)) { "cards must survive the upgrade" }
-        val wrongTier = net.minecraft.world.item.crafting.CraftingInput.of(
+        val wrongTier = CraftingInput.of(
             3,
             2,
             listOf(binder(tier = "gold")) + List(4) { ItemStack(Items.IRON_INGOT) } + ItemStack.EMPTY
@@ -675,8 +739,8 @@ class CobbleBoostersGameTests : FabricGameTest {
         player.inventory.selected = 0
         val menu = openMenu(player, book)
         player.containerMenu = menu
-        val service = dev.pigalot.cobbleboosters.collection.CollectionService
-        val store = dev.pigalot.cobbleboosters.collection.CollectionStore.get(helper.level.server)
+        val service = CollectionService
+        val store = CollectionStore.get(helper.level.server)
         store.list(player.uuid, false).clear()
 
         val limits = ModConfig.current.collection.personal
@@ -684,13 +748,13 @@ class CobbleBoostersGameTests : FabricGameTest {
         limits.maxCards = 3
         try {
             for (i in 1..5) player.inventory.setItem(i, card("mon$i", "common", "luck" to 0.1))
-            service.handle(player, dev.pigalot.cobbleboosters.collection.CollectionActionPayload(2, false, -1, ItemStack.EMPTY))
+            service.handle(player, CollectionActionPayload(2, false, -1, ItemStack.EMPTY))
             helper.check(store.list(player.uuid, false).size == 3) { "deposit should stop at the 3-card limit" }
             val left = (1..5).count { player.inventory.getItem(it).has(ModComponents.CARD) }
             helper.check(left == 2) { "2 cards should stay in the inventory, $left did" }
 
             val first = store.list(player.uuid, false)[0].copy()
-            service.handle(player, dev.pigalot.cobbleboosters.collection.CollectionActionPayload(0, false, 0, first))
+            service.handle(player, CollectionActionPayload(0, false, 0, first))
             helper.check(ItemStack.isSameItemSameComponents(menu.carried, first)) { "taken card should be on the cursor" }
             helper.check(store.list(player.uuid, false).size == 2) { "collection should have 2 left" }
 
@@ -710,15 +774,15 @@ class CobbleBoostersGameTests : FabricGameTest {
     fun teamCollectionIsShared(helper: GameTestHelper) {
         val a = helper.player()
         val b = helper.player()
-        val teamId = java.util.UUID.randomUUID()
+        val teamId = UUID.randomUUID()
         val members = setOf(a.uuid, b.uuid)
-        val lookup = dev.pigalot.cobbleboosters.collection.TeamLookup
-        lookup.override = { uuid -> if (uuid in members) dev.pigalot.cobbleboosters.collection.TeamRef(teamId, "Snowball Squad", members) else null }
+        val lookup = TeamLookup
+        lookup.override = { uuid -> if (uuid in members) TeamRef(teamId, "Snowball Squad", members) else null }
         try {
-            val service = dev.pigalot.cobbleboosters.collection.CollectionService
+            val service = CollectionService
             val left = service.store(a, card("pikachu", "rare", "luck" to 0.5), team = true)
             helper.check(left.isEmpty) { "storing in the team section should succeed" }
-            val store = dev.pigalot.cobbleboosters.collection.CollectionStore.get(helper.level.server)
+            val store = CollectionStore.get(helper.level.server)
             helper.check(store.list(teamId, true).size == 1) { "team list should hold the card" }
             // B sees the same list; personal lists stay separate.
             helper.check(service.teamFor(b)?.id == teamId) { "B should be in the same team" }
@@ -733,14 +797,14 @@ class CobbleBoostersGameTests : FabricGameTest {
         helper.succeed()
     }
 
-    private fun GameTestHelper.partyWith(player: ServerPlayer, vararg props: String): List<com.cobblemon.mod.common.pokemon.Pokemon> {
-        val party = com.cobblemon.mod.common.Cobblemon.storage.getParty(player)
+    private fun GameTestHelper.partyWith(player: ServerPlayer, vararg props: String): List<Pokemon> {
+        val party = Cobblemon.storage.getParty(player)
         party.clearParty()
         return props.mapIndexed { i, p -> PokemonProperties.parse(p).create().also { party.set(i, it) } }
     }
 
     private fun graal() =
-        (com.cobblemon.mod.common.battles.runner.ShowdownService.service as com.cobblemon.mod.common.battles.runner.graal.GraalShowdownService)
+        (ShowdownService.service as GraalShowdownService)
             .context
 
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
@@ -764,17 +828,17 @@ class CobbleBoostersGameTests : FabricGameTest {
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE, timeoutTicks = 300)
     fun itemCardBoostsAttackInShowdown(helper: GameTestHelper) {
         val player = helper.player()
-        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL)
+        player.setGameMode(GameType.SURVIVAL)
         // Run Away has no Attack modifier (abilities like Blaze read the move, which is null when we call getStat).
         val (lead, _) = helper.partyWith(player, "eevee level=50 ability=runaway", "squirtle level=50")
         // Party slot 1 (index 0) gets +10% Attack and a crit stage; slot 2 gets nothing.
         wear(player, binderWithItems(itemCard("strength_band", "battle_atk" to 0.1, "battle_crit" to 1.0)))
         val wild = helper.pokemon("rattata level=5")
         helper.level.addFreshEntity(wild)
-        val result = com.cobblemon.mod.common.battles.BattleBuilder.pve(player, wild)
-        val battle = (result as? com.cobblemon.mod.common.battles.SuccessfulBattleStart)?.battle
+        val result = BattleBuilder.pve(player, wild)
+        val battle = (result as? SuccessfulBattleStart)?.battle
             ?: throw AssertionError("battle did not start: $result")
-        val leadUuid = battle.actors.first { it.type == com.cobblemon.mod.common.api.battles.model.actor.ActorType.PLAYER }
+        val leadUuid = battle.actors.first { it.type == ActorType.PLAYER }
             .pokemonList.first { it.originalPokemon.uuid == lead.uuid }.effectedPokemon.uuid.toString()
         helper.runAfterDelay(20) {
             try {
@@ -804,15 +868,15 @@ class CobbleBoostersGameTests : FabricGameTest {
         helper.partyWith(p1, "pikachu level=30")
         helper.partyWith(p2, "eevee level=30")
         wear(p1, binderWithItems(itemCard("swift_scarf", "battle_spe" to 0.15)))
-        val result = com.cobblemon.mod.common.battles.BattleBuilder.pvp1v1(p1, p2)
-        val battle = (result as? com.cobblemon.mod.common.battles.SuccessfulBattleStart)?.battle
+        val result = BattleBuilder.pvp1v1(p1, p2)
+        val battle = (result as? SuccessfulBattleStart)?.battle
             ?: throw AssertionError("PvP battle did not start: $result")
         try {
             val config = ModConfig.current.itemCards
             helper.check(!config.pvp) { "item_cards.pvp should default to false" }
-            helper.check(dev.pigalot.cobbleboosters.effect.ItemCardBattles.entriesFor(battle).isEmpty()) { "no item card effects in PvP by default" }
+            helper.check(ItemCardBattles.entriesFor(battle).isEmpty()) { "no item card effects in PvP by default" }
             config.pvp = true
-            val entries = dev.pigalot.cobbleboosters.effect.ItemCardBattles.entriesFor(battle)
+            val entries = ItemCardBattles.entriesFor(battle)
             config.pvp = false
             helper.check(entries.values.singleOrNull()?.get("spe") == 0.15) { "with pvp=true the speed card should apply: $entries" }
         } finally {
@@ -829,10 +893,10 @@ class CobbleBoostersGameTests : FabricGameTest {
             player,
             binderWithItems(itemCard("lucky_charm", "pokemon_experience" to 0.5, "ev_gain" to 1.0, "friendship_gain" to 1.0)),
         )
-        fun exp(p: com.cobblemon.mod.common.pokemon.Pokemon): Int {
-            val e = com.cobblemon.mod.common.api.events.pokemon.ExperienceGainedEvent.Pre(
+        fun exp(p: Pokemon): Int {
+            val e = ExperienceGainedEvent.Pre(
                 p,
-                com.cobblemon.mod.common.api.pokemon.experience.SidemodExperienceSource("test"),
+                SidemodExperienceSource("test"),
                 100
             )
             CobblemonEvents.EXPERIENCE_GAINED_EVENT_PRE.post(e)
@@ -841,12 +905,12 @@ class CobbleBoostersGameTests : FabricGameTest {
         helper.check(exp(carded) == 150) { "carded Pokémon should get +50% EXP, got ${exp(carded)}" }
         helper.check(exp(plain) == 100) { "other Pokémon should be unaffected, got ${exp(plain)}" }
 
-        val f = com.cobblemon.mod.common.api.events.pokemon.FriendshipUpdatedEvent(carded, carded.friendship + 10, true)
+        val f = FriendshipUpdatedEvent(carded, carded.friendship + 10, true)
         CobblemonEvents.FRIENDSHIP_UPDATED.post(f)
         helper.check(f.newFriendship == carded.friendship + 20) { "friendship gain should double: ${carded.friendship} -> ${f.newFriendship}" }
 
         // Swap party order: the card follows the slot, not the Pokémon.
-        val party = com.cobblemon.mod.common.Cobblemon.storage.getParty(player)
+        val party = Cobblemon.storage.getParty(player)
         party.swap(0, 1)
         helper.check(exp(plain) == 150 && exp(carded) == 100) { "after swapping, slot 1 (now eevee) should get the bonus" }
         helper.succeed()
@@ -855,18 +919,18 @@ class CobbleBoostersGameTests : FabricGameTest {
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE, timeoutTicks = 200)
     fun expShareGivesCardedPokemonAShare(helper: GameTestHelper) {
         val player = helper.player()
-        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL)
+        player.setGameMode(GameType.SURVIVAL)
         val (fighter, sharer) = helper.partyWith(player, "charmander level=20", "bulbasaur level=5")
         wear(player, binderWithItems(null, itemCard("study_notes", "exp_share" to 0.5)))
         val wild = helper.pokemon("rattata level=3")
         helper.level.addFreshEntity(wild)
-        val battle = (com.cobblemon.mod.common.battles.BattleBuilder.pve(player, wild) as? com.cobblemon.mod.common.battles.SuccessfulBattleStart)?.battle
+        val battle = (BattleBuilder.pve(player, wild) as? SuccessfulBattleStart)?.battle
             ?: throw AssertionError("battle did not start")
         try {
             val before = sharer.experience
-            val source = com.cobblemon.mod.common.api.pokemon.experience.BattleExperienceSource(battle, emptyList())
+            val source = BattleExperienceSource(battle, emptyList())
             CobblemonEvents.EXPERIENCE_GAINED_EVENT_POST.post(
-                com.cobblemon.mod.common.api.events.pokemon.ExperienceGainedEvent.Post(fighter, source, 200, fighter.level, fighter.level, mutableSetOf()),
+                ExperienceGainedEvent.Post(fighter, source, 200, fighter.level, fighter.level, mutableSetOf()),
             )
             helper.check(sharer.experience - before == 100) { "sharer should gain 50% of 200 EXP, gained ${sharer.experience - before}" }
         } finally {
@@ -892,12 +956,12 @@ class CobbleBoostersGameTests : FabricGameTest {
         val player = helper.player()
         player.inventory.clearContent()
         val pokemon = PokemonProperties.parse("charmander").create()
-        val drops = dev.pigalot.cobbleboosters.card.CardDrops.handle(player, pokemon, dev.pigalot.cobbleboosters.data.DropTrigger.CAPTURE, false, null, lucky)
+        val drops = CardDrops.handle(player, pokemon, DropTrigger.CAPTURE, false, null, lucky)
         helper.check(drops.size == 1 && drops[0].species.path == "charmander") { "expected one charmander card, got $drops" }
         val inInventory = (0 until player.inventory.containerSize).mapNotNull { player.inventory.getItem(it).get(ModComponents.CARD) }
         helper.check(inInventory == drops) { "card should be in the inventory: $inInventory" }
 
-        val none = dev.pigalot.cobbleboosters.card.CardDrops.handle(player, pokemon, dev.pigalot.cobbleboosters.data.DropTrigger.CAPTURE, false, null, unlucky)
+        val none = CardDrops.handle(player, pokemon, DropTrigger.CAPTURE, false, null, unlucky)
         helper.check(none.isEmpty()) { "unlucky roll should drop nothing: $none" }
         helper.succeed()
     }
@@ -906,13 +970,13 @@ class CobbleBoostersGameTests : FabricGameTest {
     fun killDropLandsOnTheGround(helper: GameTestHelper) {
         val player = helper.player()
         player.inventory.clearContent()
-        val at = helper.absoluteVec(net.minecraft.world.phys.Vec3(1.5, 2.0, 1.5))
+        val at = helper.absoluteVec(Vec3(1.5, 2.0, 1.5))
         val pokemon = PokemonProperties.parse("rattata").create()
-        val drops = dev.pigalot.cobbleboosters.card.CardDrops.handle(player, pokemon, dev.pigalot.cobbleboosters.data.DropTrigger.KILL, false, at, lucky)
+        val drops = CardDrops.handle(player, pokemon, DropTrigger.KILL, false, at, lucky)
         helper.check(drops.size == 1) { "expected a kill drop" }
         val items = helper.level.getEntitiesOfClass(
-            net.minecraft.world.entity.item.ItemEntity::class.java,
-            net.minecraft.world.phys.AABB.ofSize(at, 4.0, 4.0, 4.0)
+            ItemEntity::class.java,
+            AABB.ofSize(at, 4.0, 4.0, 4.0)
         )
         helper.check(items.any { it.item.get(ModComponents.CARD) == drops[0] }) { "card item not on the ground near $at: $items" }
         items.forEach { it.discard() }
@@ -925,16 +989,16 @@ class CobbleBoostersGameTests : FabricGameTest {
         wear(player, binder(card("growlithe", "rare", "card_drop_chance_fire" to 1.0), card("eevee", "rare", "card_drop_chance" to 0.5)))
         ActiveCardEffects.update(player)
         val rule = CardDataManager.data.cardDrops.first { it.id.path == "capture" }
-        val roller = dev.pigalot.cobbleboosters.card.CardDropRoller(CardDataManager.data)
-        val fire = dev.pigalot.cobbleboosters.card.PokemonCardItem.speciesInfo(com.cobblemon.mod.common.api.pokemon.PokemonSpecies.getByName("charmander")!!)
+        val roller = CardDropRoller(CardDataManager.data)
+        val fire = PokemonCardItem.speciesInfo(PokemonSpecies.getByName("charmander")!!)
         val bonusFire = ActiveCardEffects.sum(
             player,
-            dev.pigalot.cobbleboosters.effect.EffectTypes.CARD_DROP_CHANCE,
+            EffectTypes.CARD_DROP_CHANCE,
             ActiveCardEffects.typeFilter(listOf("fire"))
         )
         val bonusWater = ActiveCardEffects.sum(
             player,
-            dev.pigalot.cobbleboosters.effect.EffectTypes.CARD_DROP_CHANCE,
+            EffectTypes.CARD_DROP_CHANCE,
             ActiveCardEffects.typeFilter(listOf("water"))
         )
         helper.near(1.5, bonusFire, "fire drop bonus (typed + untyped)")
@@ -952,9 +1016,9 @@ class CobbleBoostersGameTests : FabricGameTest {
 
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
     fun rolledCardsAreValid(helper: GameTestHelper) {
-        val species = com.cobblemon.mod.common.api.pokemon.PokemonSpecies.getByName("mewtwo")!!
+        val species = PokemonSpecies.getByName("mewtwo")!!
         repeat(50) {
-            val stack = dev.pigalot.cobbleboosters.card.PokemonCardItem.create(species) ?: throw AssertionError("no card rolled")
+            val stack = PokemonCardItem.create(species) ?: throw AssertionError("no card rolled")
             val data = stack.get(ModComponents.CARD)!!
             val rarity = CardDataManager.data.raritiesById.getValue(data.rarity)
             helper.check(rarity.order >= 2) { "legendary rolled below Rare: ${data.rarity}" }

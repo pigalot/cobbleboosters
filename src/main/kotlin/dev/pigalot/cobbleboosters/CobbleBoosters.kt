@@ -1,22 +1,30 @@
 package dev.pigalot.cobbleboosters
 
+import dev.pigalot.cobbleboosters.binder.BinderAccessory
+import dev.pigalot.cobbleboosters.binder.OpenBinderPayload
 import dev.pigalot.cobbleboosters.booster.BoosterRevealPayload
 import dev.pigalot.cobbleboosters.booster.SpeciesCatalog
 import dev.pigalot.cobbleboosters.card.CardDrops
+import dev.pigalot.cobbleboosters.collection.CollectionService
 import dev.pigalot.cobbleboosters.command.CardCommands
 import dev.pigalot.cobbleboosters.config.ModConfig
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.data.CardDisplaySyncPayload
+import dev.pigalot.cobbleboosters.economy.EconomyService
 import dev.pigalot.cobbleboosters.economy.EconomySyncPayload
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
 import dev.pigalot.cobbleboosters.effect.CobblemonHooks
 import dev.pigalot.cobbleboosters.effect.ItemCardBattles
 import dev.pigalot.cobbleboosters.effect.ItemCardHooks
 import dev.pigalot.cobbleboosters.effect.SpawnLure
+import dev.pigalot.cobbleboosters.effect.WildHooks
+import dev.pigalot.cobbleboosters.registry.ModBlocks
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModItems
 import dev.pigalot.cobbleboosters.registry.ModMenus
+import dev.pigalot.cobbleboosters.registry.ModRecipes
+import io.wispforest.accessories.api.AccessoriesAPI
 import net.fabricmc.api.ModInitializer
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
@@ -33,14 +41,14 @@ object CobbleBoosters : ModInitializer {
 
     override fun onInitialize() {
         ModComponents.init()
-        dev.pigalot.cobbleboosters.registry.ModBlocks.init()
+        ModBlocks.init()
         ModItems.init()
-        io.wispforest.accessories.api.AccessoriesAPI.registerAccessory(ModItems.BINDER, dev.pigalot.cobbleboosters.binder.BinderAccessory)
+        AccessoriesAPI.registerAccessory(ModItems.BINDER, BinderAccessory)
         ModMenus.init()
-        dev.pigalot.cobbleboosters.registry.ModRecipes.init()
-        dev.pigalot.cobbleboosters.collection.CollectionService.register()
-        dev.pigalot.cobbleboosters.economy.EconomyService.register()
-        dev.pigalot.cobbleboosters.binder.OpenBinderPayload.register()
+        ModRecipes.init()
+        CollectionService.register()
+        EconomyService.register()
+        OpenBinderPayload.register()
 
         ResourceManagerHelper.get(PackType.SERVER_DATA).registerReloadListener(CardDataManager)
 
@@ -60,7 +68,7 @@ object CobbleBoosters : ModInitializer {
             // perk settings either way.
             ModConfig.load()
             ActiveCardEffects.invalidateAll()
-            if (success) dev.pigalot.cobbleboosters.collection.CollectionService.forgetSentCopies()
+            CollectionService.forgetSentCopies()
             refreshDisplay()
             server.playerList.players.forEach {
                 ServerPlayNetworking.send(it, CardDisplayRegistry.current)
@@ -70,7 +78,7 @@ object CobbleBoosters : ModInitializer {
 
         ActiveCardEffects.register()
         CobblemonHooks.register()
-        dev.pigalot.cobbleboosters.effect.WildHooks.register()
+        WildHooks.register()
         SpawnLure.register()
         CardDrops.register()
         ItemCardBattles.register()

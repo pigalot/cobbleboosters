@@ -1,10 +1,15 @@
 package dev.pigalot.cobbleboosters
 
 import com.google.gson.JsonParser
+import dev.pigalot.cobbleboosters.card.CardData
+import dev.pigalot.cobbleboosters.card.CardEffect
 import dev.pigalot.cobbleboosters.card.CardRoller
+import dev.pigalot.cobbleboosters.config.ModConfig
 import dev.pigalot.cobbleboosters.data.CardDataSet
 import dev.pigalot.cobbleboosters.data.SpeciesInfo
 import dev.pigalot.cobbleboosters.data.parseId
+import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
+import dev.pigalot.cobbleboosters.effect.EffectTypes
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -44,7 +49,7 @@ class CardRollerTest {
         ruleJson = mapOf(
             parseId("legendary") to json("""{"selector":{"label":"legendary"},"min_rarity":"rare"}"""),
         ),
-        validateEffect = dev.pigalot.cobbleboosters.effect.EffectTypes::validate,
+        validateEffect = EffectTypes::validate,
         errors = errors,
     )
 
@@ -102,20 +107,20 @@ class CardRollerTest {
         val set = dataSet()
         val fire = parseId("fire_catch")
         fun card(species: String, rarity: String, value: Double) =
-            dev.pigalot.cobbleboosters.card.CardData(
+            CardData(
                 parseId("cobblemon:$species"),
                 parseId(rarity),
-                listOf(dev.pigalot.cobbleboosters.card.CardEffect(fire, value)),
+                listOf(CardEffect(fire, value)),
             )
-        val plain = dev.pigalot.cobbleboosters.config.ModConfig.Stacking()
-        val totals = dev.pigalot.cobbleboosters.effect.ActiveCardEffects.computeTotals(
+        val plain = ModConfig.Stacking()
+        val totals = ActiveCardEffects.computeTotals(
             listOf(card("charmander", "common", 0.03), card("charmander", "rare", 0.07), card("vulpix", "common", 0.02)),
             set,
             plain,
         )
         assertEquals(0.09, totals[fire]!!, 1e-9)
 
-        val capped = dev.pigalot.cobbleboosters.effect.ActiveCardEffects.computeTotals(
+        val capped = ActiveCardEffects.computeTotals(
             (1..20).map { card("mon$it", "rare", 0.08) },
             set,
             plain,
@@ -125,7 +130,7 @@ class CardRollerTest {
 
     @Test
     fun `stacking keeps best cards, applies falloff, then cap`() {
-        val stack = dev.pigalot.cobbleboosters.effect.ActiveCardEffects::stack
+        val stack = ActiveCardEffects::stack
         // best two only: 0.4 + 0.3
         assertEquals(0.7, stack(listOf(0.1, 0.4, 0.3), 2, 1.0, null), 1e-9)
         // falloff 0.5: 0.4 + 0.3*0.5 + 0.1*0.25

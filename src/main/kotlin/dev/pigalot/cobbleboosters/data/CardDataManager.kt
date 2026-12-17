@@ -1,5 +1,6 @@
 package dev.pigalot.cobbleboosters.data
 
+import com.cobblemon.mod.common.api.pokemon.egg.EggGroup
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -9,6 +10,7 @@ import dev.pigalot.cobbleboosters.economy.EconomyData
 import dev.pigalot.cobbleboosters.economy.EconomySyncPayload
 import dev.pigalot.cobbleboosters.effect.EffectTypes
 import net.fabricmc.fabric.api.resource.IdentifiableResourceReloadListener
+import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.resources.FileToIdConverter
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.packs.resources.ResourceManager
@@ -73,12 +75,12 @@ object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(
             errors = errors,
             boosterJson = read("booster"),
             generatorJson = read("booster_generator"),
-            eggGroups = com.cobblemon.mod.common.api.pokemon.egg.EggGroup.entries.map { it.name.lowercase() },
+            eggGroups = EggGroup.entries.map { it.name.lowercase() },
             cardDropJson = read("card_drop"),
             trainerJson = read("trainer_card"),
             itemCardJson = read("item_card"),
             perkJson = read("perk"),
-            modLoaded = net.fabricmc.loader.api.FabricLoader.getInstance()::isModLoaded,
+            modLoaded = FabricLoader.getInstance()::isModLoaded,
         )
 
         val settings = read("economy")[parseId("default")]
@@ -108,6 +110,7 @@ object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(
         economy = loaded.economy
         economySync = loaded.sync
         loadErrors = loaded.errors
-        CardDisplayRegistry.update(CardDisplayRegistry.fromData(loaded.set))
+        // The display data (needs Cobblemon's species and the config) is rebuilt by CobbleBoosters.refreshDisplay,
+        // on server start and after each reload.
     }
 }

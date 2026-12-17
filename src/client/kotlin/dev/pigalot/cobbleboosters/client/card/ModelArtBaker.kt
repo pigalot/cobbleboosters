@@ -4,6 +4,7 @@ import com.cobblemon.mod.common.api.pokemon.PokemonSpecies
 import com.cobblemon.mod.common.client.render.item.PokemonItemRenderer
 import com.cobblemon.mod.common.item.PokemonItem
 import com.mojang.blaze3d.pipeline.TextureTarget
+import com.mojang.blaze3d.platform.Lighting
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.vertex.ByteBufferBuilder
 import com.mojang.blaze3d.vertex.PoseStack
@@ -11,11 +12,13 @@ import com.mojang.blaze3d.vertex.VertexSorting
 import com.mojang.math.Axis
 import dev.pigalot.cobbleboosters.CobbleBoosters
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
+import net.minecraft.Util
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.LightTexture
 import net.minecraft.client.renderer.MultiBufferSource
 import net.minecraft.client.renderer.texture.AbstractTexture
 import net.minecraft.client.renderer.texture.OverlayTexture
+import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.packs.resources.ResourceManager
 import net.minecraft.world.item.ItemDisplayContext
@@ -65,6 +68,9 @@ object ModelArtBaker {
     private val buffers by lazy { MultiBufferSource.immediate(ByteBufferBuilder(1 shl 20)) }
     private var counter = 0
 
+    /** Texture ids of released bakes, reused so the set of ids (and the render types made for them) stays bounded. */
+    private val freeIds = ArrayDeque<ResourceLocation>()
+
     fun register() {
         ClientTickEvents.END_CLIENT_TICK.register { bakeQueued() }
     }
@@ -79,7 +85,7 @@ object ModelArtBaker {
 
     private fun lookup(key: Key): ResourceLocation? {
         cache[key]?.let { return it.id }
-        val now = net.minecraft.Util.getMillis()
+        val now = Util.getMillis()
         val failedAt = failed[key]
         if (failedAt == null || now - failedAt > RETRY_MS) queue[key] = now
         return null
@@ -104,11 +110,12 @@ object ModelArtBaker {
     private fun release(baked: Baked) {
         Minecraft.getInstance().textureManager.release(baked.id)
         baked.target.destroyBuffers()
+        freeIds.addLast(baked.id)
     }
 
     private fun bakeQueued() {
         if (queue.isEmpty()) return
-        val now = net.minecraft.Util.getMillis()
+        val now = Util.getMillis()
         queue.values.removeIf { now - it > STALE_MS }
         // Newest requests first: what the player is looking at now.
         val next = queue.entries.sortedByDescending { it.value }.take(BAKES_PER_TICK).map { it.key }
@@ -133,7 +140,7 @@ object ModelArtBaker {
     private fun bake(key: Key): Baked? {
         val species = if (key.item) null else PokemonSpecies.getByIdentifier(key.species) ?: return null
         val itemStack = if (key.item) {
-            val item = net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(key.species).orElse(null) ?: return null
+            val item = BuiltInRegistries.ITEM.getOptional(key.species).orElse(null) ?: return null
             ItemStack(item)
         } else {
             null
@@ -154,6 +161,7 @@ object ModelArtBaker {
         modelView.identity()
         RenderSystem.applyModelViewMatrix()
 
+        var ok = false
         try {
             if (itemStack != null) {
                 // Flat item icon, centred, filling most of the window height (same as GuiGraphics.renderItem).
@@ -162,10 +170,10 @@ object ModelArtBaker {
                 pose.translate(w / 2f, h / 2f, 100f)
                 pose.scale(size, -size, size)
                 val model = mc.itemRenderer.getModel(itemStack, null, null, 0)
-                if (!model.usesBlockLight()) com.mojang.blaze3d.platform.Lighting.setupForFlatItems()
+                if (!model.usesBlockLight()) Lighting.setupForFlatItems()
                 mc.itemRenderer.render(itemStack, ItemDisplayContext.GUI, false, pose, buffers, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, model)
                 buffers.endBatch()
-                com.mojang.blaze3d.platform.Lighting.setupFor3DItems()
+                Lighting.setupFor3DItems()
             } else {
                 val view = key.view
                 val size = h * CardStyle.modelScale * view.scale
@@ -183,14 +191,25 @@ object ModelArtBaker {
                 renderer.render(stack, ItemDisplayContext.GUI, pose, buffers, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY)
                 buffers.endBatch()
             }
+            ok = true
         } finally {
             modelView.popMatrix()
             RenderSystem.applyModelViewMatrix()
             RenderSystem.setProjectionMatrix(oldProjection, oldSorting)
             mc.mainRenderTarget.bindWrite(true)
+            if (!ok) {
+                // A model that throws mid-render: drop its half-built vertices (so they don't land in the next bake)
+                // and free the render target, which would otherwise leak on every retry.
+                try {
+                    buffers.endBatch()
+                } catch (_: Exception) {
+                    // The broken model again; its vertices are dropped either way.
+                }
+                target.destroyBuffers()
+            }
         }
 
-        val id = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "card_art_baked/${counter++}")
+        val id = freeIds.removeFirstOrNull() ?: ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "card_art_baked/${counter++}")
         mc.textureManager.register(id, TargetTexture(target))
         return Baked(id, target)
     }

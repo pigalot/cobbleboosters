@@ -16,6 +16,7 @@ import net.minecraft.commands.Commands.literal
 import net.minecraft.commands.arguments.EntityArgument
 import net.minecraft.network.chat.Component
 import net.minecraft.server.level.ServerPlayer
+import java.util.UUID
 import kotlin.random.Random
 
 /**
@@ -125,7 +126,7 @@ object PackTestTools : ModInitializer {
                         literal("teamstate").then(
                             argument("team", StringArgumentType.word()).executes { ctx ->
                                 if (!needsMod(ctx)) return@executes 0
-                                val id = java.util.UUID.fromString(StringArgumentType.getString(ctx, "team"))
+                                val id = UUID.fromString(StringArgumentType.getString(ctx, "team"))
                                 ctx.source.sendSuccess({ Component.literal(BinderTools.teamState(ctx.source.server, id)) }, false)
                                 1
                             },

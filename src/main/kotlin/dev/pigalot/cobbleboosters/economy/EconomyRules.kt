@@ -56,7 +56,7 @@ class EconomyRules(val economy: EconomyData, val data: CardDataSet, val roller: 
      * How strong an effect is for its rarity: its value over the data value there (1 for an ordinary card), so a perk's
      * level and percent and flat values compare fairly. Effects without a data value fall back to their size.
      */
-    private fun strength(e: dev.pigalot.cobbleboosters.card.CardEffect, rarity: dev.pigalot.cobbleboosters.data.Rarity): Double {
+    private fun strength(e: CardEffect, rarity: Rarity): Double {
         val base = data.effectValue(e.effect, rarity.id)?.takeIf { it != 0.0 } ?: return if (e.effect in data.perks) 1.0 else abs(e.value)
         return abs(e.value / base)
     }

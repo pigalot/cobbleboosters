@@ -33,9 +33,13 @@ object CardValues {
         return if (fixed == status.foilEffects) status else status.copy(foilEffects = fixed)
     }
 
-    fun custom(t: TrainerCardData): TrainerCardData {
+    /**
+     * [t] with its effects at its definition's values. With [kind] the definition is looked up for that kind only (ids
+     * can repeat across trainer and item cards); without it (decoding, where the kind isn't known) trainer cards first.
+     */
+    fun custom(t: TrainerCardData, kind: CustomCardKind? = null): TrainerCardData {
         if (!enabled) return t
-        val def = data.trainerCards[t.trainer] ?: data.itemCards[t.trainer] ?: return t
+        val def = (if (kind != null) kind.definitions()[t.trainer] else data.trainerCards[t.trainer] ?: data.itemCards[t.trainer]) ?: return t
         val byEffect = def.effects.associate { it.effect to it.value }
         val fixed = t.effects.map { e -> byEffect[e.effect]?.let { CardEffect(e.effect, it) } ?: e }
         return if (fixed == t.effects) t else t.copy(effects = fixed)

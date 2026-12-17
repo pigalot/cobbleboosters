@@ -5,6 +5,7 @@ import com.cobblemon.mod.common.api.Priority
 import com.cobblemon.mod.common.api.battles.model.PokemonBattle
 import com.cobblemon.mod.common.api.battles.model.actor.ActorType
 import com.cobblemon.mod.common.api.events.CobblemonEvents
+import com.cobblemon.mod.common.battles.BattleRegistry
 import com.cobblemon.mod.common.battles.actor.PlayerBattleActor
 import com.cobblemon.mod.common.battles.runner.ShowdownService
 import com.cobblemon.mod.common.battles.runner.graal.GraalShowdownService
@@ -97,7 +98,8 @@ object ItemCardBattles {
         if (entries.isEmpty() && !hasRule) return
         val ctx = context() ?: return
         // Formats can be shared between battles, so the rule may already be listed: it must exist in Showdown.
-        if (!ensureRule(ctx)) {
+        // A throw counts as a failure too, so a shared format never keeps a rule Showdown doesn't have.
+        if (!runCatching { ensureRule(ctx) }.getOrDefault(false)) {
             CobbleBoosters.LOGGER.error("Could not register the CobbleBoosters Showdown rule; item card battle effects are off")
             if (hasRule) battle.format.ruleSet = battle.format.ruleSet - RULE
             return
@@ -111,7 +113,7 @@ object ItemCardBattles {
     /** Clears battles that ended some other way (crash, server-side stop) so their entries don't pile up. */
     private fun purgeFinished() {
         for (id in active.keys.toList()) {
-            if (com.cobblemon.mod.common.battles.BattleRegistry.getBattle(id) == null) onEnd(id)
+            if (BattleRegistry.getBattle(id) == null) onEnd(id)
         }
     }
 

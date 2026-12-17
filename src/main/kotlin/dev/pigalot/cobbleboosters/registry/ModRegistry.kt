@@ -1,16 +1,25 @@
 package dev.pigalot.cobbleboosters.registry
 
+import com.mojang.serialization.Codec
 import dev.pigalot.cobbleboosters.binder.BinderItem
 import dev.pigalot.cobbleboosters.binder.BinderMenu
 import dev.pigalot.cobbleboosters.binder.BinderOpenData
+import dev.pigalot.cobbleboosters.binder.BinderUpgradeRecipe
 import dev.pigalot.cobbleboosters.booster.BoosterPackItem
 import dev.pigalot.cobbleboosters.card.CardData
+import dev.pigalot.cobbleboosters.card.CardStatus
 import dev.pigalot.cobbleboosters.card.CustomCardKind
 import dev.pigalot.cobbleboosters.card.PokemonCardItem
 import dev.pigalot.cobbleboosters.card.TrainerCardData
 import dev.pigalot.cobbleboosters.card.TrainerCardItem
+import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.data.parseId
+import dev.pigalot.cobbleboosters.economy.BinderAddonItem
+import dev.pigalot.cobbleboosters.economy.CardCabinetBlock
+import dev.pigalot.cobbleboosters.economy.CardWorkbenchBlock
+import dev.pigalot.cobbleboosters.economy.WorkbenchMenu
+import dev.pigalot.cobbleboosters.economy.WorkbenchOpenData
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup
 import net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerType
 import net.minecraft.core.Registry
@@ -19,11 +28,15 @@ import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.network.chat.Component
 import net.minecraft.network.codec.ByteBufCodecs
 import net.minecraft.resources.ResourceLocation
+import net.minecraft.world.item.BlockItem
 import net.minecraft.world.item.CreativeModeTab
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Rarity
 import net.minecraft.world.item.component.ItemContainerContents
+import net.minecraft.world.item.crafting.RecipeSerializer
+import net.minecraft.world.level.block.SoundType
+import net.minecraft.world.level.block.state.BlockBehaviour
 
 object ModComponents {
     val CARD: DataComponentType<CardData> = Registry.register(
@@ -61,12 +74,12 @@ object ModComponents {
     )
 
     /** Grade, finish, shiny, locked and foil effects of a card (see CardStatus). */
-    val CARD_STATUS: DataComponentType<dev.pigalot.cobbleboosters.card.CardStatus> = Registry.register(
+    val CARD_STATUS: DataComponentType<CardStatus> = Registry.register(
         BuiltInRegistries.DATA_COMPONENT_TYPE,
         parseId("card_status"),
-        DataComponentType.builder<dev.pigalot.cobbleboosters.card.CardStatus>()
-            .persistent(dev.pigalot.cobbleboosters.card.CardStatus.CODEC)
-            .networkSynchronized(dev.pigalot.cobbleboosters.card.CardStatus.STREAM_CODEC).build(),
+        DataComponentType.builder<CardStatus>()
+            .persistent(CardStatus.CODEC)
+            .networkSynchronized(CardStatus.STREAM_CODEC).build(),
     )
 
     /** Binder add-ons applied to a binder (ids from `binder_addon/`). */
@@ -89,7 +102,7 @@ object ModComponents {
     val BINDER_TIER: DataComponentType<String> = Registry.register(
         BuiltInRegistries.DATA_COMPONENT_TYPE,
         parseId("binder_tier"),
-        DataComponentType.builder<String>().persistent(com.mojang.serialization.Codec.STRING).networkSynchronized(ByteBufCodecs.STRING_UTF8).build(),
+        DataComponentType.builder<String>().persistent(Codec.STRING).networkSynchronized(ByteBufCodecs.STRING_UTF8).build(),
     )
 
     /** Which booster definition a booster pack item opens. */
@@ -103,29 +116,29 @@ object ModComponents {
 }
 
 object ModBlocks {
-    private fun props() = net.minecraft.world.level.block.state.BlockBehaviour.Properties.of()
-        .strength(2.5f).sound(net.minecraft.world.level.block.SoundType.WOOD).noOcclusion()
+    private fun props() = BlockBehaviour.Properties.of()
+        .strength(2.5f).sound(SoundType.WOOD).noOcclusion()
 
-    val WORKBENCH: dev.pigalot.cobbleboosters.economy.CardWorkbenchBlock = Registry.register(
+    val WORKBENCH: CardWorkbenchBlock = Registry.register(
         BuiltInRegistries.BLOCK,
         parseId("card_workbench"),
-        dev.pigalot.cobbleboosters.economy.CardWorkbenchBlock(props()),
+        CardWorkbenchBlock(props()),
     )
-    val CABINET: dev.pigalot.cobbleboosters.economy.CardCabinetBlock = Registry.register(
+    val CABINET: CardCabinetBlock = Registry.register(
         BuiltInRegistries.BLOCK,
         parseId("card_cabinet"),
-        dev.pigalot.cobbleboosters.economy.CardCabinetBlock(props()),
+        CardCabinetBlock(props()),
     )
 
-    val WORKBENCH_ITEM: net.minecraft.world.item.BlockItem = Registry.register(
+    val WORKBENCH_ITEM: BlockItem = Registry.register(
         BuiltInRegistries.ITEM,
         parseId("card_workbench"),
-        net.minecraft.world.item.BlockItem(WORKBENCH, Item.Properties()),
+        BlockItem(WORKBENCH, Item.Properties()),
     )
-    val CABINET_ITEM: net.minecraft.world.item.BlockItem = Registry.register(
+    val CABINET_ITEM: BlockItem = Registry.register(
         BuiltInRegistries.ITEM,
         parseId("card_cabinet"),
-        net.minecraft.world.item.BlockItem(CABINET, Item.Properties()),
+        BlockItem(CABINET, Item.Properties()),
     )
 
     fun init() = Unit
@@ -153,10 +166,10 @@ object ModItems {
     /** Card Dust: the economy's currency as an item (deposit at the Workbench for your dust balance). */
     val CARD_DUST: Item = Registry.register(BuiltInRegistries.ITEM, parseId("card_dust"), Item(Item.Properties()))
 
-    val BINDER_ADDON: dev.pigalot.cobbleboosters.economy.BinderAddonItem = Registry.register(
+    val BINDER_ADDON: BinderAddonItem = Registry.register(
         BuiltInRegistries.ITEM,
         parseId("binder_addon"),
-        dev.pigalot.cobbleboosters.economy.BinderAddonItem(Item.Properties().stacksTo(1)),
+        BinderAddonItem(Item.Properties().stacksTo(1)),
     )
 
     val BOOSTER_PACK: BoosterPackItem = Registry.register(
@@ -206,11 +219,11 @@ object ModItems {
                 out.accept(ModBlocks.WORKBENCH_ITEM)
                 out.accept(ModBlocks.CABINET_ITEM)
                 out.accept(CARD_DUST)
-                val economy = dev.pigalot.cobbleboosters.data.CardDataManager.economy
+                val economy = CardDataManager.economy
                 economy.metaCards.values.sortedBy { it.id.toString() }.forEach { m ->
                     out.accept(TrainerCardItem.stack(TrainerCardData(m.id, m.card.rarity, emptyList()), CustomCardKind.META))
                 }
-                economy.addons.keys.sortedBy { it.toString() }.forEach { out.accept(dev.pigalot.cobbleboosters.economy.BinderAddonItem.stack(it)) }
+                economy.addons.keys.sortedBy { it.toString() }.forEach { out.accept(BinderAddonItem.stack(it)) }
             }
             .build(),
     )
@@ -219,20 +232,20 @@ object ModItems {
 }
 
 object ModRecipes {
-    val BINDER_UPGRADE: net.minecraft.world.item.crafting.RecipeSerializer<dev.pigalot.cobbleboosters.binder.BinderUpgradeRecipe> =
-        Registry.register(BuiltInRegistries.RECIPE_SERIALIZER, parseId("binder_upgrade"), dev.pigalot.cobbleboosters.binder.BinderUpgradeRecipe.Serializer)
+    val BINDER_UPGRADE: RecipeSerializer<BinderUpgradeRecipe> =
+        Registry.register(BuiltInRegistries.RECIPE_SERIALIZER, parseId("binder_upgrade"), BinderUpgradeRecipe.Serializer)
 
     fun init() = Unit
 }
 
 object ModMenus {
-    val WORKBENCH: ExtendedScreenHandlerType<dev.pigalot.cobbleboosters.economy.WorkbenchMenu, dev.pigalot.cobbleboosters.economy.WorkbenchOpenData> =
+    val WORKBENCH: ExtendedScreenHandlerType<WorkbenchMenu, WorkbenchOpenData> =
         Registry.register(
             BuiltInRegistries.MENU,
             parseId("workbench"),
             ExtendedScreenHandlerType(
-                { syncId, inventory, data -> dev.pigalot.cobbleboosters.economy.WorkbenchMenu.client(syncId, inventory, data) },
-                dev.pigalot.cobbleboosters.economy.WorkbenchOpenData.STREAM_CODEC,
+                { syncId, inventory, data -> WorkbenchMenu.client(syncId, inventory, data) },
+                WorkbenchOpenData.STREAM_CODEC,
             ),
         )
 

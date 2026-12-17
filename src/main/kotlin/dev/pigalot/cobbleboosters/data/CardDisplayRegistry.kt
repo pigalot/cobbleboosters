@@ -1,7 +1,14 @@
 package dev.pigalot.cobbleboosters.data
 
 import dev.pigalot.cobbleboosters.CobbleBoosters
+import dev.pigalot.cobbleboosters.binder.BinderTiers
+import dev.pigalot.cobbleboosters.booster.BoosterOpener
+import dev.pigalot.cobbleboosters.booster.SpeciesCatalog
+import dev.pigalot.cobbleboosters.card.CardEffect
+import dev.pigalot.cobbleboosters.config.ModConfig
+import dev.pigalot.cobbleboosters.effect.Perks
 import io.netty.buffer.ByteBuf
+import net.minecraft.locale.Language
 import net.minecraft.network.RegistryFriendlyByteBuf
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.MutableComponent
@@ -49,14 +56,14 @@ data class PerkDisplay(
     val description: String,
     val maxLevel: Int,
     val color: Int,
-    val levels: List<List<dev.pigalot.cobbleboosters.card.CardEffect>> = emptyList(),
+    val levels: List<List<CardEffect>> = emptyList(),
     val cap: Int = maxLevel,
 ) {
     /** The effects at [level], or empty. */
     fun effectsAt(level: Int) = levels.getOrNull(level.coerceIn(1, maxOf(1, levels.size)) - 1) ?: emptyList()
 
     companion object {
-        private val EFFECTS = dev.pigalot.cobbleboosters.card.CardEffect.STREAM_CODEC.apply(ByteBufCodecs.list())
+        private val EFFECTS = CardEffect.STREAM_CODEC.apply(ByteBufCodecs.list())
         val STREAM_CODEC: StreamCodec<ByteBuf, PerkDisplay> = StreamCodec.composite(
             ResourceLocation.STREAM_CODEC, PerkDisplay::id,
             ByteBufCodecs.STRING_UTF8, PerkDisplay::name,
@@ -121,7 +128,7 @@ data class TrainerDisplay(
     val color: Int,
     val icon: String,
     val rarity: ResourceLocation,
-    val effects: List<dev.pigalot.cobbleboosters.card.CardEffect>,
+    val effects: List<CardEffect>,
 ) {
     val iconId: ResourceLocation? get() = icon.takeIf { it.isNotEmpty() }?.let(ResourceLocation::parse)
 
@@ -141,7 +148,7 @@ data class TrainerDisplay(
             ByteBufCodecs.INT, TrainerDisplay::color,
             ByteBufCodecs.STRING_UTF8, TrainerDisplay::icon,
             ResourceLocation.STREAM_CODEC, TrainerDisplay::rarity,
-            dev.pigalot.cobbleboosters.card.CardEffect.STREAM_CODEC.apply(ByteBufCodecs.list()), TrainerDisplay::effects,
+            CardEffect.STREAM_CODEC.apply(ByteBufCodecs.list()), TrainerDisplay::effects,
         ) { id, text, color, icon, rarity, effects -> TrainerDisplay(id, text.first, text.second, text.third, color, icon, rarity, effects) }
     }
 }
@@ -225,8 +232,8 @@ object CardDisplayRegistry {
 
     /** Builds display data from loaded card data. Booster covers need Cobblemon's species, so call this after they load. */
     fun fromData(set: CardDataSet): CardDisplaySyncPayload {
-        val opener = dev.pigalot.cobbleboosters.booster.BoosterOpener(set)
-        val species = runCatching { dev.pigalot.cobbleboosters.booster.SpeciesCatalog.all }.getOrDefault(emptyList())
+        val opener = BoosterOpener(set)
+        val species = runCatching { SpeciesCatalog.all }.getOrDefault(emptyList())
         return CardDisplaySyncPayload(
             set.rarities.map { RarityDisplay(it.id, it.order, it.color, it.symbol) },
             set.effects.values.map { EffectDisplay(it.id, it.format == ValueFormat.PERCENT, it.type) },
@@ -235,11 +242,11 @@ object CardDisplayRegistry {
             },
             set.trainerCards.values.map(::customDisplay),
             set.itemCards.values.map(::customDisplay),
-            dev.pigalot.cobbleboosters.binder.BinderTiers.all().map { BinderTierDisplay(it.id, it.name, it.color, it.pages, it.trainerSlots, it.itemSlots) },
+            BinderTiers.all().map { BinderTierDisplay(it.id, it.name, it.color, it.pages, it.trainerSlots, it.itemSlots) },
             set.perks.values.map { p ->
-                val cap = dev.pigalot.cobbleboosters.effect.Perks.maxLevel(p)
-                val strength = dev.pigalot.cobbleboosters.config.ModConfig.current.perks.strength
-                val levels = (1..cap).map { n -> p.effectsAt(n).map { (e, v) -> dev.pigalot.cobbleboosters.card.CardEffect(e, v * strength) } }
+                val cap = Perks.maxLevel(p)
+                val strength = ModConfig.current.perks.strength
+                val levels = (1..cap).map { n -> p.effectsAt(n).map { (e, v) -> CardEffect(e, v * strength) } }
                 PerkDisplay(p.id, p.name ?: "", p.description ?: "", p.maxLevel, p.color ?: PERK_COLOR, levels, cap)
             },
         )
@@ -253,7 +260,7 @@ object CardDisplayRegistry {
         t.color,
         t.icon?.toString() ?: "",
         t.rarity,
-        t.effects.map { e -> dev.pigalot.cobbleboosters.card.CardEffect(e.effect, e.value) },
+        t.effects.map { e -> CardEffect(e.effect, e.value) },
     )
 
     fun update(payload: CardDisplaySyncPayload) {
@@ -283,7 +290,7 @@ object CardDisplayRegistry {
         val fallback = perks[id]?.description ?: ""
         val key = "${CobbleBoosters.MOD_ID}.perk.${id.namespace}.${id.path}.desc"
         val text = Component.translatableWithFallback(key, fallback)
-        return if (fallback.isEmpty() && !net.minecraft.locale.Language.getInstance().has(key)) null else text
+        return if (fallback.isEmpty() && !Language.getInstance().has(key)) null else text
     }
 
     /**
@@ -321,7 +328,7 @@ object CardDisplayRegistry {
 
     /** e.g. "+5% Movement Speed", or for a perk its name and level. Unknown effects (removed from data) still show their id. */
     fun effectLine(id: ResourceLocation, value: Double): MutableComponent {
-        if (id in perks) return perkLine(id, dev.pigalot.cobbleboosters.effect.Perks.level(value))
+        if (id in perks) return perkLine(id, Perks.level(value))
         val display = effects[id]
         val text = formatValue(value, display?.percent ?: false)
         return Component.translatableWithFallback(

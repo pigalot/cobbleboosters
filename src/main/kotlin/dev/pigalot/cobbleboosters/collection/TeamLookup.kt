@@ -25,8 +25,11 @@ object TeamLookup {
     /** The reflected FTB Teams methods, looked up once (team lookups happen on every collection change). */
     private class Api {
         val api: Any = Class.forName("dev.ftb.mods.ftbteams.api.FTBTeamsAPI").getMethod("api").invoke(null)
-        val isManagerLoaded: Method = api.javaClass.getMethod("isManagerLoaded")
-        val getManager: Method = api.javaClass.getMethod("getManager")
+
+        // Looked up on the public API interface, not the (possibly non-public) class that implements it.
+        private val apiInterface = Class.forName("dev.ftb.mods.ftbteams.api.FTBTeamsAPI\$API")
+        val isManagerLoaded: Method = apiInterface.getMethod("isManagerLoaded")
+        val getManager: Method = apiInterface.getMethod("getManager")
         val getTeamForPlayerID: Method = Class.forName("dev.ftb.mods.ftbteams.api.TeamManager").getMethod("getTeamForPlayerID", UUID::class.java)
         private val team = Class.forName("dev.ftb.mods.ftbteams.api.Team")
         val isPartyTeam: Method = team.getMethod("isPartyTeam")
@@ -52,7 +55,9 @@ object TeamLookup {
                 name = r.getShortName.invoke(team) as String,
                 members = (r.getMembers.invoke(team) as Set<UUID>).toSet(),
             )
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            // LinkageError and friends too: a changed FTB Teams must turn team collections off, not break the caller.
+            if (e is VirtualMachineError) throw e
             failed = true
             CobbleBoosters.LOGGER.error("FTB Teams lookup failed; team collections are off until restart", e)
             null

@@ -8,6 +8,7 @@ import com.cobblemon.mod.common.pokemon.Pokemon
 import com.cobblemon.mod.common.pokemon.properties.HiddenAbilityProperty
 import dev.pigalot.cobbleboosters.CobbleBoosters
 import dev.pigalot.cobbleboosters.data.CardDataManager
+import dev.pigalot.cobbleboosters.data.Weighted
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EquipmentSlot
@@ -91,12 +92,7 @@ object WildHooks {
             }
             val total = sizes.sumOf { it.second }
             if (total > 0 && random.nextDouble() < total.coerceAtMost(1.0)) {
-                var pick = random.nextDouble() * total
-                val chosen = sizes.firstOrNull { (_, chance) ->
-                    pick -= chance
-                    pick < 0
-                } ?: sizes.last()
-                pokemon.scaleModifier = chosen.first
+                Weighted.pick(sizes, random) { it.second }?.let { pokemon.scaleModifier = it.first }
             }
         }
 

@@ -1,9 +1,12 @@
 package dev.pigalot.cobbleboosters.booster
 
+import dev.pigalot.cobbleboosters.card.CardStatusText
+import dev.pigalot.cobbleboosters.card.CustomCardKind
 import dev.pigalot.cobbleboosters.card.TrainerCardItem
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.data.parseId
+import dev.pigalot.cobbleboosters.economy.CardFinishes
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModItems
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking
@@ -78,18 +81,18 @@ class BoosterPackItem(properties: Properties) : Item(properties) {
         val display = CardDisplayRegistry.booster(id)
         if (display != null) {
             tooltip +=
-                dev.pigalot.cobbleboosters.card.CardStatusText.field("tooltip.cobbleboosters.booster.cards_label", Component.literal("${display.cardCount}"))
+                CardStatusText.field("tooltip.cobbleboosters.booster.cards_label", Component.literal("${display.cardCount}"))
         }
-        tooltip += dev.pigalot.cobbleboosters.card.CardStatusText.note("tooltip.cobbleboosters.booster.hint")
+        tooltip += CardStatusText.note("tooltip.cobbleboosters.booster.hint")
         if (flag.isAdvanced) tooltip += Component.literal(id.toString()).withStyle(ChatFormatting.DARK_GRAY)
     }
 
     companion object {
         fun toStack(card: PulledCard): ItemStack = when (card) {
-            is PulledCard.Pokemon -> dev.pigalot.cobbleboosters.economy.CardFinishes.pokemonStack(card.card)
+            is PulledCard.Pokemon -> CardFinishes.pokemonStack(card.card)
             is PulledCard.Trainer -> TrainerCardItem.stack(card.card)
-            is PulledCard.Item -> TrainerCardItem.stack(card.card, dev.pigalot.cobbleboosters.card.CustomCardKind.ITEM)
-            is PulledCard.Meta -> TrainerCardItem.stack(card.card, dev.pigalot.cobbleboosters.card.CustomCardKind.META)
+            is PulledCard.Item -> TrainerCardItem.stack(card.card, CustomCardKind.ITEM)
+            is PulledCard.Meta -> TrainerCardItem.stack(card.card, CustomCardKind.META)
         }
 
         fun stack(id: ResourceLocation, count: Int = 1): ItemStack =

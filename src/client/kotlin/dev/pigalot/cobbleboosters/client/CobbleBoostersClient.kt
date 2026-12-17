@@ -1,6 +1,9 @@
 package dev.pigalot.cobbleboosters.client
 
+import dev.pigalot.cobbleboosters.CobbleBoosters
 import dev.pigalot.cobbleboosters.booster.BoosterRevealPayload
+import dev.pigalot.cobbleboosters.card.CardStatus
+import dev.pigalot.cobbleboosters.card.CardStatusText
 import dev.pigalot.cobbleboosters.card.CardTooltipData
 import dev.pigalot.cobbleboosters.card.TrainerCardItem
 import dev.pigalot.cobbleboosters.card.TrainerCardTooltipData
@@ -9,22 +12,39 @@ import dev.pigalot.cobbleboosters.client.card.CardItemRenderer
 import dev.pigalot.cobbleboosters.client.card.CardPreviewTooltip
 import dev.pigalot.cobbleboosters.client.card.CardStyle
 import dev.pigalot.cobbleboosters.client.card.ModelArtBaker
+import dev.pigalot.cobbleboosters.client.jei.JeiHook
+import dev.pigalot.cobbleboosters.collection.BinderSummaryPayload
+import dev.pigalot.cobbleboosters.collection.CollectionActionPayload
+import dev.pigalot.cobbleboosters.collection.CollectionChunkPayload
+import dev.pigalot.cobbleboosters.collection.CollectionDeltaPayload
+import dev.pigalot.cobbleboosters.collection.CollectionInfoPayload
+import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.data.CardDisplaySyncPayload
+import dev.pigalot.cobbleboosters.economy.EconomyData
+import dev.pigalot.cobbleboosters.economy.EconomyService
+import dev.pigalot.cobbleboosters.economy.EconomySyncPayload
+import dev.pigalot.cobbleboosters.economy.WalletPayload
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModItems
 import dev.pigalot.cobbleboosters.registry.ModMenus
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking
 import net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry
+import net.fabricmc.fabric.api.client.rendering.v1.ColorProviderRegistry
 import net.fabricmc.fabric.api.client.rendering.v1.TooltipComponentCallback
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper
 import net.minecraft.ChatFormatting
+import net.minecraft.Util
+import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.MenuScreens
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
 import net.minecraft.server.packs.PackType
+import net.minecraft.util.FastColor
+import net.minecraft.world.item.ItemStack
 
 object CobbleBoostersClient : ClientModInitializer {
     /**
@@ -45,72 +65,75 @@ object CobbleBoostersClient : ClientModInitializer {
     /** Asks the server for a fresh copy of the collection (the server limits how often it answers). */
     private fun requestResync() {
         ClientPlayNetworking.send(
-            dev.pigalot.cobbleboosters.collection.CollectionActionPayload(
-                dev.pigalot.cobbleboosters.collection.CollectionActionPayload.RESYNC,
+            CollectionActionPayload(
+                CollectionActionPayload.RESYNC,
                 false,
                 -1,
-                net.minecraft.world.item.ItemStack.EMPTY,
+                ItemStack.EMPTY,
             ),
         )
     }
 
     override fun onInitializeClient() {
         ClientConfig.load()
-        dev.pigalot.cobbleboosters.card.CardStatusText.previewShown = { ClientConfig.previewShown() }
+        CardStatusText.previewShown = { ClientConfig.previewShown() }
 
         ClientPlayNetworking.registerGlobalReceiver(CardDisplaySyncPayload.TYPE) { payload, _ ->
             CardDisplayRegistry.update(payload)
-            dev.pigalot.cobbleboosters.client.jei.JeiHook.dataChanged()
+            JeiHook.dataChanged()
         }
 
         MenuScreens.register(ModMenus.BINDER, ::BinderScreen)
         MenuScreens.register(ModMenus.WORKBENCH, ::WorkbenchScreen)
         BinderKey.register()
-        ClientPlayNetworking.registerGlobalReceiver(dev.pigalot.cobbleboosters.economy.EconomySyncPayload.TYPE) { payload, context ->
+        ClientPlayNetworking.registerGlobalReceiver(EconomySyncPayload.TYPE) { payload, context ->
             // In single player the integrated server already holds the same data; only replace it on remote servers.
             if (context.client().singleplayerServer == null) {
                 try {
-                    dev.pigalot.cobbleboosters.data.CardDataManager.economy = payload.toEconomy()
-                    dev.pigalot.cobbleboosters.client.jei.JeiHook.dataChanged()
+                    CardDataManager.economy = payload.toEconomy()
+                    JeiHook.dataChanged()
                 } catch (e: Exception) {
                     // Keep playing with the previous data rather than dropping the connection.
-                    dev.pigalot.cobbleboosters.CobbleBoosters.LOGGER.error("Could not read the server's economy data", e)
+                    CobbleBoosters.LOGGER.error("Could not read the server's economy data", e)
                 }
             }
         }
-        ClientPlayNetworking.registerGlobalReceiver(dev.pigalot.cobbleboosters.economy.WalletPayload.TYPE) { payload, _ ->
+        ClientPlayNetworking.registerGlobalReceiver(WalletPayload.TYPE) { payload, _ ->
             ClientWallet.wallet = payload
-            if (payload.message.string.isNotEmpty()) ClientWallet.messageAt = net.minecraft.Util.getMillis()
+            if (payload.message.string.isNotEmpty()) ClientWallet.messageAt = Util.getMillis()
         }
         // Binder add-on items are tinted with their add-on colour.
-        net.fabricmc.fabric.api.client.rendering.v1.ColorProviderRegistry.ITEM.register({ stack, layer ->
+        ColorProviderRegistry.ITEM.register({ stack, layer ->
             if (layer != 0) return@register -1
             val id = stack.get(ModComponents.BINDER_ADDON) ?: return@register -1
-            net.minecraft.util.FastColor.ARGB32.opaque(spriteTint(dev.pigalot.cobbleboosters.data.CardDataManager.economy.addons[id]?.color ?: 0xFFFFFF))
+            FastColor.ARGB32.opaque(spriteTint(CardDataManager.economy.addons[id]?.color ?: 0xFFFFFF))
         }, ModItems.BINDER_ADDON)
-        ClientPlayNetworking.registerGlobalReceiver(dev.pigalot.cobbleboosters.collection.CollectionInfoPayload.TYPE) { payload, _ ->
+        ClientPlayNetworking.registerGlobalReceiver(CollectionInfoPayload.TYPE) { payload, _ ->
             ClientCollection.onInfo(payload)
         }
-        ClientPlayNetworking.registerGlobalReceiver(dev.pigalot.cobbleboosters.collection.CollectionChunkPayload.TYPE) { payload, _ ->
+        ClientPlayNetworking.registerGlobalReceiver(CollectionChunkPayload.TYPE) { payload, _ ->
             if (!ClientCollection.onChunk(payload)) requestResync()
         }
-        ClientPlayNetworking.registerGlobalReceiver(dev.pigalot.cobbleboosters.collection.CollectionDeltaPayload.TYPE) { payload, _ ->
+        ClientPlayNetworking.registerGlobalReceiver(CollectionDeltaPayload.TYPE) { payload, _ ->
             if (!ClientCollection.onDelta(payload)) requestResync()
         }
         // Nothing from one server or world may carry over to the next.
-        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register { _, _ ->
+        ClientPlayConnectionEvents.DISCONNECT.register { _, _ ->
             ClientCollection.reset()
             ClientWallet.reset()
-            dev.pigalot.cobbleboosters.data.CardDataManager.economy = dev.pigalot.cobbleboosters.economy.EconomyData.EMPTY
+            // In single player the economy belongs to the integrated server, which may still be shutting down.
+            if (Minecraft.getInstance().singleplayerServer == null) {
+                CardDataManager.economy = EconomyData.EMPTY
+            }
         }
-        ClientPlayNetworking.registerGlobalReceiver(dev.pigalot.cobbleboosters.collection.BinderSummaryPayload.TYPE) { payload, _ ->
+        ClientPlayNetworking.registerGlobalReceiver(BinderSummaryPayload.TYPE) { payload, _ ->
             ClientCollection.summary = payload
         }
         // Binder cover (layer 0) is tinted with its tier colour.
-        net.fabricmc.fabric.api.client.rendering.v1.ColorProviderRegistry.ITEM.register({ stack, layer ->
+        ColorProviderRegistry.ITEM.register({ stack, layer ->
             if (layer != 0) return@register -1
             val tier = stack.get(ModComponents.BINDER_TIER) ?: "leather"
-            net.minecraft.util.FastColor.ARGB32.opaque(spriteTint(CardDisplayRegistry.binderTier(tier)?.color ?: 0x8A5A34))
+            FastColor.ARGB32.opaque(spriteTint(CardDisplayRegistry.binderTier(tier)?.color ?: 0x8A5A34))
         }, ModItems.BINDER)
 
         ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(CardStyle)
@@ -127,11 +150,11 @@ object CobbleBoostersClient : ClientModInitializer {
         TooltipComponentCallback.EVENT.register { data ->
             when (data) {
                 is CardTooltipData -> CardPreviewTooltip(
-                    dev.pigalot.cobbleboosters.economy.EconomyService.pokemonStack(data.card, data.status),
+                    EconomyService.pokemonStack(data.card, data.status),
                 )
                 is TrainerCardTooltipData -> CardPreviewTooltip(
                     TrainerCardItem.stack(data.card, data.kind).also {
-                        if (data.status != dev.pigalot.cobbleboosters.card.CardStatus.NONE) it.set(ModComponents.CARD_STATUS, data.status)
+                        if (data.status != CardStatus.NONE) it.set(ModComponents.CARD_STATUS, data.status)
                     },
                 )
                 else -> null
@@ -145,7 +168,7 @@ object CobbleBoostersClient : ClientModInitializer {
             if (isCard && ClientConfig.current.cardPreview == ClientConfig.Preview.SHIFT && !Screen.hasShiftDown()) {
                 lines += Component.translatable("tooltip.cobbleboosters.card.preview_hint").withStyle(ChatFormatting.DARK_GRAY)
             }
-            if (lines.any { it.string == dev.pigalot.cobbleboosters.card.CardStatusText.DIVIDER }) TooltipDividers.apply(lines)
+            if (lines.any { it.string == CardStatusText.DIVIDER }) TooltipDividers.apply(lines)
         }
     }
 }

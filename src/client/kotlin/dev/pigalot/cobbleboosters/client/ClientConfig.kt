@@ -4,6 +4,7 @@ import com.google.gson.GsonBuilder
 import com.google.gson.annotations.SerializedName
 import dev.pigalot.cobbleboosters.CobbleBoosters
 import net.fabricmc.loader.api.FabricLoader
+import net.minecraft.client.gui.screens.Screen
 import java.nio.file.Files
 
 /** Client settings in `config/cobbleboosters-client.json` (created with defaults, read at startup). */
@@ -41,7 +42,7 @@ class ClientConfig {
         /** Whether the large card picture shows in a tooltip right now. */
         fun previewShown(): Boolean = when (current.cardPreview) {
             Preview.ALWAYS -> true
-            Preview.SHIFT -> net.minecraft.client.gui.screens.Screen.hasShiftDown()
+            Preview.SHIFT -> Screen.hasShiftDown()
             Preview.NEVER -> false
         }
 

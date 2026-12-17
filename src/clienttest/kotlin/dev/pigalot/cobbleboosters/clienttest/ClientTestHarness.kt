@@ -1,34 +1,67 @@
 package dev.pigalot.cobbleboosters.clienttest
 
+import com.cobblemon.mod.common.Cobblemon
+import com.cobblemon.mod.common.api.pokemon.PokemonProperties
 import com.cobblemon.mod.common.api.pokemon.PokemonSpecies
+import dev.pigalot.cobbleboosters.binder.BinderMenu
+import dev.pigalot.cobbleboosters.booster.BoosterPackItem
+import dev.pigalot.cobbleboosters.card.CardData
+import dev.pigalot.cobbleboosters.card.CardEffect
+import dev.pigalot.cobbleboosters.card.CardStatus
+import dev.pigalot.cobbleboosters.card.CardValues
+import dev.pigalot.cobbleboosters.card.CustomCardKind
 import dev.pigalot.cobbleboosters.card.PokemonCardItem
+import dev.pigalot.cobbleboosters.card.TrainerCardItem
+import dev.pigalot.cobbleboosters.client.BinderScreen
+import dev.pigalot.cobbleboosters.client.BoosterRevealScreen
+import dev.pigalot.cobbleboosters.client.ClientCollection
+import dev.pigalot.cobbleboosters.client.ClientConfig
+import dev.pigalot.cobbleboosters.client.WorkbenchScreen
+import dev.pigalot.cobbleboosters.collection.CollectionService
+import dev.pigalot.cobbleboosters.collection.TeamLookup
+import dev.pigalot.cobbleboosters.collection.TeamRef
 import dev.pigalot.cobbleboosters.data.CardDataManager
+import dev.pigalot.cobbleboosters.economy.BinderAddonItem
+import dev.pigalot.cobbleboosters.economy.CardFinishes
+import dev.pigalot.cobbleboosters.economy.EconomyService
+import dev.pigalot.cobbleboosters.economy.WorkbenchMenu
+import dev.pigalot.cobbleboosters.economy.WorkbenchOpenData
+import dev.pigalot.cobbleboosters.economy.Workbenches
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
+import dev.pigalot.cobbleboosters.registry.ModBlocks
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModItems
 import io.wispforest.accessories.api.AccessoriesCapability
 import net.fabricmc.api.ClientModInitializer
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.Screenshot
 import net.minecraft.client.gui.screens.TitleScreen
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.gui.screens.inventory.InventoryScreen
+import net.minecraft.core.Direction
 import net.minecraft.core.registries.Registries
+import net.minecraft.network.chat.Component
+import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.Difficulty
 import net.minecraft.world.InteractionHand
+import net.minecraft.world.entity.decoration.ItemFrame
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.component.ItemContainerContents
 import net.minecraft.world.level.GameRules
 import net.minecraft.world.level.GameType
 import net.minecraft.world.level.LevelSettings
 import net.minecraft.world.level.WorldDataConfiguration
+import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.block.HorizontalDirectionalBlock
 import net.minecraft.world.level.levelgen.WorldOptions
 import net.minecraft.world.level.levelgen.presets.WorldPresets
 import org.lwjgl.glfw.GLFW
 import org.slf4j.LoggerFactory
 import java.io.File
+import java.util.UUID
 
 /**
  * Test-only scripted client (not in the mod jar). With `-Dcobbleboosters.clienttest=true` it creates a flat
@@ -51,7 +84,7 @@ object ClientTestHarness : ClientModInitializer {
         if (System.getProperty("cobbleboosters.clienttest") != "true") return
         LOG.info("Client test harness active")
         // The window opens without focus (NoFocusWindowMixin), so the game must not pause for that.
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STARTED.register { it.options.pauseOnLostFocus = false }
+        ClientLifecycleEvents.CLIENT_STARTED.register { it.options.pauseOnLostFocus = false }
         script()
         ClientTickEvents.END_CLIENT_TICK.register(::tick)
     }
@@ -118,10 +151,10 @@ object ClientTestHarness : ClientModInitializer {
 
     /** A binder of [tier] holding these cards in the right storage positions. */
     private fun binderStack(tier: String, pokemon: List<ItemStack>, trainers: List<ItemStack> = emptyList(), items: List<ItemStack> = emptyList()): ItemStack {
-        val all = MutableList(dev.pigalot.cobbleboosters.binder.BinderMenu.STORAGE) { ItemStack.EMPTY }
-        pokemon.forEachIndexed { i, s -> all[dev.pigalot.cobbleboosters.binder.BinderMenu.POCKET_START + i] = s }
-        trainers.forEachIndexed { i, s -> all[dev.pigalot.cobbleboosters.binder.BinderMenu.TRAINER_START + i] = s }
-        items.forEachIndexed { i, s -> all[dev.pigalot.cobbleboosters.binder.BinderMenu.ITEM_START + i] = s }
+        val all = MutableList(BinderMenu.STORAGE) { ItemStack.EMPTY }
+        pokemon.forEachIndexed { i, s -> all[BinderMenu.POCKET_START + i] = s }
+        trainers.forEachIndexed { i, s -> all[BinderMenu.TRAINER_START + i] = s }
+        items.forEachIndexed { i, s -> all[BinderMenu.ITEM_START + i] = s }
         return ItemStack(ModItems.BINDER).also {
             it.set(ModComponents.BINDER_CONTENTS, ItemContainerContents.fromItems(all))
             it.set(ModComponents.BINDER_TIER, tier)
@@ -155,7 +188,7 @@ object ClientTestHarness : ClientModInitializer {
     private fun script() {
         step("wait for title screen", 0) { mc ->
             // Always show the big card preview in tooltips so screenshots capture it (after the mod loaded its config).
-            dev.pigalot.cobbleboosters.client.ClientConfig.current.cardPreview = dev.pigalot.cobbleboosters.client.ClientConfig.Preview.ALWAYS
+            ClientConfig.current.cardPreview = ClientConfig.Preview.ALWAYS
             val screen = mc.screen
             if (screen != null && screen !is TitleScreen && screen.javaClass.simpleName.contains("Onboarding")) {
                 // Fresh game dirs open the accessibility onboarding screen first.
@@ -209,24 +242,24 @@ object ClientTestHarness : ClientModInitializer {
                 val more = listOf("bulbasaur", "charmander", "jigglypuff", "psyduck", "snorlax", "dragonite", "lapras", "onix", "vulpix", "glaceon")
                     .map { card(it, listOf("common", "uncommon", "rare", "double_rare").random()) }
                 val trainers = listOf("card_collector", "field_researcher").map {
-                    dev.pigalot.cobbleboosters.card.TrainerCardItem.create(dev.pigalot.cobbleboosters.data.parseId(it))!!
+                    TrainerCardItem.create(dev.pigalot.cobbleboosters.data.parseId(it))!!
                 }
                 val itemCards = listOf("snowfall_charm", "swift_scarf", "strength_band").map {
-                    dev.pigalot.cobbleboosters.card.TrainerCardItem.create(
+                    TrainerCardItem.create(
                         dev.pigalot.cobbleboosters.data.parseId(it),
-                        dev.pigalot.cobbleboosters.card.CustomCardKind.ITEM
+                        CustomCardKind.ITEM
                     )!!
                 }
                 val held = binderStack("gold", cards.map { it.copy() } + more, trainers, itemCards)
                 // Add-ons: the Collection tab, and a Workshop with dusting and grading.
                 held.set(ModComponents.BINDER_ADDONS, listOf("collection_link", "dust_pocket", "loupe").map { dev.pigalot.cobbleboosters.data.parseId(it) })
                 // Collection: 30 personal cards, and a stand-in FTB party team (FTB Teams isn't in the dev client).
-                val team = dev.pigalot.cobbleboosters.collection.TeamRef(
-                    java.util.UUID.nameUUIDFromBytes("cbtest".toByteArray()),
+                val team = TeamRef(
+                    UUID.nameUUIDFromBytes("cbtest".toByteArray()),
                     "Snowball Squad",
                     setOf(player.uuid)
                 )
-                dev.pigalot.cobbleboosters.collection.TeamLookup.override = { if (it == player.uuid) team else null }
+                TeamLookup.override = { if (it == player.uuid) team else null }
                 val names = listOf(
                     "pikachu", "charizard", "growlithe", "vulpix", "magikarp", "eevee", "gengar", "abra", "machop", "geodude",
                     "ponyta", "slowpoke", "magnemite", "seel", "shellder", "gastly", "onix", "drowzee", "krabby", "voltorb"
@@ -234,13 +267,13 @@ object ClientTestHarness : ClientModInitializer {
                 for (n in names + names.take(
                     10
                 )) {
-                    dev.pigalot.cobbleboosters.collection.CollectionService.store(
+                    CollectionService.store(
                         player,
                         card(n, listOf("common", "uncommon", "rare", "ultra_rare").random()),
                         false
                     )
                 }
-                for (n in names.take(8)) dev.pigalot.cobbleboosters.collection.CollectionService.store(player, card(n, "rare"), true)
+                for (n in names.take(8)) CollectionService.store(player, card(n, "rare"), true)
                 player.inventory.setItem(8, held)
                 player.inventory.selected = 8
                 ActiveCardEffects.update(player)
@@ -301,7 +334,7 @@ object ClientTestHarness : ClientModInitializer {
             true
         }
         step("next spread", 5) { mc ->
-            menuButton(mc, dev.pigalot.cobbleboosters.binder.BinderMenu.BUTTON_NEXT)
+            menuButton(mc, BinderMenu.BUTTON_NEXT)
             true
         }
         step("binder spread 2", 10) { mc ->
@@ -310,7 +343,7 @@ object ClientTestHarness : ClientModInitializer {
             true
         }
         step("collection tab", 5) { mc ->
-            menuButton(mc, dev.pigalot.cobbleboosters.binder.BinderMenu.BUTTON_TAB_COLLECTION)
+            menuButton(mc, BinderMenu.BUTTON_TAB_COLLECTION)
             true
         }
         step("collection personal", 15) { mc ->
@@ -318,7 +351,7 @@ object ClientTestHarness : ClientModInitializer {
             true
         }
         step("collection team", 5) { mc ->
-            menuButton(mc, dev.pigalot.cobbleboosters.binder.BinderMenu.BUTTON_SECTION_TEAM)
+            menuButton(mc, BinderMenu.BUTTON_SECTION_TEAM)
             true
         }
         step("collection team shot", 15) { mc ->
@@ -326,7 +359,7 @@ object ClientTestHarness : ClientModInitializer {
             true
         }
         step("collection filter", 5) { mc ->
-            dev.pigalot.cobbleboosters.client.ClientCollection.effect = dev.pigalot.cobbleboosters.client.ClientCollection.EffectGroup.CATCH
+            ClientCollection.effect = ClientCollection.EffectGroup.CATCH
             true
         }
         step("collection filter shot", 5) { mc ->
@@ -334,7 +367,7 @@ object ClientTestHarness : ClientModInitializer {
             true
         }
         step("close binder", 5) { mc ->
-            dev.pigalot.cobbleboosters.client.ClientCollection.effect = dev.pigalot.cobbleboosters.client.ClientCollection.EffectGroup.ANY
+            ClientCollection.effect = ClientCollection.EffectGroup.ANY
             mc.player!!.closeContainer()
             true
         }
@@ -356,8 +389,8 @@ object ClientTestHarness : ClientModInitializer {
                 player.connection.teleport(player.x, player.y, player.z, 0f, 10f)
                 val level = player.serverLevel()
                 val front = player.blockPosition().south(3).above()
-                level.setBlockAndUpdate(front, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState())
-                val frame = net.minecraft.world.entity.decoration.ItemFrame(level, front.north(), net.minecraft.core.Direction.NORTH)
+                level.setBlockAndUpdate(front, Blocks.STONE.defaultBlockState())
+                val frame = ItemFrame(level, front.north(), Direction.NORTH)
                 frame.setItem(card("charizard", "illustration_rare"))
                 level.addFreshEntity(frame)
             }
@@ -405,7 +438,7 @@ object ClientTestHarness : ClientModInitializer {
             onServer(mc) { player ->
                 player.inventory.clearContent()
                 listOf("type_fire", "type_water", "legendary", "generation_1", "standard").forEachIndexed { i, b ->
-                    player.inventory.setItem(i, dev.pigalot.cobbleboosters.booster.BoosterPackItem.stack(dev.pigalot.cobbleboosters.data.parseId(b), 3))
+                    player.inventory.setItem(i, BoosterPackItem.stack(dev.pigalot.cobbleboosters.data.parseId(b), 3))
                 }
                 player.inventory.selected = 0
             }
@@ -431,10 +464,10 @@ object ClientTestHarness : ClientModInitializer {
             true
         }
         step("open fire booster", 5) { mc ->
-            onServer(mc) { player -> dev.pigalot.cobbleboosters.registry.ModItems.BOOSTER_PACK.use(player.serverLevel(), player, InteractionHand.MAIN_HAND) }
+            onServer(mc) { player -> ModItems.BOOSTER_PACK.use(player.serverLevel(), player, InteractionHand.MAIN_HAND) }
             true
         }
-        step("wait for reveal screen", 0) { mc -> mc.screen is dev.pigalot.cobbleboosters.client.BoosterRevealScreen }
+        step("wait for reveal screen", 0) { mc -> mc.screen is BoosterRevealScreen }
         step("reveal half way", 18) { mc ->
             shot(mc, "12_reveal_flipping")
             true
@@ -447,11 +480,11 @@ object ClientTestHarness : ClientModInitializer {
             mc.setScreen(null)
             onServer(mc) { player ->
                 player.inventory.selected = 4
-                dev.pigalot.cobbleboosters.registry.ModItems.BOOSTER_PACK.use(player.serverLevel(), player, InteractionHand.MAIN_HAND)
+                ModItems.BOOSTER_PACK.use(player.serverLevel(), player, InteractionHand.MAIN_HAND)
             }
             true
         }
-        step("wait for reveal screen 2", 0) { mc -> mc.screen is dev.pigalot.cobbleboosters.client.BoosterRevealScreen }
+        step("wait for reveal screen 2", 0) { mc -> mc.screen is BoosterRevealScreen }
         step("standard reveal done", 100) { mc ->
             shot(mc, "14_reveal_standard")
             true
@@ -466,11 +499,11 @@ object ClientTestHarness : ClientModInitializer {
             onServer(mc) { player ->
                 player.inventory.clearContent()
                 val ids = listOf("field_researcher", "card_collector", "star_gazer", "sweet_scent")
-                val trainers = ids.map { dev.pigalot.cobbleboosters.card.TrainerCardItem.create(dev.pigalot.cobbleboosters.data.parseId(it))!! }
+                val trainers = ids.map { TrainerCardItem.create(dev.pigalot.cobbleboosters.data.parseId(it))!! }
                 val book = binderStack("gold", listOf(card("pikachu", "common"), card("charizard", "rare"), card("snorlax", "uncommon")), trainers.take(3))
                 player.inventory.setItem(0, book)
                 player.inventory.setItem(1, trainers[3])
-                player.inventory.setItem(2, dev.pigalot.cobbleboosters.booster.BoosterPackItem.stack(dev.pigalot.cobbleboosters.data.parseId("trainer")))
+                player.inventory.setItem(2, BoosterPackItem.stack(dev.pigalot.cobbleboosters.data.parseId("trainer")))
                 player.inventory.selected = 0
                 ModItems.BINDER.use(player.serverLevel(), player, InteractionHand.MAIN_HAND)
             }
@@ -486,7 +519,7 @@ object ClientTestHarness : ClientModInitializer {
             hover(
                 mc,
                 mc.screen as AbstractContainerScreen<*>,
-                dev.pigalot.cobbleboosters.binder.BinderMenu.MENU_TRAINER + 1
+                BinderMenu.MENU_TRAINER + 1
             )
             true
         }
@@ -505,7 +538,7 @@ object ClientTestHarness : ClientModInitializer {
             }
             true
         }
-        step("wait for trainer reveal", 0) { mc -> mc.screen is dev.pigalot.cobbleboosters.client.BoosterRevealScreen }
+        step("wait for trainer reveal", 0) { mc -> mc.screen is BoosterRevealScreen }
         step("trainer reveal", 50) { mc ->
             shot(mc, "17_trainer_booster_reveal")
             true
@@ -519,18 +552,18 @@ object ClientTestHarness : ClientModInitializer {
         step("item card setup", 5) { mc ->
             onServer(mc) { player ->
                 player.inventory.clearContent()
-                val kind = dev.pigalot.cobbleboosters.card.CustomCardKind.ITEM
-                fun item(id: String) = dev.pigalot.cobbleboosters.card.TrainerCardItem.create(dev.pigalot.cobbleboosters.data.parseId(id), kind)!!
+                val kind = CustomCardKind.ITEM
+                fun item(id: String) = TrainerCardItem.create(dev.pigalot.cobbleboosters.data.parseId(id), kind)!!
                 val book = binderStack("netherite", emptyList(), emptyList(), listOf("snowfall_charm", "spotlight", "strength_band", "snack_pouch").map(::item))
                 // Wear a copy (effects) and hold one (to open the screen).
                 AccessoriesCapability.get(player)!!.containers[ActiveCardEffects.SLOT]!!.accessories.setItem(0, book.copy())
                 player.inventory.setItem(0, book)
                 player.inventory.setItem(1, item("last_stand"))
                 player.inventory.selected = 0
-                val party = com.cobblemon.mod.common.Cobblemon.storage.getParty(player)
+                val party = Cobblemon.storage.getParty(player)
                 party.clearParty()
-                party.set(0, com.cobblemon.mod.common.api.pokemon.PokemonProperties.parse("eevee level=20").create())
-                party.set(1, com.cobblemon.mod.common.api.pokemon.PokemonProperties.parse("pikachu level=20").create())
+                party.set(0, PokemonProperties.parse("eevee level=20").create())
+                party.set(1, PokemonProperties.parse("pikachu level=20").create())
                 ModItems.BINDER.use(player.serverLevel(), player, InteractionHand.MAIN_HAND)
             }
             mc.player!!.inventory.selected = 0
@@ -543,7 +576,7 @@ object ClientTestHarness : ClientModInitializer {
         }
         step("hover item card", 5) { mc ->
             val screen = mc.screen as AbstractContainerScreen<*>
-            hover(mc, screen, dev.pigalot.cobbleboosters.binder.BinderMenu.MENU_ITEMS + 3)
+            hover(mc, screen, BinderMenu.MENU_ITEMS + 3)
             true
         }
         step("item card preview", 10) { mc ->
@@ -556,7 +589,7 @@ object ClientTestHarness : ClientModInitializer {
         }
         step("send out party", 5) { mc ->
             onServer(mc) { player ->
-                val party = com.cobblemon.mod.common.Cobblemon.storage.getParty(player)
+                val party = Cobblemon.storage.getParty(player)
                 val level = player.serverLevel()
                 party.get(0)?.sendOut(level, player.position().add(-1.5, 0.0, 3.0), null)
                 party.get(1)?.sendOut(level, player.position().add(1.5, 0.0, 3.0), null)
@@ -574,11 +607,11 @@ object ClientTestHarness : ClientModInitializer {
         step("economy setup", 5) { mc ->
             onServer(mc) { player ->
                 player.inventory.clearContent()
-                fun finished(species: String, rarity: String, status: dev.pigalot.cobbleboosters.card.CardStatus): ItemStack {
+                fun finished(species: String, rarity: String, status: CardStatus): ItemStack {
                     val c = card(species, rarity)
                     val data = c.get(ModComponents.CARD)!!
                     val withFoil = if (status.isFoil) {
-                        dev.pigalot.cobbleboosters.economy.CardFinishes.withFoil(
+                        CardFinishes.withFoil(
                             data,
                             status,
                             dev.pigalot.cobbleboosters.data.parseId(status.foil),
@@ -592,46 +625,46 @@ object ClientTestHarness : ClientModInitializer {
                 }
                 player.inventory.setItem(
                     0,
-                    finished("charizard", "illustration_rare", dev.pigalot.cobbleboosters.card.CardStatus(foil = "cobbleboosters:holo"))
+                    finished("charizard", "illustration_rare", CardStatus(foil = "cobbleboosters:holo"))
                 )
-                player.inventory.setItem(1, finished("pikachu", "common", dev.pigalot.cobbleboosters.card.CardStatus(foil = "cobbleboosters:reverse_holo")))
-                player.inventory.setItem(2, finished("gengar", "double_rare", dev.pigalot.cobbleboosters.card.CardStatus(foil = "cobbleboosters:cosmos")))
+                player.inventory.setItem(1, finished("pikachu", "common", CardStatus(foil = "cobbleboosters:reverse_holo")))
+                player.inventory.setItem(2, finished("gengar", "double_rare", CardStatus(foil = "cobbleboosters:cosmos")))
                 player.inventory.setItem(
                     3,
-                    finished("mewtwo", "ultra_rare", dev.pigalot.cobbleboosters.card.CardStatus(foil = "cobbleboosters:etched", grade = 9))
+                    finished("mewtwo", "ultra_rare", CardStatus(foil = "cobbleboosters:etched", grade = 9))
                 )
                 player.inventory.setItem(
                     4,
-                    finished("rayquaza", "hyper_rare", dev.pigalot.cobbleboosters.card.CardStatus(foil = "cobbleboosters:gold", grade = 10, locked = true))
+                    finished("rayquaza", "hyper_rare", CardStatus(foil = "cobbleboosters:gold", grade = 10, locked = true))
                 )
-                player.inventory.setItem(5, finished("vulpix", "rare", dev.pigalot.cobbleboosters.card.CardStatus(shiny = true)))
-                val meta = dev.pigalot.cobbleboosters.card.CustomCardKind.META
+                player.inventory.setItem(5, finished("vulpix", "rare", CardStatus(shiny = true)))
+                val meta = CustomCardKind.META
                 player.inventory.setItem(
                     6,
-                    dev.pigalot.cobbleboosters.card.TrainerCardItem.create(dev.pigalot.cobbleboosters.data.parseId("rare_candy_card"), meta)!!
+                    TrainerCardItem.create(dev.pigalot.cobbleboosters.data.parseId("rare_candy_card"), meta)!!
                 )
                 player.inventory.setItem(
                     7,
-                    dev.pigalot.cobbleboosters.card.TrainerCardItem.create(dev.pigalot.cobbleboosters.data.parseId("holo_coat"), meta)!!
+                    TrainerCardItem.create(dev.pigalot.cobbleboosters.data.parseId("holo_coat"), meta)!!
                 )
-                player.inventory.setItem(8, dev.pigalot.cobbleboosters.economy.BinderAddonItem.stack(dev.pigalot.cobbleboosters.data.parseId("card_press")))
+                player.inventory.setItem(8, BinderAddonItem.stack(dev.pigalot.cobbleboosters.data.parseId("card_press")))
                 player.inventory.setItem(9, ItemStack(ModItems.CARD_DUST, 24))
-                player.inventory.setItem(10, ItemStack(dev.pigalot.cobbleboosters.registry.ModBlocks.WORKBENCH_ITEM))
-                player.inventory.setItem(11, ItemStack(dev.pigalot.cobbleboosters.registry.ModBlocks.CABINET_ITEM))
+                player.inventory.setItem(10, ItemStack(ModBlocks.WORKBENCH_ITEM))
+                player.inventory.setItem(11, ItemStack(ModBlocks.CABINET_ITEM))
                 for (i in 0 until 6) player.inventory.setItem(18 + i, card(listOf("bulbasaur", "oddish", "zubat")[i % 3], "common"))
-                dev.pigalot.cobbleboosters.economy.EconomyService.wallet(player).dust = 2450
-                dev.pigalot.cobbleboosters.economy.EconomyService.wallet(player).pity = 7
+                EconomyService.wallet(player).dust = 2450
+                EconomyService.wallet(player).pity = 7
                 // The two blocks, in front of the player.
                 val pos = player.blockPosition().relative(player.direction, 2)
                 player.serverLevel().setBlockAndUpdate(
                     pos,
-                    dev.pigalot.cobbleboosters.registry.ModBlocks.WORKBENCH.defaultBlockState()
-                        .setValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING, player.direction.opposite)
+                    ModBlocks.WORKBENCH.defaultBlockState()
+                        .setValue(HorizontalDirectionalBlock.FACING, player.direction.opposite)
                 )
                 player.serverLevel().setBlockAndUpdate(
                     pos.relative(player.direction.clockWise),
-                    dev.pigalot.cobbleboosters.registry.ModBlocks.CABINET.defaultBlockState()
-                        .setValue(net.minecraft.world.level.block.HorizontalDirectionalBlock.FACING, player.direction.opposite)
+                    ModBlocks.CABINET.defaultBlockState()
+                        .setValue(HorizontalDirectionalBlock.FACING, player.direction.opposite)
                 )
                 player.connection.teleport(player.x, player.y, player.z, player.yRot, 25f)
             }
@@ -662,19 +695,19 @@ object ClientTestHarness : ClientModInitializer {
             true
         }
 
-        fun workbenchMenu(player: ServerPlayer) = player.containerMenu as dev.pigalot.cobbleboosters.economy.WorkbenchMenu
+        fun workbenchMenu(player: ServerPlayer) = player.containerMenu as WorkbenchMenu
         step("open workbench", 5) { mc ->
             onServer(mc) { player ->
-                dev.pigalot.cobbleboosters.economy.Workbenches.open(
+                Workbenches.open(
                     player,
-                    dev.pigalot.cobbleboosters.economy.WorkbenchOpenData(dev.pigalot.cobbleboosters.economy.WorkbenchOpenData.ALL, -1, true),
-                    net.minecraft.network.chat.Component.translatable("block.cobbleboosters.card_workbench"),
+                    WorkbenchOpenData(WorkbenchOpenData.ALL, -1, true),
+                    Component.translatable("block.cobbleboosters.card_workbench"),
                     { true },
                 )
             }
             true
         }
-        step("wait for workbench", 0) { mc -> mc.screen is dev.pigalot.cobbleboosters.client.WorkbenchScreen }
+        step("wait for workbench", 0) { mc -> mc.screen is WorkbenchScreen }
         step("fill dust grid", 5) { mc ->
             onServer(mc) { player ->
                 val m = workbenchMenu(player)
@@ -689,7 +722,7 @@ object ClientTestHarness : ClientModInitializer {
             true
         }
         step("do dust", 5) { mc ->
-            menuButton(mc, dev.pigalot.cobbleboosters.economy.WorkbenchMenu.BUTTON_DUST)
+            menuButton(mc, WorkbenchMenu.BUTTON_DUST)
             true
         }
         step("workbench dusted", 10) { mc ->
@@ -697,11 +730,11 @@ object ClientTestHarness : ClientModInitializer {
             true
         }
         step("craft tab", 5) { mc ->
-            menuButton(mc, dev.pigalot.cobbleboosters.economy.WorkbenchMenu.BUTTON_TAB + 1)
+            menuButton(mc, WorkbenchMenu.BUTTON_TAB + 1)
             true
         }
         step("craft random", 5) { mc ->
-            menuButton(mc, dev.pigalot.cobbleboosters.economy.WorkbenchMenu.BUTTON_CRAFT_RANDOM)
+            menuButton(mc, WorkbenchMenu.BUTTON_CRAFT_RANDOM)
             true
         }
         step("workbench craft", 10) { mc ->
@@ -711,16 +744,16 @@ object ClientTestHarness : ClientModInitializer {
         step("merge tab", 5) { mc ->
             onServer(mc) { player ->
                 val m = workbenchMenu(player)
-                val out = m.item(dev.pigalot.cobbleboosters.economy.WorkbenchMenu.OUTPUT)
+                val out = m.item(WorkbenchMenu.OUTPUT)
                 if (!out.isEmpty) {
                     player.inventory.add(out.copy())
-                    m.put(dev.pigalot.cobbleboosters.economy.WorkbenchMenu.OUTPUT, ItemStack.EMPTY)
+                    m.put(WorkbenchMenu.OUTPUT, ItemStack.EMPTY)
                 }
                 m.put(0, card("bulbasaur", "common"))
                 m.put(1, card("bulbasaur", "common"))
                 m.broadcastChanges()
             }
-            menuButton(mc, dev.pigalot.cobbleboosters.economy.WorkbenchMenu.BUTTON_TAB + 2)
+            menuButton(mc, WorkbenchMenu.BUTTON_TAB + 2)
             true
         }
         step("workbench merge ready", 10) { mc ->
@@ -728,39 +761,39 @@ object ClientTestHarness : ClientModInitializer {
             true
         }
         step("do merge", 5) { mc ->
-            menuButton(mc, dev.pigalot.cobbleboosters.economy.WorkbenchMenu.BUTTON_MERGE)
+            menuButton(mc, WorkbenchMenu.BUTTON_MERGE)
             true
         }
         step("workbench merged", 10) { mc ->
-            hover(mc, mc.screen as AbstractContainerScreen<*>, dev.pigalot.cobbleboosters.economy.WorkbenchMenu.OUTPUT)
+            hover(mc, mc.screen as AbstractContainerScreen<*>, WorkbenchMenu.OUTPUT)
             shot(mc, "27_workbench_merged")
             true
         }
         step("grade tab", 5) { mc ->
             onServer(mc) { player ->
                 val m = workbenchMenu(player)
-                m.put(dev.pigalot.cobbleboosters.economy.WorkbenchMenu.TARGET, card("snorlax", "double_rare").also { it.remove(ModComponents.CARD_STATUS) })
+                m.put(WorkbenchMenu.TARGET, card("snorlax", "double_rare").also { it.remove(ModComponents.CARD_STATUS) })
                 m.broadcastChanges()
             }
-            menuButton(mc, dev.pigalot.cobbleboosters.economy.WorkbenchMenu.BUTTON_TAB + 4)
+            menuButton(mc, WorkbenchMenu.BUTTON_TAB + 4)
             true
         }
         step("do grade", 5) { mc ->
-            menuButton(mc, dev.pigalot.cobbleboosters.economy.WorkbenchMenu.BUTTON_GRADE)
+            menuButton(mc, WorkbenchMenu.BUTTON_GRADE)
             true
         }
         step("workbench graded", 10) { mc ->
-            hover(mc, mc.screen as AbstractContainerScreen<*>, dev.pigalot.cobbleboosters.economy.WorkbenchMenu.TARGET)
+            hover(mc, mc.screen as AbstractContainerScreen<*>, WorkbenchMenu.TARGET)
             shot(mc, "28_workbench_grade")
             true
         }
         step("apply tab", 5) { mc ->
             onServer(mc) { player ->
                 val m = workbenchMenu(player)
-                m.put(dev.pigalot.cobbleboosters.economy.WorkbenchMenu.TOOL, player.inventory.removeItem(7, 1))
+                m.put(WorkbenchMenu.TOOL, player.inventory.removeItem(7, 1))
                 m.broadcastChanges()
             }
-            menuButton(mc, dev.pigalot.cobbleboosters.economy.WorkbenchMenu.BUTTON_TAB + 5)
+            menuButton(mc, WorkbenchMenu.BUTTON_TAB + 5)
             true
         }
         step("workbench apply ready", 10) { mc ->
@@ -768,11 +801,11 @@ object ClientTestHarness : ClientModInitializer {
             true
         }
         step("do apply", 5) { mc ->
-            menuButton(mc, dev.pigalot.cobbleboosters.economy.WorkbenchMenu.BUTTON_APPLY)
+            menuButton(mc, WorkbenchMenu.BUTTON_APPLY)
             true
         }
         step("workbench applied", 10) { mc ->
-            hover(mc, mc.screen as AbstractContainerScreen<*>, dev.pigalot.cobbleboosters.economy.WorkbenchMenu.TARGET)
+            hover(mc, mc.screen as AbstractContainerScreen<*>, WorkbenchMenu.TARGET)
             shot(mc, "30_workbench_applied_holo")
             true
         }
@@ -783,14 +816,14 @@ object ClientTestHarness : ClientModInitializer {
 
         step("open cabinet", 5) { mc ->
             onServer(mc) { player ->
-                dev.pigalot.cobbleboosters.economy.Workbenches.openCabinet(
+                Workbenches.openCabinet(
                     player,
-                    net.minecraft.network.chat.Component.translatable("block.cobbleboosters.card_cabinet"),
+                    Component.translatable("block.cobbleboosters.card_cabinet"),
                 ) { true }
             }
             true
         }
-        step("wait for cabinet", 0) { mc -> mc.screen is dev.pigalot.cobbleboosters.client.BinderScreen }
+        step("wait for cabinet", 0) { mc -> mc.screen is BinderScreen }
         step("cabinet", 15) { mc ->
             shot(mc, "31_card_cabinet")
             true
@@ -812,16 +845,16 @@ object ClientTestHarness : ClientModInitializer {
             mc.player!!.inventory.selected = 0
             true
         }
-        step("wait for workshop binder", 0) { mc -> mc.screen is dev.pigalot.cobbleboosters.client.BinderScreen }
+        step("wait for workshop binder", 0) { mc -> mc.screen is BinderScreen }
         step("binder with workshop", 10) { mc ->
             shot(mc, "32_binder_workshop_button")
             true
         }
         step("open workshop", 5) { mc ->
-            menuButton(mc, dev.pigalot.cobbleboosters.binder.BinderMenu.BUTTON_WORKSHOP)
+            menuButton(mc, BinderMenu.BUTTON_WORKSHOP)
             true
         }
-        step("wait for workshop", 0) { mc -> mc.screen is dev.pigalot.cobbleboosters.client.WorkbenchScreen }
+        step("wait for workshop", 0) { mc -> mc.screen is WorkbenchScreen }
         step("workshop", 10) { mc ->
             shot(mc, "33_binder_workshop")
             true
@@ -835,12 +868,12 @@ object ClientTestHarness : ClientModInitializer {
         step("give perk binder", 5) { mc ->
             fun perkCard(species: String, rarity: String, vararg effects: Pair<String, Double>) = ItemStack(ModItems.POKEMON_CARD).also {
                 // Values come from data, as they would on a card loaded from disk.
-                val data = dev.pigalot.cobbleboosters.card.CardData(
-                    net.minecraft.resources.ResourceLocation.parse("cobblemon:$species"),
+                val data = CardData(
+                    ResourceLocation.parse("cobblemon:$species"),
                     dev.pigalot.cobbleboosters.data.parseId(rarity),
-                    effects.map { (id, v) -> dev.pigalot.cobbleboosters.card.CardEffect(dev.pigalot.cobbleboosters.data.parseId(id), v) },
+                    effects.map { (id, v) -> CardEffect(dev.pigalot.cobbleboosters.data.parseId(id), v) },
                 )
-                it.set(ModComponents.CARD, dev.pigalot.cobbleboosters.card.CardValues.card(data))
+                it.set(ModComponents.CARD, CardValues.card(data))
             }
             onServer(mc) { player ->
                 val cards = listOf(
@@ -855,7 +888,7 @@ object ClientTestHarness : ClientModInitializer {
             mc.player!!.inventory.selected = 0
             true
         }
-        step("wait for perk binder", 0) { mc -> mc.screen is dev.pigalot.cobbleboosters.client.BinderScreen }
+        step("wait for perk binder", 0) { mc -> mc.screen is BinderScreen }
         step("hover perk card", 10) { mc ->
             hover(mc, mc.screen as AbstractContainerScreen<*>, 0)
             true

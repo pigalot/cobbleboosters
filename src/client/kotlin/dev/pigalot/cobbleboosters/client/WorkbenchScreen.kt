@@ -3,7 +3,12 @@ package dev.pigalot.cobbleboosters.client
 import com.cobblemon.mod.common.api.pokedex.PokedexEntryProgress
 import com.cobblemon.mod.common.api.pokemon.PokemonSpecies
 import com.cobblemon.mod.common.client.CobblemonClient
+import com.cobblemon.mod.common.pokemon.Species
+import dev.pigalot.cobbleboosters.card.CardData
 import dev.pigalot.cobbleboosters.card.CardStatus
+import dev.pigalot.cobbleboosters.card.CardStatusText
+import dev.pigalot.cobbleboosters.card.CustomCardKind
+import dev.pigalot.cobbleboosters.card.TrainerCardItem
 import dev.pigalot.cobbleboosters.client.ui.Canvas
 import dev.pigalot.cobbleboosters.client.ui.GuiCanvas
 import dev.pigalot.cobbleboosters.client.ui.ImageCanvas
@@ -14,6 +19,7 @@ import dev.pigalot.cobbleboosters.client.ui.ScaledContainerScreen
 import dev.pigalot.cobbleboosters.client.ui.Shape
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
+import dev.pigalot.cobbleboosters.economy.BinderAddonItem
 import dev.pigalot.cobbleboosters.economy.EconomyService
 import dev.pigalot.cobbleboosters.economy.WalletPayload
 import dev.pigalot.cobbleboosters.economy.WorkbenchCraftPayload
@@ -25,6 +31,7 @@ import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModItems
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking
 import net.minecraft.ChatFormatting
+import net.minecraft.Util
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.renderer.RenderType
@@ -477,13 +484,13 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
 
     private fun gridCards() = (0 until WorkbenchMenu.GRID).map { menu.slots[it].item }.filter { !it.isEmpty }
 
-    private fun dust(n: Number) = "%,d".format(n.toLong())
+    private fun dust(n: Number) = String.format(java.util.Locale.ROOT, "%,d", n.toLong())
 
     /** A dust amount for tight spaces: 99,999 in full, then 123.4k, then 1.2M. */
     private fun shortDust(n: Long) = when {
         n < 100_000 -> dust(n)
-        n < 1_000_000 -> "%.1fk".format(n / 1000.0)
-        else -> "%.1fM".format(n / 1_000_000.0)
+        n < 1_000_000 -> String.format(java.util.Locale.ROOT, "%.1fk", n / 1000.0)
+        else -> String.format(java.util.Locale.ROOT, "%.1fM", n / 1_000_000.0)
     }
 
     private fun dustOf(stack: ItemStack): Int {
@@ -499,12 +506,12 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
     }
 
     /** Species the Pokédex allows, with lower-case names; rebuilt at most once a second (the screen draws every frame). */
-    private var dexCache: List<Pair<com.cobblemon.mod.common.pokemon.Species, String>> = emptyList()
+    private var dexCache: List<Pair<Species, String>> = emptyList()
     private var dexCacheAt = Long.MIN_VALUE
-    private var searchCache: Pair<String, List<com.cobblemon.mod.common.pokemon.Species>>? = null
+    private var searchCache: Pair<String, List<Species>>? = null
 
-    private fun knownSpecies(): List<com.cobblemon.mod.common.pokemon.Species> {
-        val now = net.minecraft.Util.getMillis()
+    private fun knownSpecies(): List<Species> {
+        val now = Util.getMillis()
         if (now - dexCacheAt > 1000) {
             val need = if (economy.craftPokedexRequires == "seen") PokedexEntryProgress.SEEN else PokedexEntryProgress.OWNED
             val dex = CobblemonClient.clientPokedexData
@@ -584,14 +591,14 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
         if (metas.isNotEmpty()) {
             metaIndex = metaIndex.coerceIn(0, metas.size - 1)
             val m = metas[metaIndex]
-            val name = dev.pigalot.cobbleboosters.card.TrainerCardItem.name(m.id, dev.pigalot.cobbleboosters.card.CustomCardKind.META).string
+            val name = TrainerCardItem.name(m.id, CustomCardKind.META).string
             selector(g, c, metaSelect, name, mx, my)
             costButton(g, c, metaButton, m.dustCost!!.toLong(), have >= m.dustCost!!, mx, my)
         }
     }
 
     /** Pokémon cards in the grid, if they're all the same species and rarity. */
-    private fun mergeGroup(): Pair<Int, dev.pigalot.cobbleboosters.card.CardData>? {
+    private fun mergeGroup(): Pair<Int, CardData>? {
         val cards = gridCards()
         if (cards.isEmpty()) return null
         val data = cards.map { it.get(ModComponents.CARD) ?: return null }
@@ -745,7 +752,7 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
         }
 
         // The last message, or the tab's rule when nothing has happened.
-        val age = net.minecraft.Util.getMillis() - ClientWallet.messageAt
+        val age = Util.getMillis() - ClientWallet.messageAt
         val recent = w.message.string.isNotEmpty() && age < 6000
         val text = if (recent) w.message.string else rule()
         val color = if (!recent) {
@@ -768,7 +775,7 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
         val gx = WorkbenchMenu.TARGET_X + CARD_W + 12
         if (!target.isEmpty) {
             label(g, bold(if (status.grade > 0) "${status.grade}" else "-"), gx, WorkbenchMenu.TARGET_Y + 4, Palette.WHITE, 2f, shadow = true)
-            val sub = if (status.grade > 0) "x%.2f".format(economy.gradeMultiplier(status.grade)) else "Ungraded"
+            val sub = if (status.grade > 0) String.format(java.util.Locale.ROOT, "x%.2f", economy.gradeMultiplier(status.grade)) else "Ungraded"
             label(g, sub, gx, WorkbenchMenu.TARGET_Y + 24, if (status.grade > 0) GOOD else FAINT, s)
         }
         val up = economy.gradeUpgrades[status.grade]?.takeIf { status.grade in 1..9 }
@@ -804,7 +811,7 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
             val line = Component.translatable(
                 "cobbleboosters.meta_action.${meta.action}",
                 meta.steps,
-                meta.foil?.let { dev.pigalot.cobbleboosters.card.CardStatusText.foilName(it.toString()) } ?: "",
+                meta.foil?.let { CardStatusText.foilName(it.toString()) } ?: "",
             )
             lines += line.string to Palette.WHITE
             if (meta.requiresFoil) lines += "Needs a foil card" to FAINT
@@ -812,7 +819,7 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
             meta.maxRarity?.let { lines += "Up to ${CardDisplayRegistry.rarityName(it).string}" to FAINT }
         }
         tool.get(ModComponents.BINDER_ADDON)?.let { id ->
-            lines += dev.pigalot.cobbleboosters.economy.BinderAddonItem.name(id).string to Palette.WHITE
+            lines += BinderAddonItem.name(id).string to Palette.WHITE
             lines += (if (workshop) "Goes on this binder" else "Goes on the binder") to FAINT
         }
         if (lines.isEmpty()) lines += "Put a meta card or add-on in" to FAINT
@@ -939,7 +946,7 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
 
     override fun onScroll(x: Double, y: Double, sx: Double, sy: Double): Boolean {
         if (tab == Tab.CRAFT && speciesList.has(x - leftPos, y - topPos)) {
-            speciesScroll = (speciesScroll - sy.toInt()).coerceAtLeast(0)
+            speciesScroll = (speciesScroll - kotlin.math.sign(sy).toInt()).coerceAtLeast(0)
             return true
         }
         return super.onScroll(x, y, sx, sy)
