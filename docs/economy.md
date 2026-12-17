@@ -109,10 +109,10 @@ Consumable cards, used on another card in the Apply tab. They take the trainer c
 
 | `action` field | Meaning |
 |---|---|
-| `type` | `rarity_up` (Pokémon cards; effects move to the new rarity), `foil` (gives `foil`), `grade_up` (+`steps`, graded cards only), `reroll_effects` (Pokémon cards), `make_shiny`. Anything else is a load error and the card is left out. |
+| `type` | `rarity_up` (Pokémon cards; effects move to the new rarity), `foil` (gives `foil`), `grade_up` (+`steps`, graded cards only), `reroll_effects` (Pokémon cards), `make_shiny`, `god_pack` (boosters: it opens as a god pack; needs `"targets": ["booster"]`). Anything else is a load error and the card is left out. |
 | `steps` | For `rarity_up` / `grade_up` (default 1). Rarity stops at the top rarity and at `max_rarity`. |
 | `foil` | The finish id for `foil`. |
-| `targets` | Card kinds it works on: any of `pokemon`, `trainer`, `item` (default `pokemon`). An unknown kind is a load error and the card is left out. |
+| `targets` | What it works on: any of `pokemon`, `trainer`, `item` (default `pokemon`), or `booster` for `god_pack`. An unknown kind is a load error and the card is left out. |
 | `min_rarity` / `max_rarity` | Rarity limits on the target card. |
 | `requires_foil` / `requires_grade` | The target must already be foil / graded. |
 
@@ -121,7 +121,7 @@ Consumable cards, used on another card in the Apply tab. They take the trainer c
 - **Names:** from lang keys `cobbleboosters.meta_card.<ns>.<name>`.
 - **Art:** the `icon` item on the special-art background, unless a resource pack supplies art (see [resource-packs.md](resource-packs.md#trainer-item-and-meta-cards)).
 
-Defaults: Rare Candy Card, Holo Coat, Cosmos Coat, Grading Gem, Effect Shuffle, Shiny Charm Card (pack only: the meta card slot of the Standard booster).
+Defaults: Rare Candy Card, Holo Coat, Cosmos Coat, Grading Gem, Effect Shuffle, Shiny Charm Card and God Pack Charm (both pack only: the meta card slot of the Standard booster; the God Pack Charm is the rarest).
 
 ## Binder add-ons: `binder_addon/<name>.json`
 
