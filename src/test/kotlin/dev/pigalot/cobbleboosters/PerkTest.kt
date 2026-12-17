@@ -31,6 +31,7 @@ class PerkTest {
         effectJson = mapOf(
             parseId("fire_catch") to json("""{"type":"cobbleboosters:catch_rate","format":"percent","value":0.03,"cap":0.2}"""),
             parseId("fire_lure") to json("""{"type":"cobbleboosters:spawn_lure","format":"percent","value":0.04}"""),
+            parseId("bond") to json("""{"type":"cobbleboosters:friendship_gain","format":"percent","value":0.1}"""),
         ),
         perkJson = mapOf(
             parseId("fire_rate_up") to json(
@@ -43,9 +44,11 @@ class PerkTest {
             parseId("ember") to json("""{"stacking":"highest","max_level":4,"per_level":{"fire_lure":0.01}}"""),
             parseId("fire_catch") to json("""{"levels":[{"fire_lure":0.01}]}"""),
             parseId("broken") to json("""{"levels":[{"nope":0.01}]}"""),
+            parseId("best_friends") to json("""{"levels":[{"bond":0.1}]}"""),
         ),
         poolJson = mapOf(
             parseId("fire") to json("""{"selector":{"type":"fire"},"entries":[{"perk":"fire_rate_up","weight":1}]}"""),
+            parseId("friends") to json("""{"selector":{"type":"fire"},"entries":[{"perk":"best_friends","weight":1}]}"""),
         ),
         ruleJson = emptyMap(),
         errors = errors,
@@ -58,9 +61,15 @@ class PerkTest {
 
     @Test
     fun `bad perks are skipped and reported`() {
-        assertEquals(setOf(parseId("fire_rate_up"), parseId("ember")), data.perks.keys)
+        assertEquals(setOf(parseId("fire_rate_up"), parseId("ember"), parseId("best_friends")), data.perks.keys)
         assertTrue(errors.any { "fire_catch" in it && "same id" in it }, errors.toString())
         assertTrue(errors.any { "broken" in it && "unknown effect" in it }, errors.toString())
+    }
+
+    @Test
+    fun `a perk of Pokémon effects can't go on Pokémon cards, where nothing would read them`() {
+        assertTrue(errors.any { "friends" in it && "can't be used on" in it }, errors.toString())
+        assertTrue(data.pools.first { it.id == parseId("friends") }.entries.isEmpty())
     }
 
     @Test

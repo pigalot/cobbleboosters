@@ -25,7 +25,7 @@ Effect values are fixed by data, not rolled: two cards with the same effect, rar
 | `weight` | Chance of this rarity when a card's rarity is rolled, relative to the others. `0` means it is never rolled, only given by boosters that ask for it, merges, meta cards or commands. |
 | `effect_rolls` | How many different effects a card of this rarity gets. |
 | `effect_scale` | Multiplies an effect's `value` on cards of this rarity. |
-| `perk_level` | The level of a perk on a card of this rarity (default 1), up to the perk's `max_level`. The defaults: Common and Uncommon 1, Rare to Illustration Rare 2, Ultra Rare and up 3. |
+| `perk_level` | The level of a perk on a card of this rarity (default 1), up to the perk's `max_level`. The defaults: Common and Uncommon 1, Rare and Double Rare 2, Illustration and Ultra Rare 3, Special Illustration Rare 4, Hyper Rare 5. |
 | `color`, `symbol` | Frame colour and the symbol printed on the card. |
 
 The name comes from the lang key `cobbleboosters.rarity.<namespace>.<name>`.
@@ -128,14 +128,18 @@ A perk is a named bundle of effects with levels, like an enchantment. A card sho
 | `levels` | The effects at each level, level 1 first: effect id to value. Values are as written (not scaled by rarity). |
 | `per_level` | Instead of `levels`: one set of effects, multiplied by the level. Needs `max_level`. |
 | `max_level` | The highest level. Defaults to the number of `levels`. |
-| `stacking` | `"sum"` (default): levels from several cards add up, to `max_level` (I + II = III). `"highest"`: only the best card's level counts. |
+| `stacking` | `"sum"` (default): levels from several cards add up, to `max_level` (I + II = III). `"highest"`: only the best card's level counts. Anything else is an error. |
 | `color` | Colour of the perk's line in tooltips and the binder (default gold). |
 
-A perk can't have the same id as an effect. A card stores a perk like an effect, with its level as the value, so the level follows the card's rarity and changes when the rarity's `perk_level` does. Grade, finish and shiny don't change a perk's level. The effects a perk gives add to the same effects from other cards, under their `cap` and stacking rules.
+A perk can't have the same id as an effect. A card stores a perk like an effect, with its level as the value, so the level follows the card's rarity and changes when the rarity's `perk_level` does. A rarity's `perk_level` above a perk's `max_level` gives that perk's `max_level`.
+
+Perk values are not scaled by `effect_scale`, and grade, finish and shiny don't change a perk's level or its effects. In the binder, the effects of each perk's combined level count as one more value of each effect, under that effect's `cap`, `max_cards` and falloff. The Equipped list names the perks, and its effect totals include their share.
+
+A perk's effects must suit the card it is on: perks in effect pools and on trainer cards may only give player effects, and perks on item cards only Pokémon effects (`battle`, `pokemon_experience`, `exp_share`, `ev_gain`, `friendship_gain`, `cosmetic`). A perk used on the wrong kind of card is reported when data loads and left off.
 
 The server config can override every perk's stacking, cap their level and scale their strength (see [server.md](server.md#perks)).
 
-The mod ships a Rate Up perk for each type (catch rate and lure for that type, in the type pools from Uncommon), plus Shiny Hunter, Collector and Mentor in the general pool.
+The mod ships perks with five levels: a Rate Up perk for each type (catch rate and lure for that type, in the type pools from Uncommon), plus Collector (from Uncommon), Mentor (from Rare) and Shiny Hunter (from Ultra Rare) in the general pool. The default `perk_level`s run from 1 (Common) to 5 (Hyper Rare).
 
 ## Effect pools: `effect_pool/<name>.json`
 

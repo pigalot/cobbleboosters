@@ -65,7 +65,10 @@ data class PerkDefinition(
                 name = o.get("name")?.asString,
                 description = o.get("description")?.asString,
                 maxLevel = maxLevel,
-                stacking = o.get("stacking")?.asString?.let { PerkStacking.valueOf(it.uppercase()) } ?: PerkStacking.SUM,
+                stacking = o.get("stacking")?.asString?.let { s ->
+                    PerkStacking.entries.firstOrNull { it.name.equals(s, ignoreCase = true) }
+                        ?: throw IllegalArgumentException("stacking must be \"sum\" or \"highest\", not \"$s\"")
+                } ?: PerkStacking.SUM,
                 levels = levels,
                 color = o.get("color")?.asString?.removePrefix("#")?.toInt(16),
             )

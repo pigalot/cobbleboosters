@@ -1,24 +1,24 @@
 {
   "name": "Mentor",
-  "description": "You and your Pokémon learn faster, and your Pokémon grow fond of you sooner.",
+  "description": "Your Pokémon learn faster.",
   "color": "#C9A8FF",
-  "max_level": 3,
+  "max_level": 5,
   "stacking": "sum",
   "levels": [
     {
-      "experience": 0.03,
-      "pokemon_experience": 0.05,
-      "friendship_gain": 0.05
+      "experience": 0.04
     },
     {
-      "experience": 0.05,
-      "pokemon_experience": 0.08,
-      "friendship_gain": 0.08
+      "experience": 0.07
     },
     {
-      "experience": 0.08,
-      "pokemon_experience": 0.12,
-      "friendship_gain": 0.12
+      "experience": 0.1
+    },
+    {
+      "experience": 0.13
+    },
+    {
+      "experience": 0.17
     }
   ]
 }

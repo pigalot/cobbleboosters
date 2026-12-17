@@ -852,6 +852,7 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
                         tip +=
                             Component.literal("✦ ").append(CardDisplayRegistry.effectLine(x.effect, x.value)).withStyle { it.withColor(effectColor(x.effect)) }
                     }
+                    tip += Component.literal("Already counted in the totals below").withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC)
                     g.renderComponentTooltip(font, tip, mouseX, mouseY)
                     return
                 }

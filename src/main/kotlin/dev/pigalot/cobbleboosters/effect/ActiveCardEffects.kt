@@ -202,7 +202,11 @@ object ActiveCardEffects {
             same.maxWith(compareBy<CardData>({ data.raritiesById[it.rarity]?.order ?: -1 }, { it.effects.size }))
         }
         val bestTrainers = trainers.groupBy { it.trainer }.values.map { same ->
-            same.maxWith(compareBy<TrainerCardData>({ data.raritiesById[it.rarity]?.order ?: -1 }, { it.effects.sumOf { e -> abs(e.value) } }))
+            same.maxWith(
+                compareBy<TrainerCardData>({
+                    data.raritiesById[it.rarity]?.order ?: -1
+                }, { it.effects.filter { e -> e.effect !in data.perks }.sumOf { e -> abs(e.value) } })
+            )
         }
         val values = linkedMapOf<ResourceLocation, MutableList<Double>>()
         val perkLevels = linkedMapOf<ResourceLocation, MutableList<Int>>()

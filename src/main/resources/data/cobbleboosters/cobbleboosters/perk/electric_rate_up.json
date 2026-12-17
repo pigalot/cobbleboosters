@@ -1,7 +1,7 @@
 {
   "name": "Electric Rate Up",
   "description": "Electric-type Pokémon are easier to catch and turn up more often.",
-  "max_level": 3,
+  "max_level": 5,
   "stacking": "sum",
   "levels": [
     {
@@ -13,8 +13,16 @@
       "spawn_lure_electric": 0.05
     },
     {
-      "catch_rate_electric": 0.08,
+      "catch_rate_electric": 0.07,
       "spawn_lure_electric": 0.07
+    },
+    {
+      "catch_rate_electric": 0.1,
+      "spawn_lure_electric": 0.09
+    },
+    {
+      "catch_rate_electric": 0.13,
+      "spawn_lure_electric": 0.12
     }
   ]
 }

@@ -38,8 +38,9 @@ data class EffectDisplay(val id: ResourceLocation, val percent: Boolean, val act
 }
 
 /**
- * A perk as the client sees it: fallback name and description, highest level, colour, and the effects at each level
- * (server `strength` applied), for the binder's breakdown.
+ * A perk as the client sees it: fallback name and description, highest level in data ([maxLevel]) and on this server
+ * ([cap], after the config's `perks.max_level`), colour, and the effects at each level up to [cap] (server `strength`
+ * applied), for the binder's breakdown.
  */
 data class PerkDisplay(
     val id: ResourceLocation,
@@ -48,6 +49,7 @@ data class PerkDisplay(
     val maxLevel: Int,
     val color: Int,
     val levels: List<List<dev.pigalot.cobbleboosters.card.CardEffect>> = emptyList(),
+    val cap: Int = maxLevel,
 ) {
     /** The effects at [level], or empty. */
     fun effectsAt(level: Int) = levels.getOrNull(level.coerceIn(1, maxOf(1, levels.size)) - 1) ?: emptyList()
@@ -62,7 +64,16 @@ data class PerkDisplay(
             ByteBufCodecs.INT, PerkDisplay::color,
             EFFECTS.apply(ByteBufCodecs.list()), PerkDisplay::levels,
             ::PerkDisplay,
-        )
+        ).let { base ->
+            // composite takes at most six fields; the cap rides after them.
+            StreamCodec.of<ByteBuf, PerkDisplay>(
+                { buf, p ->
+                    base.encode(buf, p)
+                    ByteBufCodecs.VAR_INT.encode(buf, p.cap)
+                },
+                { buf -> base.decode(buf).copy(cap = ByteBufCodecs.VAR_INT.decode(buf)) },
+            )
+        }
     }
 }
 
@@ -225,10 +236,10 @@ object CardDisplayRegistry {
             set.itemCards.values.map(::customDisplay),
             dev.pigalot.cobbleboosters.binder.BinderTiers.all().map { BinderTierDisplay(it.id, it.name, it.color, it.pages, it.trainerSlots, it.itemSlots) },
             set.perks.values.map { p ->
-                val max = dev.pigalot.cobbleboosters.effect.Perks.maxLevel(p)
+                val cap = dev.pigalot.cobbleboosters.effect.Perks.maxLevel(p)
                 val strength = dev.pigalot.cobbleboosters.config.ModConfig.current.perks.strength
-                val levels = (1..max).map { n -> p.effectsAt(n).map { (e, v) -> dev.pigalot.cobbleboosters.card.CardEffect(e, v * strength) } }
-                PerkDisplay(p.id, p.name ?: "", p.description ?: "", max, p.color ?: PERK_COLOR, levels)
+                val levels = (1..cap).map { n -> p.effectsAt(n).map { (e, v) -> dev.pigalot.cobbleboosters.card.CardEffect(e, v * strength) } }
+                PerkDisplay(p.id, p.name ?: "", p.description ?: "", p.maxLevel, p.color ?: PERK_COLOR, levels, cap)
             },
         )
     }
@@ -274,11 +285,14 @@ object CardDisplayRegistry {
         return if (fallback.isEmpty() && !net.minecraft.locale.Language.getInstance().has(key)) null else text
     }
 
-    /** "Fire Rate Up II"; the numeral is left out for a perk with only one level. */
+    /**
+     * "Fire Rate Up II"; the numeral is left out for a perk with only one level. A level above what this server allows
+     * (config `perks.max_level`) shows as that cap, since that is what it gives.
+     */
     fun perkLine(id: ResourceLocation, level: Int): MutableComponent {
         val name = perkName(id)
-        val max = perks[id]?.maxLevel ?: level
-        return if (max <= 1) name else name.append(" " + roman(level))
+        val display = perks[id] ?: return name.append(" " + roman(level))
+        return if (display.maxLevel <= 1) name else name.append(" " + roman(level.coerceAtMost(display.cap)))
     }
 
     /** 1 to I, 4 to IV, ... (levels above 39 as digits). */

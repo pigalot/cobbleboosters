@@ -261,10 +261,10 @@ object CollectionService {
         val pokemon = ActiveCardEffects.cards(binder)
         val trainers = ActiveCardEffects.trainerCards(binder)
         val partyCards = (0 until tier.itemSlots).count { !items[BinderMenu.ITEM_START + it].isEmpty }
-        // Perks are listed by name and level (first), plain effects by their totals without the perks' share.
+        // Perks are listed by name and level (first), then every effect's real total, perks' share included.
         val data = CardDataManager.data
         val breakdown = ActiveCardEffects.breakdown(pokemon, data, trainers)
-        val totals = ActiveCardEffects.stackAll(breakdown.effects, data, ModConfig.current.stacking)
+        val totals = ActiveCardEffects.computeTotals(pokemon, data, ModConfig.current.stacking, trainers)
         ServerPlayNetworking.send(
             player,
             BinderSummaryPayload(

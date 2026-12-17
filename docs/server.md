@@ -39,8 +39,8 @@ How several cards with the same effect add up, for effects whose data doesn't se
 ### `perks`
 
 Overrides for every perk at once, for balancing without editing each perk file (see [data.md](data.md#perks-perkname-json)).
-- `stacking`: `"data"` uses each perk's own rule; `"sum"` adds levels from several cards (up to the perk's `max_level`); `"highest"` counts only the best card's level.
-- `max_level`: the highest level any perk can reach on a player. `0` uses each perk's own `max_level`; a perk never goes above its own.
+- `stacking`: `"data"` uses each perk's own rule; `"sum"` adds levels from several cards (up to the perk's `max_level`); `"highest"` counts only the best card's level. Anything else is logged as an error and treated as `"data"`.
+- `max_level`: the highest level any perk can reach on a player. `0` uses each perk's own `max_level`; a perk never goes above its own. Cards above the cap show the capped level.
 - `strength`: multiplies the effects every perk gives. `1.0` is as written in data, `0` turns perks off.
 
 ### `spawn_lure`

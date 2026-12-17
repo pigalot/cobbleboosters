@@ -39,7 +39,7 @@
     {
       "perk": "shiny_hunter",
       "weight": 1,
-      "min_rarity": "rare"
+      "min_rarity": "ultra_rare"
     },
     {
       "perk": "collector",

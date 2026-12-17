@@ -56,15 +56,15 @@ object CobbleBoosters : ModInitializer {
         // Species are loaded by now, so booster covers can be worked out.
         ServerLifecycleEvents.SERVER_STARTED.register { refreshDisplay() }
         ServerLifecycleEvents.END_DATA_PACK_RELOAD.register { server, _, success ->
+            // The config is re-read even when the data packs failed (the old data stays), so clients get the new
+            // perk settings either way.
             ModConfig.load()
-            if (success) {
-                ActiveCardEffects.invalidateAll()
-                dev.pigalot.cobbleboosters.collection.CollectionService.forgetSentCopies()
-                refreshDisplay()
-                server.playerList.players.forEach {
-                    ServerPlayNetworking.send(it, CardDisplayRegistry.current)
-                    ServerPlayNetworking.send(it, CardDataManager.economySync)
-                }
+            ActiveCardEffects.invalidateAll()
+            if (success) dev.pigalot.cobbleboosters.collection.CollectionService.forgetSentCopies()
+            refreshDisplay()
+            server.playerList.players.forEach {
+                ServerPlayNetworking.send(it, CardDisplayRegistry.current)
+                ServerPlayNetworking.send(it, CardDataManager.economySync)
             }
         }
 

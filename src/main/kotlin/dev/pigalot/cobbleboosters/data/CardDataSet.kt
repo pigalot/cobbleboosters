@@ -221,6 +221,17 @@ class CardDataSet(
                 PerkDefinition.parse(id, o, effects.keys)
             }.associateBy { it.id }
 
+            // Player effects only work from binder pockets and trainer slots, Pokémon effects only from item cards.
+            fun perkFits(id: ResourceLocation, pokemon: Boolean): String? {
+                val perk = perks[id] ?: return null
+                val wrong = perk.levels.flatMap { it.keys }.toSet().filter { e ->
+                    effects[e]?.let { dev.pigalot.cobbleboosters.effect.EffectTypes.isPokemonEffect(it.type) } != pokemon
+                }
+                if (wrong.isEmpty()) return null
+                val kind = if (pokemon) "item cards (Pokémon effects only)" else "Pokémon and trainer cards (player effects only)"
+                return "perk $id can't be used on $kind: it gives $wrong"
+            }
+
             val rules = each("species_rule", ruleJson) { id, o ->
                 val rule = SpeciesRule.parse(id, o)
                 listOfNotNull(rule.minRarity, rule.maxRarity).forEach {
@@ -233,7 +244,9 @@ class CardDataSet(
                 val selector = o.selector()
                 val entries = o.getAsJsonArray("entries")?.mapIndexedNotNull { i, el ->
                     try {
-                        parseEntry(el.asJsonObject, sorted, effects, perks)
+                        parseEntry(el.asJsonObject, sorted, effects, perks).also { e ->
+                            perkFits(e.effect, pokemon = false)?.let { throw IllegalArgumentException(it) }
+                        }
                     } catch (e: Exception) {
                         errors += "effect_pool $id entry $i: ${e.message}"
                         null
@@ -255,10 +268,13 @@ class CardDataSet(
 
             val cardDrops = each("card_drop", cardDropJson) { id, o -> CardDropRule.parse(id, o, rarityIds) }
 
-            val trainerCards = each("trainer_card", trainerJson) { id, o -> TrainerCardDefinition.parse(id, o, rarityIds, effects.keys, perks) }
-                .associateBy { it.id }
+            fun checkPerks(card: TrainerCardDefinition, pokemon: Boolean) =
+                card.effects.forEach { e -> perkFits(e.effect, pokemon)?.let { throw IllegalArgumentException(it) } }
+            val trainerCards = each("trainer_card", trainerJson) { id, o ->
+                TrainerCardDefinition.parse(id, o, rarityIds, effects.keys, perks).also { checkPerks(it, pokemon = false) }
+            }.associateBy { it.id }
             val itemCards = each("item_card", itemCardJson) { id, o ->
-                TrainerCardDefinition.parse(id, o, rarityIds, effects.keys, perks, defaultCategory = "Held Item")
+                TrainerCardDefinition.parse(id, o, rarityIds, effects.keys, perks, defaultCategory = "Held Item").also { checkPerks(it, pokemon = true) }
             }.associateBy { it.id }
 
             return CardDataSet(rarities, effects, pools, rules, boosters, cardDrops, trainerCards, itemCards, perks)

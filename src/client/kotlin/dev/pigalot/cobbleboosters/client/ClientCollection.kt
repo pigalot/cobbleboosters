@@ -72,6 +72,14 @@ object ClientCollection {
             ?: stack.get(ModComponents.ITEM_CARD)?.effects
             ?: emptyList()
 
+    /** Effect type names an effect counts as for the filters; a perk counts as each of the effects it gives. */
+    private fun typesOf(e: CardEffect): List<String> {
+        CardDisplayRegistry.perk(e.effect)?.let { perk ->
+            return perk.levels.flatten().mapNotNull { CardDisplayRegistry.effect(it.effect)?.type?.path }.distinct()
+        }
+        return listOfNotNull(CardDisplayRegistry.effect(e.effect)?.type?.path)
+    }
+
     private fun rarityOf(stack: ItemStack) =
         stack.get(ModComponents.CARD)?.rarity ?: stack.get(ModComponents.TRAINER_CARD)?.rarity ?: stack.get(ModComponents.ITEM_CARD)?.rarity
 
@@ -113,7 +121,7 @@ object ClientCollection {
             if (minOrder != null && rarityOrder(stack) < minOrder) return@filter false
             val effects = effectsOf(stack)
             if (effect != EffectGroup.ANY &&
-                effects.none { e -> CardDisplayRegistry.effect(e.effect)?.type?.path in effect.types }
+                effects.none { e -> typesOf(e).any { it in effect.types } }
             ) {
                 return@filter false
             }

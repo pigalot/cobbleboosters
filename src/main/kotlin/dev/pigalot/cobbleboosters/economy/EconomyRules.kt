@@ -52,6 +52,15 @@ class EconomyRules(val economy: EconomyData, val data: CardDataSet, val roller: 
      * moved to the new rarity's ranges), `reroll` (new effects) or `combine` (the best value of every effect any
      * copy has, as many as the new rarity rolls).
      */
+    /**
+     * How strong an effect is for its rarity: its value over the data value there (1 for an ordinary card), so a perk's
+     * level and percent and flat values compare fairly. Effects without a data value fall back to their size.
+     */
+    private fun strength(e: dev.pigalot.cobbleboosters.card.CardEffect, rarity: dev.pigalot.cobbleboosters.data.Rarity): Double {
+        val base = data.effectValue(e.effect, rarity.id)?.takeIf { it != 0.0 } ?: return if (e.effect in data.perks) 1.0 else abs(e.value)
+        return abs(e.value / base)
+    }
+
     fun merge(species: SpeciesInfo, cards: List<PokemonCard>, random: Random): Outcome<CardData> {
         if (!economy.mergeEnabled) return Outcome.Fail("disabled")
         if (cards.isEmpty()) return Outcome.Fail("merge.empty")
@@ -67,13 +76,13 @@ class EconomyRules(val economy: EconomyData, val data: CardDataSet, val roller: 
             "reroll" -> roller.rollEffects(species, to, random)
             "combine" -> {
                 val best = cards.flatMap { it.card.effects }.groupBy { it.effect }
-                    .map { (_, list) -> list.maxBy { abs(it.value) } }
-                    .sortedByDescending { abs(it.value) }
+                    .map { (_, list) -> list.maxBy { strength(it, from) } }
+                    .sortedByDescending { strength(it, from) }
                     .take(maxOf(to.effectRolls, from.effectRolls))
                 roller.rescale(species, best, from, to, random)
             }
             else -> {
-                val strongest = cards.maxBy { c -> c.card.effects.sumOf { abs(it.value) } }
+                val strongest = cards.maxBy { c -> c.card.effects.sumOf { strength(it, from) } }
                 roller.rescale(species, strongest.card.effects, from, to, random)
             }
         }

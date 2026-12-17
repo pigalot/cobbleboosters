@@ -138,6 +138,12 @@ class ModConfig {
                 CobbleBoosters.LOGGER.error("Could not read {}, using defaults: {}", path, e.message)
                 ModConfig()
             }
+            current.perks.stacking.lowercase().let { s ->
+                if (s !in setOf("data", "sum", "highest")) {
+                    CobbleBoosters.LOGGER.error("{}: perks.stacking must be \"data\", \"sum\" or \"highest\", not \"{}\"; using \"data\"", path, s)
+                    current.perks.stacking = "data"
+                }
+            }
             // Write back so new fields appear in the file with their defaults.
             runCatching { Files.writeString(path, GSON.toJson(current)) }
                 .onFailure { CobbleBoosters.LOGGER.warn("Could not write {}: {}", path, it.message) }
