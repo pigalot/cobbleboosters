@@ -158,6 +158,12 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
         return (if (has(tex)) tex else FRAME_DEFAULT) to true
     }
 
+    /** An untinted overlay drawn over the frame (`frame/<weight>_overlay.png`), if the rarity's weight has one. */
+    fun frameOverlay(rarity: ResourceLocation): ResourceLocation? {
+        val weight = rarityFrames[rarity.path] ?: return null
+        return ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/frame/${weight}_overlay.png").takeIf(::has)
+    }
+
     /** Background texture and whether to tint it (only the default background is tinted). */
     fun background(type: String?): Pair<ResourceLocation, Boolean> {
         if (type != null) {
@@ -224,6 +230,9 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
     val BADGE: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/badge.png")
     val LOCK: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/lock.png")
     val SPARKLE: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/sparkle.png")
+    val KIND_TRAINER: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/kind_trainer.png")
+    val KIND_ITEM: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/kind_item.png")
+    val KIND_META: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/kind_meta.png")
     val SOLID: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/solid.png")
     val FRAME_DEFAULT: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/frame/default.png")
     val BACKGROUND_DEFAULT: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/background/default.png")

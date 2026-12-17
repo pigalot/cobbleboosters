@@ -21,8 +21,9 @@ import net.minecraft.util.FormattedCharSequence
  * Callers set up the pose so that space lands where they want (item renderer, tooltip preview, reveal screen).
  *
  * Layers, back to front: background (type or card colour) -> art (override image, or the Cobblemon model baked to an
- * image by [ModelArtBaker]) -> foil (masked to its area) -> dark plates -> frame (rarity colour and weight) -> status
- * marks (grade badge, lock, shiny sparkle) -> text. Text goes through the same buffers as everything else, so cards
+ * image by [ModelArtBaker]) -> foil (masked to its area) -> dark plates -> frame (rarity colour and weight, plus an
+ * untinted overlay for some weights) -> marks on the art's corners (shiny sparkle top-left, grade badge top-right, lock
+ * bottom-left, rarity symbol bottom-right) -> text. Text goes through the same buffers as everything else, so cards
  * show it in hand, in item frames and in screens alike. A `card_full` override replaces background, art, plates and
  * frame with one image. Inventory icons use a simpler layout ([renderIcon]).
  */
@@ -33,15 +34,27 @@ object CardRenderer {
     private const val Z_FOIL = 0.75f
     private const val Z_PLATES = 0.9f
     private const val Z_FRAME = 1f
+    private const val Z_OVERLAY = 1.05f
     private const val Z_MARKS = 1.2f
     private const val Z_TEXT = 1.5f
 
     /** Text scales that land on whole pixels in the usual views (1, 2/3, 1/2 of the font's 8 px line). */
     private val SCALES = floatArrayOf(1f, 2f / 3f, 0.5f)
 
-    private const val KIND_TRAINER = 0x3FB8AF
-    private const val KIND_ITEM = 0xC9A26B
-    private const val KIND_META = 0x9B6BE0
+    private const val KEY = 0x2B2F36
+    private const val DIM = 0x9AA0A8
+
+    private fun kindColor(kind: CustomCardKind) = when (kind) {
+        CustomCardKind.TRAINER -> 0x3FB8AF
+        CustomCardKind.ITEM -> 0xC9A26B
+        CustomCardKind.META -> 0x9B6BE0
+    }
+
+    private fun kindGlyph(kind: CustomCardKind) = when (kind) {
+        CustomCardKind.TRAINER -> CardStyle.KIND_TRAINER
+        CustomCardKind.ITEM -> CardStyle.KIND_ITEM
+        CustomCardKind.META -> CardStyle.KIND_META
+    }
 
     // ---- faces --------------------------------------------------------------------------------------------------------
 
@@ -69,7 +82,7 @@ object CardRenderer {
         art(card, pose, buffers, light, style.art, drawModel, status, species != null)
         foil(status, pose, buffers, light)
         quad(pose, buffers, CardStyle.PLATES, 0f, 0f, style.width, style.height, Z_PLATES, 0xFFFFFF, light)
-        frame(card.rarity, status, pose, buffers, light)
+        frame(card.rarity, pose, buffers, light)
         marks(status, pose, buffers, light)
     }
 
@@ -95,37 +108,28 @@ object CardRenderer {
         }
     }
 
-    /** The rarity frame; a Gold finish recolours it gold. */
-    private fun frame(rarity: ResourceLocation, status: CardStatus, pose: PoseStack, buffers: MultiBufferSource, light: Int) {
+    /** The rarity frame, tinted with the rarity colour, and its untinted overlay if the weight has one (Hyper). */
+    private fun frame(rarity: ResourceLocation, pose: PoseStack, buffers: MultiBufferSource, light: Int) {
         val style = CardStyle
         val (frame, tint) = style.frame(rarity)
-        val gold = status.isFoil && foilPattern(status) == "gold"
-        val color = when {
-            gold -> 0xE8B93A
-            tint -> CardDisplayRegistry.rarity(rarity)?.color ?: 0xFFFFFF
-            else -> 0xFFFFFF
-        }
+        val color = if (tint) CardDisplayRegistry.rarity(rarity)?.color ?: 0xFFFFFF else 0xFFFFFF
         quad(pose, buffers, frame, 0f, 0f, style.width, style.height, Z_FRAME, color, light)
+        style.frameOverlay(rarity)?.let { quad(pose, buffers, it, 0f, 0f, style.width, style.height, Z_OVERLAY, 0xFFFFFF, light) }
     }
 
-    /** Grade badge on the top-right corner, padlock bottom-left, a sparkle in the art's corner for shiny cards. */
+    /** Marks on the art's corners: shiny sparkle top-left, grade badge top-right, padlock bottom-left. */
     private fun marks(status: CardStatus, pose: PoseStack, buffers: MultiBufferSource, light: Int) {
-        val style = CardStyle
+        val a = CardStyle.art
         if (status.grade > 0) {
             val color = when {
                 status.grade >= 10 -> 0xE8B93A
                 status.grade == 9 -> 0xC8CCD4
                 else -> 0xC08850
             }
-            quad(pose, buffers, CardStyle.BADGE, style.width - 15f, 1f, 13f, 9f, Z_MARKS, color, light)
+            quad(pose, buffers, CardStyle.BADGE, a.x + a.w - 14f, a.y + 1f, 13f, 9f, Z_MARKS, color, light)
         }
-        if (status.locked) quad(pose, buffers, CardStyle.LOCK, 4f, style.height - 9f, 5f, 6f, Z_MARKS, 0x4FD1C5, light)
-        if (status.shiny) quad(pose, buffers, CardStyle.SPARKLE, style.art.x + 1f, style.art.y + 1f, 5f, 5f, Z_MARKS, 0xFFE45C, light)
-    }
-
-    private fun foilPattern(status: CardStatus): String {
-        val type = dev.pigalot.cobbleboosters.data.CardDataManager.economy.foils[ResourceLocation.parse(status.foil)]
-        return type?.pattern ?: "sweep"
+        if (status.locked) quad(pose, buffers, CardStyle.LOCK, a.x + 1f, a.y + a.h - 9f, 7f, 8f, Z_MARKS, 0xFFFFFF, light)
+        if (status.shiny) quad(pose, buffers, CardStyle.SPARKLE, a.x + 1f, a.y + 1f, 7f, 7f, Z_MARKS, 0xFFFFFF, light)
     }
 
     /**
@@ -180,8 +184,10 @@ object CardRenderer {
         if (drawArt) trainerArt(card, kind, pose, buffers, light, style.art)
         foil(status, pose, buffers, light)
         quad(pose, buffers, CardStyle.PLATES, 0f, 0f, style.width, style.height, Z_PLATES, 0xFFFFFF, light)
-        frame(card.rarity, status, pose, buffers, light)
+        frame(card.rarity, pose, buffers, light)
         marks(status, pose, buffers, light)
+        val n = style.name
+        quad(pose, buffers, kindGlyph(kind), n.x + n.w - 7f, n.y + 1.5f, 7f, 7f, Z_MARKS, kindColor(kind), light)
     }
 
     private fun trainerArt(card: TrainerCardData, kind: CustomCardKind, pose: PoseStack, buffers: MultiBufferSource, light: Int, rect: Rect) {
@@ -196,8 +202,8 @@ object CardRenderer {
     }
 
     /**
-     * The 16 px inventory icon: no plates or text, which can't be read at that size. The art is larger, the rarity
-     * colour runs along the bottom, a kind pip sits top-left on trainer, item and meta cards.
+     * The 16 px inventory icon: no plates, text or foil, which don't read at that size. The art is larger, the rarity
+     * colour runs along the bottom under a dark keyline, and trainer, item and meta cards show their kind glyph.
      */
     fun renderIcon(
         card: CardData?,
@@ -242,18 +248,13 @@ object CardRenderer {
                 light
             )
             if (drawArt) trainerArt(data, kind, pose, buffers, light, iconArt)
-            val pip = when (kind) {
-                CustomCardKind.TRAINER -> KIND_TRAINER
-                CustomCardKind.ITEM -> KIND_ITEM
-                CustomCardKind.META -> KIND_META
-            }
-            quad(pose, buffers, CardStyle.SOLID, 5f, 5f, 10f, 10f, Z_MARKS, pip, light)
+            quad(pose, buffers, kindGlyph(kind), 4f, 4f, 14f, 14f, Z_MARKS, kindColor(kind), light)
             rarity = data.rarity
         }
         val rarityColor = CardDisplayRegistry.rarity(rarity)?.color ?: 0xAAAAAA
+        quad(pose, buffers, CardStyle.SOLID, 3f, style.height - 19f, style.width - 6f, 2f, Z_PLATES, KEY, light)
         quad(pose, buffers, CardStyle.SOLID, 3f, style.height - 17f, style.width - 6f, 14f, Z_PLATES, rarityColor, light)
-        frame(rarity, status, pose, buffers, light)
-        if (status.isFoil) foil(status, pose, buffers, light)
+        frame(rarity, pose, buffers, light)
     }
 
     /**
@@ -271,10 +272,10 @@ object CardRenderer {
     private enum class Align { LEFT, CENTER, RIGHT }
 
     /**
-     * Draws [text] in [rect] at the largest of [SCALES] that fits; if none fits, at the smallest, cut with "...".
-     * Returns the width drawn, in card pixels.
+     * Draws [text] in [rect] at the largest of [SCALES] (up to [maxScale]) that fits; if none fits, at the smallest,
+     * cut with "...". Returns the width drawn, in card pixels.
      */
-    private fun draw(t: Text, text: Component, rect: Rect, color: Int, align: Align = Align.LEFT, shadow: Boolean = true, maxScale: Float = 1f): Float {
+    private fun draw(t: Text, text: Component, rect: Rect, color: Int, align: Align = Align.LEFT, shadow: Boolean = true, maxScale: Float = 2f / 3f): Float {
         val font = t.font
         val width = font.width(text).toFloat()
         var scale = SCALES.firstOrNull { it <= maxScale && width * it <= rect.w && font.lineHeight * it <= rect.h + 1f }
@@ -287,7 +288,7 @@ object CardRenderer {
             val cut = font.substrByWidth(text, room - font.width(ellipsis))
             val visual = net.minecraft.locale.Language.getInstance().getVisualOrder(cut)
             seq = FormattedCharSequence.composite(visual, Component.literal(ellipsis).withStyle(text.style).visualOrderText)
-            drawnWidth = room.toFloat()
+            drawnWidth = font.width(seq).toFloat()
         }
         val w = drawnWidth * scale
         val x = when (align) {
@@ -296,66 +297,112 @@ object CardRenderer {
             Align.RIGHT -> rect.x + rect.w - w
         }
         val y = rect.y + (rect.h - font.lineHeight * scale) / 2 + scale
-        t.pose.pushPose()
-        t.pose.translate(x, y, Z_TEXT)
-        t.pose.scale(scale, scale, 1f)
-        font.drawInBatch(seq, 0f, 0f, color or (0xFF shl 24), shadow, t.pose.last().pose(), t.buffers, Font.DisplayMode.NORMAL, 0, t.light)
-        t.pose.popPose()
+        drawSeq(t, seq, x, y, scale, color, shadow)
         return w
     }
 
-    /** Grade number on its badge. */
-    private fun statusText(t: Text, status: CardStatus) {
-        if (status.grade <= 0) return
-        val s = CardStyle
-        draw(t, Component.literal("${status.grade}"), Rect(s.width - 14f, 2f, 11f, 7f), 0x3A2A00, Align.CENTER, shadow = false, maxScale = 2f / 3f)
+    private fun drawSeq(t: Text, seq: FormattedCharSequence, x: Float, y: Float, scale: Float, color: Int, shadow: Boolean = true) {
+        t.pose.pushPose()
+        t.pose.translate(x, y, Z_TEXT)
+        t.pose.scale(scale, scale, 1f)
+        t.font.drawInBatch(seq, 0f, 0f, color or (0xFF shl 24), shadow, t.pose.last().pose(), t.buffers, Font.DisplayMode.NORMAL, 0, t.light)
+        t.pose.popPose()
     }
 
-    /** A Pokémon card's text: name and dex number; types and rarity; the first three effects. */
-    fun renderText(card: CardData, status: CardStatus, pose: PoseStack, buffers: MultiBufferSource, font: Font, light: Int) {
+    /** Grade number on its badge (the art's top-right corner). */
+    private fun statusText(t: Text, status: CardStatus) {
+        if (status.grade <= 0) return
+        val a = CardStyle.art
+        draw(t, Component.literal("${status.grade}"), Rect(a.x + a.w - 13f, a.y + 2f, 11f, 7f), 0x3A2A00, Align.CENTER, shadow = false)
+    }
+
+    /** The rarity symbol on a small dark chip at the art's bottom-right corner. */
+    private fun raritySymbol(t: Text, rarity: ResourceLocation) {
+        val r = CardDisplayRegistry.rarity(rarity) ?: return
+        if (r.symbol.isEmpty()) return
+        val a = CardStyle.art
+        val text = Component.literal(r.symbol)
+        val scale = 0.5f
+        val w = t.font.width(text) * scale
+        val x = a.x + a.w - w - 3f
+        val y = a.y + a.h - 7f
+        quad(t.pose, t.buffers, CardStyle.SOLID, x - 2f, y - 1f, w + 3f, 6f, Z_MARKS, KEY, t.light)
+        drawSeq(t, text.visualOrderText, x, y + 0.5f, scale, r.color, shadow = false)
+    }
+
+    /** A type colour lightened towards white so dark types (Dragon, Ghost, Poison) read on the dark plate. */
+    private fun typeText(rgb: Int): Int {
+        fun ch(shift: Int) = ((rgb shr shift) and 0xFF).let { it + ((255 - it) * 0.35f).toInt() }
+        return (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+    }
+
+    /**
+     * A Pokémon card's text: name and dex number; types; the effects (long ones wrap onto spare rows, "+N more" when
+     * there are more than fit); the rarity symbol and grade number on the art. [detail] false (item frames) leaves
+     * out the effects, which can't be read at that size.
+     */
+    fun renderText(card: CardData, status: CardStatus, pose: PoseStack, buffers: MultiBufferSource, font: Font, light: Int, detail: Boolean = true) {
         val style = CardStyle
         if (style.fullCard(card.species, card.rarity) != null) return
         val t = Text(pose, buffers, font, light)
         val species = PokemonSpecies.getByIdentifier(card.species)
-        // The grade badge sits on the name bar's right end; the dex number and name keep clear of it.
-        val name = if (status.grade > 0) Rect(style.name.x, style.name.y, style.name.w - 12f, style.name.h) else style.name
-        // Dex number on the right of the name bar, small; the name fills the rest.
+        val name = style.name
         var numberW = 0f
         if (species != null) {
-            numberW = draw(t, Component.literal("#%03d".format(species.nationalPokedexNumber)), name, 0x9AA0A8, Align.RIGHT, maxScale = 0.5f)
+            numberW = draw(t, Component.literal("#%03d".format(species.nationalPokedexNumber)), name, DIM, Align.RIGHT, maxScale = 0.5f)
         }
         draw(t, species?.translatedName ?: Component.literal(card.species.path), Rect(name.x, name.y, name.w - numberW - 2f, name.h), style.textColor)
 
         val info = style.info
-        // Line 1: types in their colours, the rarity symbol on the right.
-        val rarity = CardDisplayRegistry.rarity(card.rarity)
-        var symbolW = 0f
-        if (rarity != null && rarity.symbol.isNotEmpty()) {
-            symbolW = draw(t, Component.literal(rarity.symbol), Rect(info.x, info.y, info.w, 6f), rarity.color, Align.RIGHT, maxScale = 2f / 3f)
-        }
         if (species != null) {
             val types = Component.empty()
             species.types.forEachIndexed { i, type ->
-                if (i > 0) types.append(Component.literal(" / ").withStyle { it.withColor(0x9AA0A8) })
-                types.append(type.displayName.copy().withStyle { it.withColor(style.typeColors[type.showdownId] ?: 0xDDDDDD) })
+                if (i > 0) types.append(Component.literal(" / ").withStyle { it.withColor(DIM) })
+                types.append(type.displayName.copy().withStyle { it.withColor(typeText(style.typeColors[type.showdownId] ?: 0xDDDDDD)) })
             }
-            draw(t, types, Rect(info.x, info.y, info.w - symbolW - 3f, 6f), style.textColor, maxScale = 2f / 3f)
+            draw(t, types, Rect(info.x, info.y, info.w, 6f), style.textColor)
         }
-        // Lines 2-4: the first effects, small, in their category colours.
-        val m = CardStatus.multiplier(status)
-        card.effects.take(3).forEachIndexed { i, e ->
-            val line = CardDisplayRegistry.effectLine(e.effect, e.value * m)
-            draw(t, line, Rect(info.x, info.y + 8f + i * 5.5f, info.w, 4.5f), CardStatusText.effectColor(e.effect), maxScale = 0.5f)
-        }
-        if (card.effects.size >
-            3
-        ) {
-            draw(t, Component.literal("+${card.effects.size - 3} more"), Rect(info.x, info.y + 8f + 3 * 5.5f, info.w, 4.5f), 0x9AA0A8, maxScale = 0.5f)
-        }
+        raritySymbol(t, card.rarity)
         statusText(t, status)
+        if (!detail) return
+
+        // Effects on up to three rows: with more effects than rows, two effects and "+N more"; with fewer, long
+        // effects wrap onto the spare rows.
+        val rows = 3
+        val scale = 0.5f
+        val width = (info.w / scale).toInt()
+        val m = CardStatus.multiplier(status)
+        val effects = card.effects
+        val out = mutableListOf<Pair<FormattedCharSequence, Int>>()
+        if (effects.size > rows) {
+            effects.take(rows - 1).forEach { e ->
+                out += fitRow(font, CardDisplayRegistry.effectLine(e.effect, e.value * m), width) to CardStatusText.effectColor(e.effect)
+            }
+            out += Component.literal("+${effects.size - (rows - 1)} more").visualOrderText to DIM
+        } else {
+            var spare = rows - effects.size
+            effects.forEach { e ->
+                val line = CardDisplayRegistry.effectLine(e.effect, e.value * m)
+                val split = font.split(line, width)
+                val use = minOf(split.size, 1 + spare)
+                spare -= use - 1
+                split.take(use).forEachIndexed { i, s ->
+                    val last = i == use - 1 && split.size > use
+                    out +=
+                        (if (last) FormattedCharSequence.composite(s, Component.literal("...").visualOrderText) else s) to CardStatusText.effectColor(e.effect)
+                }
+            }
+        }
+        out.take(rows).forEachIndexed { i, (seq, color) -> drawSeq(t, seq, info.x, info.y + 8f + i * 5.5f + scale, scale, color) }
     }
 
-    /** A trainer, item or meta card's text: name and kind pip; heading and rarity; the description, wrapped. */
+    private fun fitRow(font: Font, text: Component, width: Int): FormattedCharSequence {
+        if (font.width(text) <= width) return text.visualOrderText
+        val cut = font.substrByWidth(text, width - font.width("..."))
+        return FormattedCharSequence.composite(net.minecraft.locale.Language.getInstance().getVisualOrder(cut), Component.literal("...").visualOrderText)
+    }
+
+    /** A trainer, item or meta card's text: name; category heading; the description, wrapped (not in item frames). */
     fun renderTrainerText(
         card: TrainerCardData,
         kind: CustomCardKind,
@@ -363,31 +410,22 @@ object CardRenderer {
         pose: PoseStack,
         buffers: MultiBufferSource,
         font: Font,
-        light: Int
+        light: Int,
+        detail: Boolean = true,
     ) {
         val style = CardStyle
         if (style.trainerFull(card.trainer, kind.id) != null) return
         val t = Text(pose, buffers, font, light)
         val display = kind.display(card.trainer)
-        val name = if (status.grade > 0) Rect(style.name.x, style.name.y, style.name.w - 12f, style.name.h) else style.name
-        val pip = when (kind) {
-            CustomCardKind.TRAINER -> KIND_TRAINER
-            CustomCardKind.ITEM -> KIND_ITEM
-            CustomCardKind.META -> KIND_META
-        }
-        quad(pose, buffers, CardStyle.SOLID, name.x + name.w - 4f, name.y + 3f, 4f, 4f, Z_TEXT, pip, light)
-        draw(t, dev.pigalot.cobbleboosters.card.TrainerCardItem.name(card.trainer, kind), Rect(name.x, name.y, name.w - 7f, name.h), style.textColor)
+        val name = style.name
+        draw(t, dev.pigalot.cobbleboosters.card.TrainerCardItem.name(card.trainer, kind), Rect(name.x, name.y, name.w - 9f, name.h), style.textColor)
 
         val info = style.info
-        val rarity = CardDisplayRegistry.rarity(card.rarity)
-        var symbolW = 0f
-        if (rarity != null && rarity.symbol.isNotEmpty()) {
-            symbolW = draw(t, Component.literal(rarity.symbol), Rect(info.x, info.y, info.w, 6f), rarity.color, Align.RIGHT, maxScale = 2f / 3f)
-        }
         val category = dev.pigalot.cobbleboosters.card.TrainerCardItem.categoryText(display?.category ?: kind.defaultCategory)
-        // The category alone: the kind pip on the name bar already says trainer, item or meta.
-        val heading = category
-        draw(t, heading.copy().withStyle { it.withColor(pip) }, Rect(info.x, info.y, info.w - symbolW - 3f, 6f), style.textColor, maxScale = 2f / 3f)
+        draw(t, category.copy().withStyle { it.withColor(kindColor(kind)) }, Rect(info.x, info.y, info.w, 6f), style.textColor)
+        raritySymbol(t, card.rarity)
+        statusText(t, status)
+        if (!detail) return
         // Description: wrapped at half size; the last line that fits ends in "..." if there is more.
         val scale = 0.5f
         val lineH = 5f
@@ -396,29 +434,19 @@ object CardRenderer {
         }
         val room = ((info.h - 8f) / lineH).toInt()
         lines.take(room).forEachIndexed { i, line ->
-            val y = info.y + 8f + i * lineH
             val last = i == room - 1 && lines.size > room
-            val seq = if (last) {
-                FormattedCharSequence.composite(line, Component.literal("...").visualOrderText)
-            } else {
-                line
-            }
-            pose.pushPose()
-            pose.translate(info.x, y + scale, Z_TEXT)
-            pose.scale(scale, scale, 1f)
-            font.drawInBatch(seq, 0f, 0f, 0xFFD8DCE2.toInt(), true, pose.last().pose(), buffers, Font.DisplayMode.NORMAL, 0, light)
-            pose.popPose()
+            val seq = if (last) FormattedCharSequence.composite(line, Component.literal("...").visualOrderText) else line
+            drawSeq(t, seq, info.x, info.y + 8f + i * lineH + scale, scale, 0xD8DCE2)
         }
-        statusText(t, status)
     }
 
     /** Text for any card stack, for callers with a pose and buffers (world, preview, reveal). */
-    fun renderStackText(stack: net.minecraft.world.item.ItemStack, pose: PoseStack, buffers: MultiBufferSource, light: Int) {
+    fun renderStackText(stack: net.minecraft.world.item.ItemStack, pose: PoseStack, buffers: MultiBufferSource, light: Int, detail: Boolean = true) {
         val font = Minecraft.getInstance().font
         val status = CardStatus.of(stack)
-        stack.get(dev.pigalot.cobbleboosters.registry.ModComponents.CARD)?.let { renderText(it, status, pose, buffers, font, light) }
+        stack.get(dev.pigalot.cobbleboosters.registry.ModComponents.CARD)?.let { renderText(it, status, pose, buffers, font, light, detail) }
         for (kind in CustomCardKind.entries) {
-            stack.get(kind.component)?.let { renderTrainerText(it, kind, status, pose, buffers, font, light) }
+            stack.get(kind.component)?.let { renderTrainerText(it, kind, status, pose, buffers, font, light, detail) }
         }
     }
 

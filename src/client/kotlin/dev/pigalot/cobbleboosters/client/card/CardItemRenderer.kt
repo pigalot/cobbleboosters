@@ -29,7 +29,8 @@ object CardItemRenderer : BuiltinItemRendererRegistry.DynamicItemRenderer {
             val custom = CustomCardKind.entries.firstNotNullOfOrNull { k -> stack.get(k.component)?.let { it to k } }
             CardRenderer.renderIcon(stack.get(ModComponents.CARD), custom, pose, buffers, light, ClientConfig.current.modelsInInventory, status)
         } else if (drawFace(stack, pose, buffers, light)) {
-            CardRenderer.renderStackText(stack, pose, buffers, light)
+            // In an item frame the card is too small for effect lines; name and types only.
+            CardRenderer.renderStackText(stack, pose, buffers, light, detail = mode != ItemDisplayContext.FIXED)
             CardRenderer.renderBack(pose, buffers, light)
         }
         pose.popPose()

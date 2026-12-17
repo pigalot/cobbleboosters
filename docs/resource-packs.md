@@ -8,9 +8,11 @@ A card is 64 × 88 "card pixels". Your images can be any size with the same shap
 
 1. **Background**, tinted with the Pokémon's first type colour.
 2. **Art**: your image if there is one, otherwise a picture of the Cobblemon 3D model, rendered once and cached.
-3. **Foil shine**, if the card has a finish (some finishes draw it in a different layer; see [Finishes](#finishes-shiny-and-grade)).
-4. **Frame**, tinted with the rarity colour.
-5. **Text**, only on the large preview: name, Pokédex number, types and the rarity symbol.
+3. **Foil shine**, if the card has a finish: Holo and Cosmos on the art; Reverse, Etched and Gold on the card around it.
+4. **Plates**: the dark name and info plates (`textures/card/plates.png`, not tinted).
+5. **Frame**, tinted with the rarity colour, in the rarity's frame weight, plus `frame/<weight>_overlay.png` if there is one (not tinted).
+6. **Marks on the art's corners**: shiny sparkle (top left), grade badge (top right), padlock (bottom left), rarity symbol (bottom right).
+7. **Text**: name and Pokédex number; types; up to three effects. In item frames only the name and types are drawn.
 
 The card back shows from behind, for example when held.
 
@@ -99,12 +101,12 @@ Without an image, the default wrapper shows the booster's cover Pokémon in its 
 ```
 
 - Rectangles are `[x, y, width, height]` in card pixels, with y going down.
-- The name bar shows the name and the dex number (or, on trainer, item and meta cards, a coloured pip for the kind). The info box shows the types and rarity symbol on its first line, then the first three effects (or the card's description).
+- The name bar shows the name and the dex number (on trainer, item and meta cards, a glyph for the kind: `textures/card/kind_trainer.png`, `kind_item.png`, `kind_meta.png`, tinted). The info box shows the types (or the card's category) on its first line, then the effects (or the card's description).
 - `text_color` is for the name; the other lines use type, effect and rarity colours. Text sits on the dark plates in `textures/card/plates.png`, which are not tinted.
 - `rarity_frames` picks the frame weight per rarity: `textures/card/frame/<weight>.png`, tinted with the rarity colour. The mod ships `thin`, `thick`, `studded` and `hyper`; a rarity not listed uses `frame/default.png`. A `frame/<rarity>.png` is used as it is, not tinted.
 - If you move the art window, change your frame and plate textures to match.
 - `type_colors` only needs the types you want to change.
-- The grade badge, padlock and shiny sparkle are `textures/card/badge.png`, `lock.png` and `sparkle.png` (white or grey, tinted). Inventory icons use a simpler layout: larger art, no plates or text, the rarity colour along the bottom.
+- The grade badge is `textures/card/badge.png` (grey, tinted gold, silver or bronze by grade); the padlock and shiny sparkle are `lock.png` and `sparkle.png` (drawn as they are). Inventory icons use a simpler layout: larger art, no plates or text, the rarity colour along the bottom.
 - The file also sets the pack size (`booster_size`) and the cover window (`booster_art`).
 
 Rarity colours and symbols come from the rarity data, not from resource packs; see [data.md](data.md#rarities-raritynamejson).

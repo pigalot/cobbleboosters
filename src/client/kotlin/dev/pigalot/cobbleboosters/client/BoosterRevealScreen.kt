@@ -89,10 +89,13 @@ class BoosterRevealScreen(booster: ResourceLocation, pulled: List<ItemStack>) : 
     private fun layout(): Pair<Float, List<Pair<Float, Float>>> {
         val perRow = min(cards.size, 5).coerceAtLeast(1)
         val rows = ceil(cards.size / perRow.toFloat()).toInt().coerceAtLeast(1)
-        val scale = min(
+        val fit = min(
             (width * 0.9f - GAP * (perRow - 1)) / (perRow * CardStyle.width),
-            (height * 0.7f - GAP * (rows - 1)) / (rows * CardStyle.height),
-        ).coerceAtMost(3f)
+            (height * 0.6f - GAP * (rows - 1)) / (rows * CardStyle.height),
+        ).coerceAtMost(2f)
+        // Whole screen pixels per card pixel, so the card's textures stay crisp.
+        val gui = minecraft!!.window.guiScale.toFloat()
+        val scale = (kotlin.math.floor(fit * gui) / gui).coerceAtLeast(1f / gui)
         val cw = CardStyle.width * scale
         val ch = CardStyle.height * scale
         val top = (height - (rows * ch + (rows - 1) * GAP)) / 2f
@@ -113,13 +116,27 @@ class BoosterRevealScreen(booster: ResourceLocation, pulled: List<ItemStack>) : 
         g.drawString(font, text, cx - font.width(text) / 2, y + 3, color, true)
     }
 
-    /** A soft glow in [rgb] around a card: rings of falling alpha, pulsing slightly. */
-    private fun glow(g: GuiGraphics, x: Float, y: Float, w: Float, h: Float, rgb: Int) {
-        val pulse = 0.75f + 0.25f * sin(net.minecraft.Util.getMillis() / 300.0).toFloat()
-        for (r in 8 downTo 1) {
-            val a = ((9 - r) * 14 * pulse).toInt().coerceIn(0, 255)
+    /**
+     * A pixel glow behind a rare card: a dark 1 px outline, then hard bands in the rarity colour. Rare and Double Rare
+     * get two bands; Ultra Rare and above three, the outer one pulsing.
+     */
+    private fun glow(g: GuiGraphics, x: Float, y: Float, w: Float, h: Float, rgb: Int, order: Int) {
+        val bands = if (order >= 5) 3 else 2
+        val alphas = intArrayOf(0x90, 0x58, 0x28)
+        val pulse = if (bands == 3) 0.6f + 0.4f * ((sin(net.minecraft.Util.getMillis() / 300.0).toFloat() + 1f) / 2f) else 1f
+        for (b in bands downTo 1) {
+            val r = 1 + b * 2
+            val a = (alphas[b - 1] * if (b == bands) pulse else 1f).toInt()
             g.fill((x - r).toInt(), (y - r).toInt(), (x + w + r).toInt(), (y + h + r).toInt(), (a shl 24) or rgb)
         }
+        g.fill((x - 1).toInt(), (y - 1).toInt(), (x + w + 1).toInt(), (y + h + 1).toInt(), 0xFF1A1C20.toInt())
+    }
+
+    /** The tooltip for a card in the reveal: its effects only (the card itself is already on screen). */
+    private fun revealTooltip(stack: ItemStack): List<Component> {
+        val lines = getTooltipFromItem(minecraft!!, stack)
+        val rule = lines.indexOfFirst { it.string.isNotEmpty() && it.string.isBlank() }
+        return if (rule >= 0 && rule + 1 < lines.size) lines.drop(rule + 1) else lines
     }
 
     override fun render(graphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
@@ -136,7 +153,7 @@ class BoosterRevealScreen(booster: ResourceLocation, pulled: List<ItemStack>) : 
         cards.forEachIndexed { i, stack ->
             val (x, y) = positions[i]
             if (revealed(i) && rarityOrder(stack) >= RARE_ORDER) {
-                rarityId(stack)?.let { CardDisplayRegistry.rarity(it) }?.let { glow(graphics, x, y, cw, ch, it.color) }
+                rarityId(stack)?.let { CardDisplayRegistry.rarity(it) }?.let { glow(graphics, x, y, cw, ch, it.color, it.order) }
             }
             pose.pushPose()
             pose.translate(x, y, 100f)
@@ -156,13 +173,18 @@ class BoosterRevealScreen(booster: ResourceLocation, pulled: List<ItemStack>) : 
             if (inside && revealed(i)) hovered = i
         }
 
-        val hint = if (cards.indices.all(::revealed)) "screen.cobbleboosters.reveal.close" else "screen.cobbleboosters.reveal.flip"
-        plateLabel(graphics, Component.translatable(hint), width / 2, (rowBottom + 10).toInt().coerceAtMost(height - 18), 0xC6C6C6)
-        // Tooltip text only (the card is already shown large), anchored under the row beside the hovered card.
-        hovered?.let { i ->
-            val (x, _) = positions[i]
-            val lines = getTooltipFromItem(minecraft!!, cards[i])
-            graphics.renderComponentTooltip(font, lines, x.toInt() - 12, (rowBottom + 44).toInt().coerceAtMost(height - 40))
+        // Tooltip (effects only) under the row, or above it if there is no room; the hint gives way to it.
+        val tip = hovered?.let { revealTooltip(cards[it]) }
+        if (tip == null) {
+            val hint = if (cards.indices.all(::revealed)) "screen.cobbleboosters.reveal.close" else "screen.cobbleboosters.reveal.flip"
+            plateLabel(graphics, Component.translatable(hint), width / 2, (rowBottom + 10).toInt().coerceAtMost(height - 18), 0xFFFFFF)
+        } else {
+            val (x, _) = positions[hovered]
+            val tipH = tip.size * 10 + 6
+            // renderComponentTooltip draws 12 px above the point it is given.
+            val below = rowBottom + 6 + 12
+            val y = if (below + tipH <= height) below else rowTop - 6 - tipH + 12
+            graphics.renderComponentTooltip(font, tip, x.toInt() - 12, y.toInt())
         }
     }
 }

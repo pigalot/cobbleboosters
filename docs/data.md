@@ -16,7 +16,7 @@ Cards keep the values they were rolled with. Changing a range affects new cards,
 ## Rarities: `rarity/<name>.json`
 
 ```json
-{ "order": 2, "symbol": "★", "color": "#FFFFFF", "weight": 1200, "effect_rolls": 2, "effect_scale": 1.5 }
+{ "order": 2, "symbol": "★", "color": "#4FA3E0", "weight": 1200, "effect_rolls": 2, "effect_scale": 1.5 }
 ```
 
 | Field | Meaning |
