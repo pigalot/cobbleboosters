@@ -1,0 +1,8 @@
+{
+  "type": "cobbleboosters:attribute",
+  "attribute": "minecraft:generic.gravity",
+  "operation": "add_multiplied_base",
+  "format": "percent",
+  "cap": 0.3,
+  "value": -0.05
+}

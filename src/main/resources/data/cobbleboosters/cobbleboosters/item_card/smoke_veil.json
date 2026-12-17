@@ -1,0 +1,17 @@
+{
+  "name": "Smoke Veil",
+  "category": "Held Item",
+  "rarity": "uncommon",
+  "icon": "minecraft:gray_dye",
+  "color": "#8A8A9A",
+  "weight": 10,
+  "description": [
+    "A wisp of smoke makes it harder to hit."
+  ],
+  "effects": [
+    {
+      "effect": "battle_evasion",
+      "value": 0.1
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "type": "cobbleboosters:mob_effect",
+  "effect": "minecraft:absorption",
+  "format": "flat",
+  "cap": 2,
+  "value": 0.3
+}

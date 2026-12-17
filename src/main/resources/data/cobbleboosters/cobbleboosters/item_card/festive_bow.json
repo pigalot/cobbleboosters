@@ -1,0 +1,17 @@
+{
+  "name": "Festive Bow",
+  "category": "Cosmetic",
+  "rarity": "uncommon",
+  "icon": "minecraft:red_dye",
+  "color": "#D84848",
+  "weight": 10,
+  "description": [
+    "Dressed up for the holidays."
+  ],
+  "effects": [
+    {
+      "effect": "cosmetic_festive",
+      "value": 1
+    }
+  ]
+}

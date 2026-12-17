@@ -48,6 +48,21 @@
       "effect": "potion_cozy",
       "weight": 2,
       "min_rarity": "ultra_rare"
+    },
+    {
+      "effect": "potion_grandmas_blessing",
+      "weight": 2,
+      "min_rarity": "ultra_rare"
+    },
+    {
+      "effect": "scale",
+      "weight": 3,
+      "min_rarity": "uncommon"
+    },
+    {
+      "effect": "mob_experience",
+      "weight": 3,
+      "min_rarity": "uncommon"
     }
   ]
 }

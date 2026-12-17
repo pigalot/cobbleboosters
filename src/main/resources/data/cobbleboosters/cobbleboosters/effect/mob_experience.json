@@ -1,0 +1,11 @@
+{
+  "requires": [
+    "artifacts"
+  ],
+  "type": "cobbleboosters:attribute",
+  "attribute": "artifacts:player.entity_experience",
+  "operation": "add_value",
+  "format": "flat",
+  "cap": 2.5,
+  "value": 0.25
+}

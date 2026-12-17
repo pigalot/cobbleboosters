@@ -1,0 +1,11 @@
+{
+  "requires": [
+    "thermoo"
+  ],
+  "type": "cobbleboosters:attribute",
+  "attribute": "thermoo:generic.heat_resistance",
+  "operation": "add_value",
+  "format": "percent",
+  "cap": 0.6,
+  "value": 0.1
+}

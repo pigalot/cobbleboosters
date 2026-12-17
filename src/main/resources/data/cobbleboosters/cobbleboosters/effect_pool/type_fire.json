@@ -48,6 +48,21 @@
       "effect": "potion_hearthwarmth",
       "weight": 2,
       "min_rarity": "ultra_rare"
+    },
+    {
+      "effect": "potion_internal_warmth",
+      "weight": 2,
+      "min_rarity": "ultra_rare"
+    },
+    {
+      "effect": "heat_resistance",
+      "weight": 3,
+      "min_rarity": "rare"
+    },
+    {
+      "effect": "environment_heat_resistance",
+      "weight": 3,
+      "min_rarity": "rare"
     }
   ]
 }

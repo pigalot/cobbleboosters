@@ -61,6 +61,15 @@
       "effect": "potion_anglers_luck",
       "weight": 2,
       "min_rarity": "ultra_rare"
+    },
+    {
+      "effect": "potion_conduit_power",
+      "weight": 2,
+      "min_rarity": "ultra_rare"
+    },
+    {
+      "effect": "swim_speed",
+      "weight": 3
     }
   ]
 }

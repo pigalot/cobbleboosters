@@ -1,0 +1,7 @@
+{
+  "type": "cobbleboosters:mob_effect",
+  "effect": "minecraft:saturation",
+  "format": "flat",
+  "cap": 1,
+  "value": 0.3
+}

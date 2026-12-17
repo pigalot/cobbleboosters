@@ -42,6 +42,16 @@
       "effect": "shiny_chance_flying",
       "weight": 3,
       "foil_only": true
+    },
+    {
+      "effect": "potion_impact",
+      "weight": 2,
+      "min_rarity": "ultra_rare"
+    },
+    {
+      "effect": "gravity",
+      "weight": 3,
+      "min_rarity": "uncommon"
     }
   ]
 }

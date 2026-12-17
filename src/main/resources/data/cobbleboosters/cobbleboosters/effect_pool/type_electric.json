@@ -43,6 +43,11 @@
       "effect": "potion_magnetism",
       "weight": 2,
       "min_rarity": "ultra_rare"
+    },
+    {
+      "effect": "potion_rapid_fire",
+      "weight": 2,
+      "min_rarity": "ultra_rare"
     }
   ]
 }

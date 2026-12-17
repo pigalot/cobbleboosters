@@ -1,0 +1,17 @@
+{
+  "name": "Ember Trail",
+  "category": "Cosmetic",
+  "rarity": "uncommon",
+  "icon": "minecraft:blaze_powder",
+  "color": "#F08A3A",
+  "weight": 10,
+  "description": [
+    "Little flames follow it around."
+  ],
+  "effects": [
+    {
+      "effect": "cosmetic_flames",
+      "value": 1
+    }
+  ]
+}

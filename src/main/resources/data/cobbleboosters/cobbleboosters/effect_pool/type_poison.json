@@ -38,6 +38,10 @@
       "effect": "shiny_chance_poison",
       "weight": 3,
       "foil_only": true
+    },
+    {
+      "effect": "flatulence",
+      "weight": 1
     }
   ]
 }

@@ -43,6 +43,11 @@
       "effect": "potion_sustenance",
       "weight": 2,
       "min_rarity": "ultra_rare"
+    },
+    {
+      "effect": "potion_satiation",
+      "weight": 2,
+      "min_rarity": "ultra_rare"
     }
   ]
 }

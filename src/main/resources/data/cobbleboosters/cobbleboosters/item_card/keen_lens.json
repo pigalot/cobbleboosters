@@ -1,0 +1,17 @@
+{
+  "name": "Keen Lens",
+  "category": "Held Item",
+  "rarity": "uncommon",
+  "icon": "minecraft:spyglass",
+  "color": "#7FB8D8",
+  "weight": 10,
+  "description": [
+    "Its moves are a little harder to dodge."
+  ],
+  "effects": [
+    {
+      "effect": "battle_accuracy",
+      "value": 0.1
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "name": "Stardust Ribbon",
+  "category": "Cosmetic",
+  "rarity": "rare",
+  "icon": "minecraft:glowstone_dust",
+  "color": "#F0D86A",
+  "weight": 10,
+  "description": [
+    "It sparkles wherever it goes."
+  ],
+  "effects": [
+    {
+      "effect": "cosmetic_sparkles",
+      "value": 1
+    }
+  ]
+}

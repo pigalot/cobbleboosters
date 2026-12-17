@@ -1,0 +1,10 @@
+{
+  "requires": [
+    "ranged_weapon_api"
+  ],
+  "type": "cobbleboosters:mob_effect",
+  "effect": "ranged_weapon:haste",
+  "format": "flat",
+  "cap": 2,
+  "value": 0.3
+}

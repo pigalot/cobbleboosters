@@ -58,6 +58,29 @@
       "effect": "potion_cozy",
       "weight": 2,
       "min_rarity": "ultra_rare"
+    },
+    {
+      "effect": "potion_internal_chill",
+      "weight": 2,
+      "min_rarity": "ultra_rare"
+    },
+    {
+      "effect": "snow_speed",
+      "weight": 3
+    },
+    {
+      "effect": "slip_resistance",
+      "weight": 3
+    },
+    {
+      "effect": "frost_resistance",
+      "weight": 3,
+      "min_rarity": "rare"
+    },
+    {
+      "effect": "environment_frost_resistance",
+      "weight": 3,
+      "min_rarity": "rare"
     }
   ]
 }

@@ -44,6 +44,11 @@
       "effect": "shiny_chance_ghost",
       "weight": 3,
       "foil_only": true
+    },
+    {
+      "effect": "invincibility_ticks",
+      "weight": 3,
+      "min_rarity": "uncommon"
     }
   ]
 }

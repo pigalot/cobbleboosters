@@ -1,0 +1,11 @@
+{
+  "requires": [
+    "artifacts"
+  ],
+  "type": "cobbleboosters:attribute",
+  "attribute": "artifacts:generic.invincibility_ticks",
+  "operation": "add_value",
+  "format": "flat",
+  "cap": 10,
+  "value": 1
+}

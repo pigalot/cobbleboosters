@@ -1,0 +1,11 @@
+{
+  "requires": [
+    "artifacts"
+  ],
+  "type": "cobbleboosters:attribute",
+  "attribute": "artifacts:player.villager_reputation",
+  "operation": "add_value",
+  "format": "flat",
+  "cap": 3,
+  "value": 0.5
+}

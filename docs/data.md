@@ -10,7 +10,7 @@ Files live in a datapack under `data/<namespace>/cobbleboosters/<folder>/<name>.
 - An id written without a namespace (`"rare"`, `"luck"`) means `cobbleboosters:`. Species ids without one mean `cobblemon:`.
 - Run `/reload` after editing. A file with a mistake is skipped and the reason is logged as `Card data: <folder> <id>: <problem>`; everything else still loads.
 - `/cobbleboosters pools <species>` shows what a species can roll at each rarity, so you can check your edits.
-- Any file, and any effect pool entry, can say `"requires": ["farmersdelight"]` (mod ids, or one string). Without those mods it is left out quietly, and so is anything that uses it: pool entries, perks, trainer and item cards. The log lists what was left out. The mod's potion effects from other mods (Farmer's Delight, Farm & Charm, Frostiful, Tough As Nails, Wintertide, Seasons Greetings, Artifacts, APS Plants) use this, so they only appear in packs that have those mods.
+- Any file, and any effect pool entry, can say `"requires": ["farmersdelight"]` (mod ids, or one string). Without those mods it is left out quietly, and so is anything that uses it: pool entries, perks, trainer and item cards. The log lists what was left out. The mod's effects from other mods (potions from Farmer's Delight, Farm & Charm, Frostiful, Tough As Nails, Wintertide, Seasons Greetings, Artifacts, APS Plants and Ranged Weapon API; attributes from Artifacts and Thermoo) use this, so they only appear in packs that have those mods.
 
 Effect values are fixed by data, not rolled: two cards with the same effect, rarity, grade and finish always have the same value. A card stores which effects it has; their values are looked up from the effect files, so changing a value applies to cards players already have.
 

@@ -1,0 +1,11 @@
+{
+  "requires": [
+    "artifacts"
+  ],
+  "type": "cobbleboosters:attribute",
+  "attribute": "artifacts:generic.eating_speed",
+  "operation": "add_value",
+  "format": "flat",
+  "cap": 3,
+  "value": 0.25
+}
