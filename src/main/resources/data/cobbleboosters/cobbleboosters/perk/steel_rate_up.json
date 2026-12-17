@@ -1,0 +1,20 @@
+{
+  "name": "Steel Rate Up",
+  "description": "Steel-type Pokémon are easier to catch and turn up more often.",
+  "max_level": 3,
+  "stacking": "sum",
+  "levels": [
+    {
+      "catch_rate_steel": 0.03,
+      "spawn_lure_steel": 0.03
+    },
+    {
+      "catch_rate_steel": 0.05,
+      "spawn_lure_steel": 0.05
+    },
+    {
+      "catch_rate_steel": 0.08,
+      "spawn_lure_steel": 0.07
+    }
+  ]
+}

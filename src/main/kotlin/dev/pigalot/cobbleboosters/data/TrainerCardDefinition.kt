@@ -33,11 +33,19 @@ data class TrainerCardDefinition(
             o: JsonObject,
             rarityIds: Set<ResourceLocation>,
             effectIds: Set<ResourceLocation>,
+            perks: Map<ResourceLocation, PerkDefinition> = emptyMap(),
             defaultCategory: String = "Trainer",
         ): TrainerCardDefinition {
             val rarity = parseId(o.get("rarity")?.asString ?: "common").also { require(it in rarityIds) { "unknown rarity $it" } }
             val effects = o.getAsJsonArray("effects")?.map { el ->
                 val e = el.asJsonObject
+                // A perk at a set level: {"perk": "fire_rate_up", "level": 2}.
+                e.get("perk")?.asString?.let { name ->
+                    val perk = perks[parseId(name)] ?: throw IllegalArgumentException("unknown perk ${parseId(name)}")
+                    val level = e.get("level")?.asInt ?: 1
+                    require(level in 1..perk.maxLevel) { "perk ${perk.id} level must be between 1 and ${perk.maxLevel}" }
+                    return@map TrainerEffect(perk.id, level.toDouble())
+                }
                 val effect = parseId(e.get("effect")?.asString ?: throw IllegalArgumentException("effect entry missing \"effect\""))
                 require(effect in effectIds) { "unknown effect $effect" }
                 // A legacy [min, max] range counts as its midpoint: values are fixed.

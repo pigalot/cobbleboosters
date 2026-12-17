@@ -28,6 +28,11 @@
     {
       "effect": "card_drop_chance_ice",
       "weight": 4
+    },
+    {
+      "perk": "ice_rate_up",
+      "weight": 3,
+      "min_rarity": "uncommon"
     }
   ]
 }

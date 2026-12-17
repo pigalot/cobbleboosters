@@ -8,6 +8,8 @@ Each Pokémon species has one kind of card. A card has a rarity, shown by its fr
 
 Hover over a card to see its effects. Hold Shift to see the full card.
 
+Some cards carry a **perk** instead of a plain effect, such as Fire Rate Up II. A perk is a set of effects with a name and a level: the tooltip shows its name and what it does, and hovering it in the binder's Equipped list shows exactly what it gives. Rarer cards have higher levels. Cards with the same perk add their levels together, up to the perk's highest level (Fire Rate Up I and Fire Rate Up II make Fire Rate Up III).
+
 There are three other kinds of card:
 - **Trainer cards** give effects to you, like Pokémon cards do.
 - **Item cards** work like held items: they boost one Pokémon in your party.

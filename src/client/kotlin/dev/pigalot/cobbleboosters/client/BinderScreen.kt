@@ -28,6 +28,7 @@ import dev.pigalot.cobbleboosters.collection.CollectionActionPayload
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
+import dev.pigalot.cobbleboosters.effect.Perks
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking
 import net.minecraft.ChatFormatting
@@ -843,6 +844,17 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
             if (x in LEFT_X + 9 until LEFT_X + LEFT_W - 4 && y >= effectsTop() && i < minOf(lines.size, effectsRoom())) {
                 val e = lines[i]
                 val text = CardDisplayRegistry.effectLine(e.effect, e.value)
+                // A perk shows its description and what it gives at this level.
+                CardDisplayRegistry.perk(e.effect)?.let { perk ->
+                    val tip = mutableListOf<Component>(text.copy().withStyle { it.withColor(perk.color) })
+                    CardDisplayRegistry.perkDescription(e.effect)?.let { tip += it.withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC) }
+                    perk.effectsAt(Perks.level(e.value)).forEach { x ->
+                        tip +=
+                            Component.literal("✦ ").append(CardDisplayRegistry.effectLine(x.effect, x.value)).withStyle { it.withColor(effectColor(x.effect)) }
+                    }
+                    g.renderComponentTooltip(font, tip, mouseX, mouseY)
+                    return
+                }
                 if (width(text.string, smallText) > LEFT_W - 26) {
                     g.renderTooltip(font, text, mouseX, mouseY)
                     return

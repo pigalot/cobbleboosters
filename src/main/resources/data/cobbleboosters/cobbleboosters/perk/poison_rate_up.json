@@ -1,0 +1,20 @@
+{
+  "name": "Poison Rate Up",
+  "description": "Poison-type Pokémon are easier to catch and turn up more often.",
+  "max_level": 3,
+  "stacking": "sum",
+  "levels": [
+    {
+      "catch_rate_poison": 0.03,
+      "spawn_lure_poison": 0.03
+    },
+    {
+      "catch_rate_poison": 0.05,
+      "spawn_lure_poison": 0.05
+    },
+    {
+      "catch_rate_poison": 0.08,
+      "spawn_lure_poison": 0.07
+    }
+  ]
+}

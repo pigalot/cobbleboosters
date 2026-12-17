@@ -28,6 +28,11 @@
     {
       "effect": "card_drop_chance_grass",
       "weight": 4
+    },
+    {
+      "perk": "grass_rate_up",
+      "weight": 3,
+      "min_rarity": "uncommon"
     }
   ]
 }

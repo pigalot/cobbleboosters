@@ -28,6 +28,11 @@
     {
       "effect": "card_drop_chance_bug",
       "weight": 4
+    },
+    {
+      "perk": "bug_rate_up",
+      "weight": 3,
+      "min_rarity": "uncommon"
     }
   ]
 }

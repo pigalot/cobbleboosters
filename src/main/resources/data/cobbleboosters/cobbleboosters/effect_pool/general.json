@@ -35,6 +35,21 @@
       "effect": "card_drop_luck",
       "weight": 2,
       "foil_only": true
+    },
+    {
+      "perk": "shiny_hunter",
+      "weight": 1,
+      "min_rarity": "rare"
+    },
+    {
+      "perk": "collector",
+      "weight": 2,
+      "min_rarity": "uncommon"
+    },
+    {
+      "perk": "mentor",
+      "weight": 2,
+      "min_rarity": "rare"
     }
   ]
 }

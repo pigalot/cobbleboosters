@@ -28,6 +28,11 @@
     {
       "effect": "card_drop_chance_normal",
       "weight": 4
+    },
+    {
+      "perk": "normal_rate_up",
+      "weight": 3,
+      "min_rarity": "uncommon"
     }
   ]
 }

@@ -28,6 +28,11 @@
     {
       "effect": "card_drop_chance_steel",
       "weight": 4
+    },
+    {
+      "perk": "steel_rate_up",
+      "weight": 3,
+      "min_rarity": "uncommon"
     }
   ]
 }

@@ -831,6 +831,49 @@ object ClientTestHarness : ClientModInitializer {
             true
         }
 
+        // Perks: cards carrying Fire Rate Up and Mentor, in a held binder; the tooltip and the Equipped list.
+        step("give perk binder", 5) { mc ->
+            fun perkCard(species: String, rarity: String, vararg effects: Pair<String, Double>) = ItemStack(ModItems.POKEMON_CARD).also {
+                // Values come from data, as they would on a card loaded from disk.
+                val data = dev.pigalot.cobbleboosters.card.CardData(
+                    net.minecraft.resources.ResourceLocation.parse("cobblemon:$species"),
+                    dev.pigalot.cobbleboosters.data.parseId(rarity),
+                    effects.map { (id, v) -> dev.pigalot.cobbleboosters.card.CardEffect(dev.pigalot.cobbleboosters.data.parseId(id), v) },
+                )
+                it.set(ModComponents.CARD, dev.pigalot.cobbleboosters.card.CardValues.card(data))
+            }
+            onServer(mc) { player ->
+                val cards = listOf(
+                    perkCard("vulpix", "rare", "fire_rate_up" to 2.0, "catch_rate" to 0.0),
+                    perkCard("charmander", "uncommon", "fire_rate_up" to 1.0),
+                    perkCard("growlithe", "ultra_rare", "mentor" to 3.0, "card_drop_chance" to 0.0, "movement_speed" to 0.0),
+                )
+                player.inventory.setItem(0, binderStack("netherite", cards))
+                player.inventory.selected = 0
+                ModItems.BINDER.use(player.serverLevel(), player, InteractionHand.MAIN_HAND)
+            }
+            mc.player!!.inventory.selected = 0
+            true
+        }
+        step("wait for perk binder", 0) { mc -> mc.screen is dev.pigalot.cobbleboosters.client.BinderScreen }
+        step("hover perk card", 10) { mc ->
+            hover(mc, mc.screen as AbstractContainerScreen<*>, 0)
+            true
+        }
+        step("perk card tooltip", 5) { mc ->
+            shot(mc, "34_perk_card_tooltip")
+            true
+        }
+        step("hover mentor card", 5) { mc ->
+            hover(mc, mc.screen as AbstractContainerScreen<*>, 2)
+            true
+        }
+        step("mentor card tooltip", 5) { mc ->
+            shot(mc, "35_perk_mentor_tooltip")
+            mc.player!!.closeContainer()
+            true
+        }
+
         step("write results and quit", 20) { mc ->
             File(mc.gameDirectory, "cbtest_results.txt").writeText(results.joinToString("\n") + "\n")
             mc.stop()

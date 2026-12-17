@@ -15,6 +15,9 @@ class ModConfig {
 
     var spawnLure = SpawnLure()
 
+    /** Server-wide overrides for perks, for balancing without editing every perk file. */
+    var perks = Perks()
+
     /**
      * Binder tiers, in upgrade order (the first is what the base recipe makes). Each binder page is a 3x3 sheet.
      * Pack makers can change the numbers, names and colours, or add/remove tiers (upgrade recipes are datapack JSON).
@@ -75,6 +78,20 @@ class ModConfig {
 
         /** Each further card counts this much less: 1st x1, 2nd x falloff, 3rd x falloff², ... 1.0 = plain sum. */
         var falloff = 1.0
+    }
+
+    class Perks {
+        /**
+         * How perk levels from several cards combine: "data" (each perk's own `stacking`), "sum" (levels add up to the
+         * perk's `max_level`) or "highest" (only the best card's level counts).
+         */
+        var stacking = "data"
+
+        /** Highest level any perk can reach on a player (0 = each perk's own `max_level`; never above it). */
+        var maxLevel = 0
+
+        /** Multiplier on every perk's effect values (1.0 = as in data, 0 = perks do nothing). */
+        var strength = 1.0
     }
 
     class SpawnLure {

@@ -17,7 +17,7 @@ import net.minecraft.util.profiling.ProfilerFiller
 
 /**
  * Loads card data from datapacks on server start and /reload, from `data/<ns>/cobbleboosters/<dir>/<name>.json`:
- * rarity, effect, effect_pool, species_rule, booster, booster_generator, card_drop, trainer_card, item_card, and the
+ * rarity, effect, perk, effect_pool, species_rule, booster, booster_generator, card_drop, trainer_card, item_card, and the
  * economy (economy/default, foil, meta_card, binder_addon).
  */
 object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(), IdentifiableResourceReloadListener {
@@ -77,6 +77,7 @@ object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(
             cardDropJson = read("card_drop"),
             trainerJson = read("trainer_card"),
             itemCardJson = read("item_card"),
+            perkJson = read("perk"),
         )
 
         val settings = read("economy")[parseId("default")]
@@ -89,9 +90,9 @@ object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(
 
         errors.forEach { CobbleBoosters.LOGGER.error("Card data: {}", it) }
         CobbleBoosters.LOGGER.info(
-            "Card data loaded: {} rarities, {} effects, {} pools, {} boosters, {} card drop rules, {} trainer cards, {} item cards, " +
+            "Card data loaded: {} rarities, {} effects, {} perks, {} pools, {} boosters, {} card drop rules, {} trainer cards, {} item cards, " +
                 "{} finishes, {} meta cards, {} binder add-ons ({} errors)",
-            set.rarities.size, set.effects.size, set.pools.size, set.boosters.size, set.cardDrops.size,
+            set.rarities.size, set.effects.size, set.perks.size, set.pools.size, set.boosters.size, set.cardDrops.size,
             set.trainerCards.size, set.itemCards.size, economy.foils.size, economy.metaCards.size, economy.addons.size, errors.size,
         )
         return Loaded(set, economy, sync, errors.toList())

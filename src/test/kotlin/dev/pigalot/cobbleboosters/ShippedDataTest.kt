@@ -51,7 +51,9 @@ class ShippedDataTest {
             cardDropJson = read("card_drop"),
             trainerJson = read("trainer_card"),
             itemCardJson = read("item_card"),
+            perkJson = read("perk"),
         )
+        assertEquals(read("perk").size, set.perks.size)
         val economy = EconomyData.build(
             settings = read("economy")[parseId("default")],
             foilJson = read("foil"),

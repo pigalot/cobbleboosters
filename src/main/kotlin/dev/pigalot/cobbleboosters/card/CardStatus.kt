@@ -74,11 +74,11 @@ data class CardStatus(
                 if (s == NONE) c else c.copy(effects = activeEffects(c.effects, s))
             }
 
-        /** The effects that count for a card: base effects plus foil effects (if foil), all multiplied. */
+        /** The effects that count for a card: base effects plus foil effects (if foil), all multiplied (perk levels aren't). */
         fun activeEffects(base: List<CardEffect>, status: CardStatus, economy: EconomyData = CardDataManager.economy): List<CardEffect> {
             val m = multiplier(status, economy)
             val all = if (status.isFoil) base + status.foilEffects else base
-            return if (m == 1.0) all else all.map { CardEffect(it.effect, it.value * m) }
+            return if (m == 1.0) all else all.map { it.scaled(m) }
         }
     }
 }

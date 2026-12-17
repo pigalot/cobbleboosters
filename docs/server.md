@@ -11,6 +11,7 @@ Created with the defaults on first start. It is read again on server start and o
 ```json
 {
   "stacking": { "max_cards": 0, "falloff": 1.0 },
+  "perks": { "stacking": "data", "max_level": 0, "strength": 1.0 },
   "spawn_lure": { "max_active": 3, "max_total": 60, "cooldown_seconds": 60, "radius": 8, "min_distance": 4 },
   "binder_tiers": {
     "leather":   { "name": "Leather Binder",   "color": "#8A5A34", "pages": 1, "trainer_slots": 1, "item_slots": 2 },
@@ -34,6 +35,13 @@ Created with the defaults on first start. It is read again on server start and o
 How several cards with the same effect add up, for effects whose data doesn't set its own rule.
 - `max_cards`: how many cards count, best first. `0` counts all of them.
 - `falloff`: each further card counts this much of the one before: the first ×1, the second ×falloff, the third ×falloff², and so on. `1.0` is a plain sum.
+
+### `perks`
+
+Overrides for every perk at once, for balancing without editing each perk file (see [data.md](data.md#perks-perkname-json)).
+- `stacking`: `"data"` uses each perk's own rule; `"sum"` adds levels from several cards (up to the perk's `max_level`); `"highest"` counts only the best card's level.
+- `max_level`: the highest level any perk can reach on a player. `0` uses each perk's own `max_level`; a perk never goes above its own.
+- `strength`: multiplies the effects every perk gives. `1.0` is as written in data, `0` turns perks off.
 
 ### `spawn_lure`
 

@@ -376,13 +376,15 @@ object CardRenderer {
         val out = mutableListOf<Pair<FormattedCharSequence, Int>>()
         if (effects.size > rows) {
             effects.take(rows - 1).forEach { e ->
-                out += fitRow(font, CardDisplayRegistry.effectLine(e.effect, e.value * m), width) to CardStatusText.effectColor(e.effect)
+                val s = e.scaled(m)
+                out += fitRow(font, CardDisplayRegistry.effectLine(s.effect, s.value), width) to CardStatusText.effectColor(e.effect)
             }
             out += Component.literal("+${effects.size - (rows - 1)} more").visualOrderText to DIM
         } else {
             var spare = rows - effects.size
             effects.forEach { e ->
-                val line = CardDisplayRegistry.effectLine(e.effect, e.value * m)
+                val s = e.scaled(m)
+                val line = CardDisplayRegistry.effectLine(s.effect, s.value)
                 val split = font.split(line, width)
                 val use = minOf(split.size, 1 + spare)
                 spare -= use - 1

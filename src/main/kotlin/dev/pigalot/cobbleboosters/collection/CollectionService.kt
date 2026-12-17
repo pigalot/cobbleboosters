@@ -261,11 +261,14 @@ object CollectionService {
         val pokemon = ActiveCardEffects.cards(binder)
         val trainers = ActiveCardEffects.trainerCards(binder)
         val partyCards = (0 until tier.itemSlots).count { !items[BinderMenu.ITEM_START + it].isEmpty }
-        val totals = ActiveCardEffects.computeTotals(pokemon, CardDataManager.data, ModConfig.current.stacking, trainers)
+        // Perks are listed by name and level (first), plain effects by their totals without the perks' share.
+        val data = CardDataManager.data
+        val breakdown = ActiveCardEffects.breakdown(pokemon, data, trainers)
+        val totals = ActiveCardEffects.stackAll(breakdown.effects, data, ModConfig.current.stacking)
         ServerPlayNetworking.send(
             player,
             BinderSummaryPayload(
-                totals.map { (id, v) -> CardEffect(id, v) },
+                breakdown.perks.map { (id, level) -> CardEffect(id, level.toDouble()) } + totals.map { (id, v) -> CardEffect(id, v) },
                 listOf(pokemon.size, tier.pockets, trainers.size, tier.trainerSlots, partyCards, tier.itemSlots),
             ),
         )

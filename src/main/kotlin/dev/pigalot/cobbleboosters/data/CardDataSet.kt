@@ -17,6 +17,7 @@ fun parseId(s: String): ResourceLocation =
  * @property weight relative chance when a card's rarity is rolled. 0 = never rolled (command only).
  * @property effectRolls how many effects a card of this rarity rolls.
  * @property effectScale multiplier on an effect's `value` at this rarity.
+ * @property perkLevel the level of a perk on a card of this rarity (capped at the perk's `max_level`).
  */
 data class Rarity(
     val id: ResourceLocation,
@@ -26,6 +27,7 @@ data class Rarity(
     val effectScale: Double,
     val color: Int,
     val symbol: String,
+    val perkLevel: Int = 1,
 ) {
     companion object {
         fun parse(id: ResourceLocation, o: JsonObject) = Rarity(
@@ -36,6 +38,7 @@ data class Rarity(
             effectScale = o.get("effect_scale")?.asDouble ?: 1.0,
             color = o.get("color")?.asString?.let(::parseColor) ?: 0xFFFFFF,
             symbol = o.get("symbol")?.asString ?: "",
+            perkLevel = (o.get("perk_level")?.asInt ?: 1).also { require(it >= 1) { "perk_level must be at least 1" } },
         )
 
         private fun parseColor(s: String): Int = s.removePrefix("#").toInt(16)
@@ -125,7 +128,7 @@ data class SpeciesRule(
     }
 }
 
-/** One effect a pool can give, with its value range for each rarity that allows it. */
+/** One effect (or perk) a pool can give, with its value range for each rarity that allows it (a perk's: its level). */
 data class PoolEntry(
     val effect: ResourceLocation,
     val weight: Int,
@@ -151,16 +154,24 @@ class CardDataSet(
     val cardDrops: List<CardDropRule> = emptyList(),
     val trainerCards: Map<ResourceLocation, TrainerCardDefinition> = emptyMap(),
     val itemCards: Map<ResourceLocation, TrainerCardDefinition> = emptyMap(),
+    val perks: Map<ResourceLocation, PerkDefinition> = emptyMap(),
 ) {
     val rarities: List<Rarity> = rarities.sortedBy { it.order }
     val raritiesById: Map<ResourceLocation, Rarity> = this.rarities.associateBy { it.id }
 
-    /** The fixed value of [effect] on a card of [rarity] (see [EffectDefinition.valueAt]), or null if it has none. */
+    /**
+     * The fixed value of [effect] on a card of [rarity] (see [EffectDefinition.valueAt]), or null if it has none. For a
+     * perk, its level at that rarity.
+     */
     fun effectValue(effect: ResourceLocation, rarity: ResourceLocation): Double? {
-        val def = effects[effect] ?: return null
         val r = raritiesById[rarity] ?: return null
+        perks[effect]?.let { return perkLevel(it, r).toDouble() }
+        val def = effects[effect] ?: return null
         return def.valueAt(r)
     }
+
+    /** A perk's level on a card of [rarity]. */
+    fun perkLevel(perk: PerkDefinition, rarity: Rarity): Int = rarity.perkLevel.coerceIn(1, perk.maxLevel)
 
     companion object {
         val EMPTY = CardDataSet(emptyList(), emptyMap(), emptyList(), emptyList())
@@ -182,6 +193,7 @@ class CardDataSet(
             cardDropJson: Map<ResourceLocation, JsonElement> = emptyMap(),
             trainerJson: Map<ResourceLocation, JsonElement> = emptyMap(),
             itemCardJson: Map<ResourceLocation, JsonElement> = emptyMap(),
+            perkJson: Map<ResourceLocation, JsonElement> = emptyMap(),
         ): CardDataSet {
             fun <T> each(kind: String, map: Map<ResourceLocation, JsonElement>, f: (ResourceLocation, JsonObject) -> T?): List<T> =
                 map.mapNotNull { (id, json) ->
@@ -203,6 +215,12 @@ class CardDataSet(
                 def
             }.associateBy { it.id }
 
+            // Perks share the effect id space on cards, so an id can't be both.
+            val perks = each("perk", perkJson) { id, o ->
+                require(id !in effects) { "an effect has the same id" }
+                PerkDefinition.parse(id, o, effects.keys)
+            }.associateBy { it.id }
+
             val rules = each("species_rule", ruleJson) { id, o ->
                 val rule = SpeciesRule.parse(id, o)
                 listOfNotNull(rule.minRarity, rule.maxRarity).forEach {
@@ -215,7 +233,7 @@ class CardDataSet(
                 val selector = o.selector()
                 val entries = o.getAsJsonArray("entries")?.mapIndexedNotNull { i, el ->
                     try {
-                        parseEntry(el.asJsonObject, sorted, effects)
+                        parseEntry(el.asJsonObject, sorted, effects, perks)
                     } catch (e: Exception) {
                         errors += "effect_pool $id entry $i: ${e.message}"
                         null
@@ -237,29 +255,48 @@ class CardDataSet(
 
             val cardDrops = each("card_drop", cardDropJson) { id, o -> CardDropRule.parse(id, o, rarityIds) }
 
-            val trainerCards = each("trainer_card", trainerJson) { id, o -> TrainerCardDefinition.parse(id, o, rarityIds, effects.keys) }
+            val trainerCards = each("trainer_card", trainerJson) { id, o -> TrainerCardDefinition.parse(id, o, rarityIds, effects.keys, perks) }
                 .associateBy { it.id }
             val itemCards = each("item_card", itemCardJson) { id, o ->
-                TrainerCardDefinition.parse(id, o, rarityIds, effects.keys, defaultCategory = "Held Item")
+                TrainerCardDefinition.parse(id, o, rarityIds, effects.keys, perks, defaultCategory = "Held Item")
             }.associateBy { it.id }
 
-            return CardDataSet(rarities, effects, pools, rules, boosters, cardDrops, trainerCards, itemCards)
+            return CardDataSet(rarities, effects, pools, rules, boosters, cardDrops, trainerCards, itemCards, perks)
         }
 
         /**
          * An entry picks an effect, a weight and the rarities that can roll it (`min_rarity` / `max_rarity`). The value
          * comes from the effect's definition. For effects whose definition gives no value, a legacy entry can still give
          * `values` per rarity or a `base` range scaled by `effect_scale`.
+         *
+         * An entry can give `perk` instead of `effect`; its "value" at each rarity is the perk's level there.
          */
         private fun parseEntry(
             o: JsonObject,
             rarities: List<Rarity>,
             effects: Map<ResourceLocation, EffectDefinition>,
+            perks: Map<ResourceLocation, PerkDefinition> = emptyMap(),
         ): PoolEntry {
-            val effect = parseId(o.get("effect")?.asString ?: throw IllegalArgumentException("missing \"effect\""))
-            require(effect in effects) { "unknown effect $effect" }
             val weight = o.get("weight")?.asInt ?: 1
             val byId = rarities.associateBy { it.id }
+            fun bound(key: String) = o.get(key)?.asString?.let { byId[parseId(it)] ?: throw IllegalArgumentException("unknown rarity $it") }
+
+            o.get("perk")?.asString?.let { name ->
+                val perk = perks[parseId(name)] ?: throw IllegalArgumentException("unknown perk ${parseId(name)}")
+                val min = bound("min_rarity")
+                val max = bound("max_rarity")
+                val ranges = linkedMapOf<ResourceLocation, ClosedFloatingPointRange<Double>>()
+                for (r in rarities) {
+                    if (min != null && r.order < min.order) continue
+                    if (max != null && r.order > max.order) continue
+                    val level = r.perkLevel.coerceIn(1, perk.maxLevel).toDouble()
+                    ranges[r.id] = level..level
+                }
+                return PoolEntry(perk.id, weight, ranges, o.get("foil_only")?.asBoolean ?: false)
+            }
+
+            val effect = parseId(o.get("effect")?.asString ?: throw IllegalArgumentException("missing \"effect\" or \"perk\""))
+            require(effect in effects) { "unknown effect $effect" }
 
             val ranges = linkedMapOf<ResourceLocation, ClosedFloatingPointRange<Double>>()
             val def = effects.getValue(effect)

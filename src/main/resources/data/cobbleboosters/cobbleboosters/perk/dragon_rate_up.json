@@ -1,0 +1,20 @@
+{
+  "name": "Dragon Rate Up",
+  "description": "Dragon-type Pokémon are easier to catch and turn up more often.",
+  "max_level": 3,
+  "stacking": "sum",
+  "levels": [
+    {
+      "catch_rate_dragon": 0.03,
+      "spawn_lure_dragon": 0.03
+    },
+    {
+      "catch_rate_dragon": 0.05,
+      "spawn_lure_dragon": 0.05
+    },
+    {
+      "catch_rate_dragon": 0.08,
+      "spawn_lure_dragon": 0.07
+    }
+  ]
+}

@@ -15,7 +15,7 @@ import kotlin.math.sign
 
 /**
  * Item card effects per party slot: binder item slot N (worn binder only) applies to the Pokémon in party slot N.
- * Each slot holds one card, so values are just limited by each effect's `cap`.
+ * Each slot holds one card, so values are just limited by each effect's `cap`. A perk on the card adds its level's effects.
  */
 object PartyCardEffects {
     /** Effects for each party slot (0-5) that has an item card. */
@@ -40,10 +40,12 @@ object PartyCardEffects {
         for (slot in 0 until slots) {
             val card = dev.pigalot.cobbleboosters.card.CardStatus.effectiveCustom(items[BinderMenu.ITEM_START + slot], ModComponents.ITEM_CARD) ?: continue
             val effects = linkedMapOf<ResourceLocation, Double>()
-            for (e in card.effects) {
-                val def = data.effects[e.effect] ?: continue
-                val sum = (effects[e.effect] ?: 0.0) + e.value
-                effects[e.effect] = def.cap?.let { cap -> if (abs(sum) > cap) cap * sign(sum) else sum } ?: sum
+            val perks = card.effects.filter { it.effect in data.perks }.groupBy({ it.effect }) { Perks.level(it.value) }
+            val plain = card.effects.filter { it.effect !in data.perks }.map { it.effect to it.value }
+            for ((id, value) in plain + Perks.expand(Perks.combine(perks, data), data).toList()) {
+                val def = data.effects[id] ?: continue
+                val sum = (effects[id] ?: 0.0) + value
+                effects[id] = def.cap?.let { cap -> if (abs(sum) > cap) cap * sign(sum) else sum } ?: sum
             }
             if (effects.isNotEmpty()) result[slot] = effects
         }

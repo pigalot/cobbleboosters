@@ -106,6 +106,36 @@ class CobbleBoostersGameTests : FabricGameTest {
         helper.succeed()
     }
 
+    // ---- perks ------------------------------------------------------------------------------------
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun perksStackAndExpandInWornBinder(helper: GameTestHelper) {
+        val data = CardDataManager.data
+        val perk = data.perks[parseId("fire_rate_up")] ?: return helper.fail("fire_rate_up perk not loaded")
+        val player = helper.player()
+        // Levels I + II = III. A grade multiplies plain effects but never a perk's level.
+        val graded = card("vulpix", "rare", "fire_rate_up" to 2.0)
+        graded.set(ModComponents.CARD_STATUS, dev.pigalot.cobbleboosters.card.CardStatus(grade = 10))
+        wear(player, binder(card("charmander", "common", "fire_rate_up" to 1.0), graded))
+        ActiveCardEffects.update(player)
+        val totals = ActiveCardEffects.totals(player)
+        for ((effect, value) in perk.effectsAt(3)) helper.near(value, totals[effect] ?: 0.0, "$effect from Fire Rate Up III")
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun perkDisplaySurvivesTheNetwork(helper: GameTestHelper) {
+        val sent = dev.pigalot.cobbleboosters.data.CardDisplayRegistry.fromData(CardDataManager.data)
+        helper.check(sent.perks.size == CardDataManager.data.perks.size) { "perks missing from display sync" }
+        val buf = net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(), helper.level.registryAccess())
+        dev.pigalot.cobbleboosters.data.CardDisplaySyncPayload.STREAM_CODEC.encode(buf, sent)
+        val received = dev.pigalot.cobbleboosters.data.CardDisplaySyncPayload.STREAM_CODEC.decode(buf)
+        helper.check(received == sent) { "display sync changed in transit" }
+        val line = dev.pigalot.cobbleboosters.data.CardDisplayRegistry.effectLine(parseId("fire_rate_up"), 2.0).string
+        helper.check(line == "Fire Rate Up II") { "perk line: $line" }
+        helper.succeed()
+    }
+
     // ---- binder slot -----------------------------------------------------------------------------
 
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)

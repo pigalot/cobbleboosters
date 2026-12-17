@@ -1,0 +1,20 @@
+{
+  "name": "Ice Rate Up",
+  "description": "Ice-type Pokémon are easier to catch and turn up more often.",
+  "max_level": 3,
+  "stacking": "sum",
+  "levels": [
+    {
+      "catch_rate_ice": 0.03,
+      "spawn_lure_ice": 0.03
+    },
+    {
+      "catch_rate_ice": 0.05,
+      "spawn_lure_ice": 0.05
+    },
+    {
+      "catch_rate_ice": 0.08,
+      "spawn_lure_ice": 0.07
+    }
+  ]
+}

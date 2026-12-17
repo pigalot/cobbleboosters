@@ -9,6 +9,12 @@ import net.minecraft.resources.ResourceLocation
 
 /** An effect on a card and its value (the value comes from data; see CardValues). */
 data class CardEffect(val effect: ResourceLocation, val value: Double) {
+    /** Whether this is a perk (value = level) rather than a plain effect. */
+    val isPerk: Boolean get() = dev.pigalot.cobbleboosters.effect.Perks.isPerk(effect)
+
+    /** This effect with its value times [m] (grade, finish, shiny); a perk keeps its level. */
+    fun scaled(m: Double): CardEffect = if (m == 1.0 || isPerk) this else CardEffect(effect, value * m)
+
     companion object {
         val CODEC: Codec<CardEffect> = RecordCodecBuilder.create { i ->
             i.group(

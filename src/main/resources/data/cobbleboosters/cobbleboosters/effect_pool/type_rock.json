@@ -28,6 +28,11 @@
     {
       "effect": "card_drop_chance_rock",
       "weight": 4
+    },
+    {
+      "perk": "rock_rate_up",
+      "weight": 3,
+      "min_rarity": "uncommon"
     }
   ]
 }

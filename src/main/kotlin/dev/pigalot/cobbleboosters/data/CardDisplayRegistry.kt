@@ -37,6 +37,35 @@ data class EffectDisplay(val id: ResourceLocation, val percent: Boolean, val act
     }
 }
 
+/**
+ * A perk as the client sees it: fallback name and description, highest level, colour, and the effects at each level
+ * (server `strength` applied), for the binder's breakdown.
+ */
+data class PerkDisplay(
+    val id: ResourceLocation,
+    val name: String,
+    val description: String,
+    val maxLevel: Int,
+    val color: Int,
+    val levels: List<List<dev.pigalot.cobbleboosters.card.CardEffect>> = emptyList(),
+) {
+    /** The effects at [level], or empty. */
+    fun effectsAt(level: Int) = levels.getOrNull(level.coerceIn(1, maxOf(1, levels.size)) - 1) ?: emptyList()
+
+    companion object {
+        private val EFFECTS = dev.pigalot.cobbleboosters.card.CardEffect.STREAM_CODEC.apply(ByteBufCodecs.list())
+        val STREAM_CODEC: StreamCodec<ByteBuf, PerkDisplay> = StreamCodec.composite(
+            ResourceLocation.STREAM_CODEC, PerkDisplay::id,
+            ByteBufCodecs.STRING_UTF8, PerkDisplay::name,
+            ByteBufCodecs.STRING_UTF8, PerkDisplay::description,
+            ByteBufCodecs.VAR_INT, PerkDisplay::maxLevel,
+            ByteBufCodecs.INT, PerkDisplay::color,
+            EFFECTS.apply(ByteBufCodecs.list()), PerkDisplay::levels,
+            ::PerkDisplay,
+        )
+    }
+}
+
 /** A binder tier as the client sees it (name, colour, sizes). */
 data class BinderTierDisplay(val id: String, val name: String, val color: Int, val pages: Int, val trainerSlots: Int, val itemSlots: Int) {
     companion object {
@@ -113,19 +142,41 @@ data class CardDisplaySyncPayload(
     val trainers: List<TrainerDisplay> = emptyList(),
     val itemCards: List<TrainerDisplay> = emptyList(),
     val binderTiers: List<BinderTierDisplay> = emptyList(),
+    val perks: List<PerkDisplay> = emptyList(),
 ) : CustomPacketPayload {
     override fun type() = TYPE
 
     companion object {
         val TYPE = CustomPacketPayload.Type<CardDisplaySyncPayload>(parseId("card_display_sync"))
-        val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, CardDisplaySyncPayload> = StreamCodec.composite(
-            RarityDisplay.STREAM_CODEC.apply(ByteBufCodecs.list()), CardDisplaySyncPayload::rarities,
-            EffectDisplay.STREAM_CODEC.apply(ByteBufCodecs.list()), CardDisplaySyncPayload::effects,
-            BoosterDisplay.STREAM_CODEC.apply(ByteBufCodecs.list()), CardDisplaySyncPayload::boosters,
-            TrainerDisplay.STREAM_CODEC.apply(ByteBufCodecs.list()), CardDisplaySyncPayload::trainers,
-            TrainerDisplay.STREAM_CODEC.apply(ByteBufCodecs.list()), CardDisplaySyncPayload::itemCards,
-            BinderTierDisplay.STREAM_CODEC.apply(ByteBufCodecs.list()), CardDisplaySyncPayload::binderTiers,
-            ::CardDisplaySyncPayload,
+        private val RARITIES = RarityDisplay.STREAM_CODEC.apply(ByteBufCodecs.list())
+        private val EFFECTS = EffectDisplay.STREAM_CODEC.apply(ByteBufCodecs.list())
+        private val BOOSTERS = BoosterDisplay.STREAM_CODEC.apply(ByteBufCodecs.list())
+        private val TRAINERS = TrainerDisplay.STREAM_CODEC.apply(ByteBufCodecs.list())
+        private val TIERS = BinderTierDisplay.STREAM_CODEC.apply(ByteBufCodecs.list())
+        private val PERKS = PerkDisplay.STREAM_CODEC.apply(ByteBufCodecs.list())
+
+        // More fields than StreamCodec.composite takes, so written out.
+        val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, CardDisplaySyncPayload> = StreamCodec.of(
+            { buf, p ->
+                RARITIES.encode(buf, p.rarities)
+                EFFECTS.encode(buf, p.effects)
+                BOOSTERS.encode(buf, p.boosters)
+                TRAINERS.encode(buf, p.trainers)
+                TRAINERS.encode(buf, p.itemCards)
+                TIERS.encode(buf, p.binderTiers)
+                PERKS.encode(buf, p.perks)
+            },
+            { buf ->
+                CardDisplaySyncPayload(
+                    RARITIES.decode(buf),
+                    EFFECTS.decode(buf),
+                    BOOSTERS.decode(buf),
+                    TRAINERS.decode(buf),
+                    TRAINERS.decode(buf),
+                    TIERS.decode(buf),
+                    PERKS.decode(buf),
+                )
+            },
         )
     }
 }
@@ -154,6 +205,9 @@ object CardDisplayRegistry {
     private var binderTiers: Map<String, BinderTierDisplay> = emptyMap()
 
     @Volatile
+    private var perks: Map<ResourceLocation, PerkDisplay> = emptyMap()
+
+    @Volatile
     var current: CardDisplaySyncPayload = CardDisplaySyncPayload(emptyList(), emptyList())
         private set
 
@@ -170,6 +224,12 @@ object CardDisplayRegistry {
             set.trainerCards.values.map(::customDisplay),
             set.itemCards.values.map(::customDisplay),
             dev.pigalot.cobbleboosters.binder.BinderTiers.all().map { BinderTierDisplay(it.id, it.name, it.color, it.pages, it.trainerSlots, it.itemSlots) },
+            set.perks.values.map { p ->
+                val max = dev.pigalot.cobbleboosters.effect.Perks.maxLevel(p)
+                val strength = dev.pigalot.cobbleboosters.config.ModConfig.current.perks.strength
+                val levels = (1..max).map { n -> p.effectsAt(n).map { (e, v) -> dev.pigalot.cobbleboosters.card.CardEffect(e, v * strength) } }
+                PerkDisplay(p.id, p.name ?: "", p.description ?: "", max, p.color ?: PERK_COLOR, levels)
+            },
         )
     }
 
@@ -192,6 +252,41 @@ object CardDisplayRegistry {
         trainers = payload.trainers.associateBy { it.id }
         itemCards = payload.itemCards.associateBy { it.id }
         binderTiers = payload.binderTiers.associateBy { it.id }
+        perks = payload.perks.associateBy { it.id }
+    }
+
+    /** Colour of perks that don't set their own. */
+    const val PERK_COLOR = 0xFFC94A
+
+    fun perk(id: ResourceLocation) = perks[id]
+
+    /** A perk's name, e.g. "Fire Rate Up" (lang key `cobbleboosters.perk.<ns>.<path>`, else the file's `name`). */
+    fun perkName(id: ResourceLocation): MutableComponent {
+        val fallback = perks[id]?.name?.takeIf { it.isNotEmpty() } ?: id.path.split('_').joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
+        return Component.translatableWithFallback("${CobbleBoosters.MOD_ID}.perk.${id.namespace}.${id.path}", fallback)
+    }
+
+    /** A perk's description (lang key `cobbleboosters.perk.<ns>.<path>.desc`, else the file's `description`), or null. */
+    fun perkDescription(id: ResourceLocation): MutableComponent? {
+        val fallback = perks[id]?.description ?: ""
+        val key = "${CobbleBoosters.MOD_ID}.perk.${id.namespace}.${id.path}.desc"
+        val text = Component.translatableWithFallback(key, fallback)
+        return if (fallback.isEmpty() && !net.minecraft.locale.Language.getInstance().has(key)) null else text
+    }
+
+    /** "Fire Rate Up II"; the numeral is left out for a perk with only one level. */
+    fun perkLine(id: ResourceLocation, level: Int): MutableComponent {
+        val name = perkName(id)
+        val max = perks[id]?.maxLevel ?: level
+        return if (max <= 1) name else name.append(" " + roman(level))
+    }
+
+    /** 1 to I, 4 to IV, ... (levels above 39 as digits). */
+    fun roman(n: Int): String {
+        if (n !in 1..39) return n.toString()
+        val tens = "X".repeat(n / 10)
+        val ones = listOf("", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX")[n % 10]
+        return tens + ones
     }
 
     fun binderTier(id: String) = binderTiers[id]
@@ -209,8 +304,9 @@ object CardDisplayRegistry {
     fun rarityName(id: ResourceLocation): MutableComponent =
         Component.translatableWithFallback("${CobbleBoosters.MOD_ID}.rarity.${id.namespace}.${id.path}", id.path)
 
-    /** e.g. "+5% Movement Speed". Unknown effects (removed from data) still show their id. */
+    /** e.g. "+5% Movement Speed", or for a perk its name and level. Unknown effects (removed from data) still show their id. */
     fun effectLine(id: ResourceLocation, value: Double): MutableComponent {
+        if (id in perks) return perkLine(id, dev.pigalot.cobbleboosters.effect.Perks.level(value))
         val display = effects[id]
         val text = formatValue(value, display?.percent ?: false)
         return Component.translatableWithFallback(
@@ -220,7 +316,7 @@ object CardDisplayRegistry {
         )
     }
 
-    fun isActive(id: ResourceLocation) = effects[id]?.active ?: false
+    fun isActive(id: ResourceLocation) = effects[id]?.active ?: (id in perks)
 
     fun formatValue(value: Double, percent: Boolean): String {
         val v = if (percent) value * 100 else value

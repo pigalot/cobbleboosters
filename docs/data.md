@@ -25,6 +25,7 @@ Effect values are fixed by data, not rolled: two cards with the same effect, rar
 | `weight` | Chance of this rarity when a card's rarity is rolled, relative to the others. `0` means it is never rolled, only given by boosters that ask for it, merges, meta cards or commands. |
 | `effect_rolls` | How many different effects a card of this rarity gets. |
 | `effect_scale` | Multiplies an effect's `value` on cards of this rarity. |
+| `perk_level` | The level of a perk on a card of this rarity (default 1), up to the perk's `max_level`. The defaults: Common and Uncommon 1, Rare to Illustration Rare 2, Ultra Rare and up 3. |
 | `color`, `symbol` | Frame colour and the symbol printed on the card. |
 
 The name comes from the lang key `cobbleboosters.rarity.<namespace>.<name>`.
@@ -100,7 +101,41 @@ There is no flat max HP bonus, because Cobblemon and its battle engine would dis
 - Only a binder in the Card Binder accessory slot counts.
 - One card per species counts: the rarest, then the one with the most effects. One card per trainer card counts the same way.
 - Grade, finish and shiny multiply a card's values before they are added (see [economy.md](economy.md)).
+- Perks: each perk's levels from the counted cards are combined (see [Perks](#perks-perkname-json)), and the perk adds the effects of that level as one more value of each effect.
 - Values for the same effect are added under the stacking rule, then limited by `cap`.
+
+## Perks: `perk/<name>.json`
+
+A perk is a named bundle of effects with levels, like an enchantment. A card shows it as its name and level with a description ("Fire Rate Up II: Fire-type Pokémon are easier to catch and turn up more often."), not as the effects behind it. In the binder, hovering a perk in the Equipped list shows what it gives at that level.
+
+```json
+{
+  "name": "Fire Rate Up",
+  "description": "Fire-type Pokémon are easier to catch and turn up more often.",
+  "max_level": 3,
+  "stacking": "sum",
+  "levels": [
+    { "catch_rate_fire": 0.03, "spawn_lure_fire": 0.03 },
+    { "catch_rate_fire": 0.05, "spawn_lure_fire": 0.05 },
+    { "catch_rate_fire": 0.08, "spawn_lure_fire": 0.07 }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `name`, `description` | Used when there are no lang keys `cobbleboosters.perk.<namespace>.<name>` and `cobbleboosters.perk.<namespace>.<name>.desc`. |
+| `levels` | The effects at each level, level 1 first: effect id to value. Values are as written (not scaled by rarity). |
+| `per_level` | Instead of `levels`: one set of effects, multiplied by the level. Needs `max_level`. |
+| `max_level` | The highest level. Defaults to the number of `levels`. |
+| `stacking` | `"sum"` (default): levels from several cards add up, to `max_level` (I + II = III). `"highest"`: only the best card's level counts. |
+| `color` | Colour of the perk's line in tooltips and the binder (default gold). |
+
+A perk can't have the same id as an effect. A card stores a perk like an effect, with its level as the value, so the level follows the card's rarity and changes when the rarity's `perk_level` does. Grade, finish and shiny don't change a perk's level. The effects a perk gives add to the same effects from other cards, under their `cap` and stacking rules.
+
+The server config can override every perk's stacking, cap their level and scale their strength (see [server.md](server.md#perks)).
+
+The mod ships a Rate Up perk for each type (catch rate and lure for that type, in the type pools from Uncommon), plus Shiny Hunter, Collector and Mentor in the general pool.
 
 ## Effect pools: `effect_pool/<name>.json`
 
@@ -118,6 +153,8 @@ A pool lists the effects that species matching its selector can roll.
 ```
 
 Each entry has an `effect`, a `weight` (default 1), and optionally `min_rarity` and `max_rarity` to limit which rarities can roll it. The value comes from the effect file, so an effect is worth the same whichever pool it came from.
+
+An entry can name a `perk` instead of an `effect`: `{ "perk": "fire_rate_up", "weight": 3, "min_rarity": "uncommon" }`. It takes an effect roll, at the card rarity's `perk_level`.
 
 A new card gathers the entries of every pool whose selector matches its species, then picks `effect_rolls` different effects by weight.
 
@@ -216,7 +253,7 @@ Hand-made cards with fixed effects. They go in the binder's trainer slots and gi
 | `category` | Text on the card, such as Supporter or Stadium. Translatable as `cobbleboosters.trainer_category.<category>`. |
 | `description` | Lines on the card and in the tooltip. A line can be a lang key. |
 | `rarity` | The card's rarity. |
-| `effects` | Effect ids, each with its `value`. (An older `[min, max]` range counts as its midpoint.) |
+| `effects` | Effect ids, each with its `value`. (An older `[min, max]` range counts as its midpoint.) A perk is `{ "perk": "mentor", "level": 2 }`. |
 | `weight` | How often it is picked for booster slots. `0` means never. |
 | `color` | Tint of the default background. |
 | `icon` | Item drawn as the art when there is no art image. |

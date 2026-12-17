@@ -1,0 +1,21 @@
+{
+  "name": "Collector",
+  "description": "Wild Pokémon drop cards more often, and better ones.",
+  "color": "#F2D06B",
+  "max_level": 3,
+  "stacking": "sum",
+  "levels": [
+    {
+      "card_drop_chance": 0.08,
+      "card_drop_luck": 0.04
+    },
+    {
+      "card_drop_chance": 0.14,
+      "card_drop_luck": 0.07
+    },
+    {
+      "card_drop_chance": 0.2,
+      "card_drop_luck": 0.1
+    }
+  ]
+}

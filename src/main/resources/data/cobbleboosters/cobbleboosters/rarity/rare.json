@@ -4,5 +4,6 @@
   "color": "#4FA3E0",
   "weight": 1200,
   "effect_rolls": 2,
-  "effect_scale": 1.5
+  "effect_scale": 1.5,
+  "perk_level": 2
 }

@@ -27,6 +27,7 @@ object CardStatusText {
 
     /** A colour per effect category, shared with the binder screen's Equipped list. */
     fun effectColor(id: net.minecraft.resources.ResourceLocation): Int {
+        CardDisplayRegistry.perk(id)?.let { return it.color }
         val type = CardDisplayRegistry.effect(id)?.type?.path ?: id.path
         return when {
             type.contains("catch") || type.contains("shiny") -> 0x7FE0A0
@@ -81,21 +82,57 @@ object CardStatusText {
         return line
     }
 
-    /** Effect lines with the grade/foil/shiny multiplier applied, then foil effects (greyed out if not foil). */
+    /**
+     * Effect lines with the grade/foil/shiny multiplier applied, then foil effects (greyed out if not foil). A perk shows
+     * as its name and level, with its description on the next line.
+     */
     fun effectLines(effects: List<CardEffect>, stack: ItemStack, style: (CardEffect, MutableComponent) -> Component): List<Component> {
         val raw = CardStatus.of(stack)
         val status = stack.get(dev.pigalot.cobbleboosters.registry.ModComponents.CARD)?.let { CardValues.status(raw, it.rarity) } ?: raw
         val m = CardStatus.multiplier(status)
-        val lines = effects.map { e -> style(e, bullet(CardDisplayRegistry.effectLine(e.effect, e.value * m))) }.toMutableList()
+        val lines = mutableListOf<Component>()
+        for (e in effects) {
+            val s = e.scaled(m)
+            lines += style(e, bullet(CardDisplayRegistry.effectLine(s.effect, s.value)))
+            lines += perkDescription(e)
+        }
         for (e in status.foilEffects) {
             lines += if (status.isFoil) {
-                bullet(CardDisplayRegistry.effectLine(e.effect, e.value * m))
+                val s = e.scaled(m)
+                bullet(CardDisplayRegistry.effectLine(s.effect, s.value))
                     .append(Component.translatable("tooltip.cobbleboosters.card.foil_effect")).withStyle(ChatFormatting.LIGHT_PURPLE)
             } else {
                 bullet(CardDisplayRegistry.effectLine(e.effect, e.value))
                     .append(Component.translatable("tooltip.cobbleboosters.card.needs_foil")).withStyle(ChatFormatting.DARK_GRAY)
             }
+            lines += perkDescription(e)
         }
+        return lines
+    }
+
+    /** A perk's description, indented under its name and wrapped to a tooltip's width; empty for a plain effect. */
+    fun perkDescription(e: CardEffect): List<Component> {
+        if (CardDisplayRegistry.perk(e.effect) == null) return emptyList()
+        val text = CardDisplayRegistry.perkDescription(e.effect)?.string ?: return emptyList()
+        return wrap(text, DESCRIPTION_CHARS).map { Component.literal("   $it").withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC) }
+    }
+
+    /** Characters per wrapped description line (tooltips don't wrap by themselves). */
+    private const val DESCRIPTION_CHARS = 36
+
+    /** Splits [text] into lines of at most [width] characters at spaces (a longer word gets a line of its own). */
+    fun wrap(text: String, width: Int): List<String> {
+        val lines = mutableListOf<String>()
+        var line = StringBuilder()
+        for (word in text.split(' ').filter { it.isNotEmpty() }) {
+            if (line.isNotEmpty() && line.length + 1 + word.length > width) {
+                lines += line.toString()
+                line = StringBuilder()
+            }
+            if (line.isNotEmpty()) line.append(' ')
+            line.append(word)
+        }
+        if (line.isNotEmpty()) lines += line.toString()
         return lines
     }
 }

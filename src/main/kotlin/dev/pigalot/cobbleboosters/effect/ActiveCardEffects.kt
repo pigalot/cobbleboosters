@@ -31,6 +31,7 @@ import kotlin.math.sign
  *
  * - Only a binder worn in the Accessories `card_binder` slot counts.
  * - One card per species: the best card of each species counts (highest rarity, then most effects).
+ * - Perks: levels from the counted cards combine per perk (see [Perks]), then add the effects of that level.
  * - Stacking per effect: values sorted best first, only the first `max_cards` count, each further card is
  *   weighted by `falloff`^n, and the total is limited by `cap` (see [stack]).
  *
@@ -187,29 +188,59 @@ object ActiveCardEffects {
         }
     }
 
+    /** What a binder's counted cards carry: each perk's combined level, and each plain effect's values (one per card). */
+    class Breakdown(val perks: Map<ResourceLocation, Int>, val effects: Map<ResourceLocation, List<Double>>)
+
+    /** One card per species and one per trainer count (the best: highest rarity, then most effects / biggest values). */
+    fun breakdown(
+        cards: List<CardData>,
+        data: CardDataSet,
+        trainers: List<TrainerCardData> = emptyList(),
+        perkConfig: ModConfig.Perks = ModConfig.current.perks,
+    ): Breakdown {
+        val best = cards.groupBy { it.species }.values.map { same ->
+            same.maxWith(compareBy<CardData>({ data.raritiesById[it.rarity]?.order ?: -1 }, { it.effects.size }))
+        }
+        val bestTrainers = trainers.groupBy { it.trainer }.values.map { same ->
+            same.maxWith(compareBy<TrainerCardData>({ data.raritiesById[it.rarity]?.order ?: -1 }, { it.effects.sumOf { e -> abs(e.value) } }))
+        }
+        val values = linkedMapOf<ResourceLocation, MutableList<Double>>()
+        val perkLevels = linkedMapOf<ResourceLocation, MutableList<Int>>()
+        for (effect in best.flatMap { it.effects } + bestTrainers.flatMap { it.effects }) {
+            when (effect.effect) {
+                in data.perks -> perkLevels.getOrPut(effect.effect) { mutableListOf() } += Perks.level(effect.value)
+                in data.effects -> values.getOrPut(effect.effect) { mutableListOf() } += effect.value
+            }
+        }
+        return Breakdown(Perks.combine(perkLevels, data, perkConfig), values)
+    }
+
+    /**
+     * Each effect's total. Perks count as one more value of each effect they give (after the perk levels are combined),
+     * so an effect's `max_cards`, `falloff` and `cap` apply to them too.
+     */
     fun computeTotals(
         cards: List<CardData>,
         data: CardDataSet,
         defaults: ModConfig.Stacking,
         trainers: List<TrainerCardData> = emptyList(),
+        perkConfig: ModConfig.Perks = ModConfig.current.perks,
     ): Map<ResourceLocation, Double> {
-        val best = cards.groupBy { it.species }.values.map { same ->
-            same.maxWith(compareBy<CardData>({ data.raritiesById[it.rarity]?.order ?: -1 }, { it.effects.size }))
-        }
-        // Same rule for trainer cards: one card per trainer counts.
-        val bestTrainers = trainers.groupBy { it.trainer }.values.map { same ->
-            same.maxWith(compareBy<TrainerCardData>({ data.raritiesById[it.rarity]?.order ?: -1 }, { it.effects.sumOf { e -> abs(e.value) } }))
-        }
+        val b = breakdown(cards, data, trainers, perkConfig)
         val values = linkedMapOf<ResourceLocation, MutableList<Double>>()
-        for (effect in best.flatMap { it.effects } + bestTrainers.flatMap { it.effects }) {
-            if (effect.effect !in data.effects) continue
-            values.getOrPut(effect.effect) { mutableListOf() } += effect.value
+        b.effects.forEach { (id, list) -> values[id] = list.toMutableList() }
+        for ((id, v) in Perks.expand(b.perks, data, perkConfig)) {
+            if (id in data.effects) values.getOrPut(id) { mutableListOf() } += v
         }
-        return values.mapValues { (id, list) ->
+        return stackAll(values, data, defaults)
+    }
+
+    /** Stacks each effect's values by its own (or the default) rules. */
+    fun stackAll(values: Map<ResourceLocation, List<Double>>, data: CardDataSet, defaults: ModConfig.Stacking): Map<ResourceLocation, Double> =
+        values.filterKeys { it in data.effects }.mapValues { (id, list) ->
             val def = data.effects.getValue(id)
             stack(list, def.maxCards ?: defaults.maxCards, def.falloff ?: defaults.falloff, def.cap)
         }
-    }
 
     /** Best values first; keep [maxCards] (0 = all); weight the n-th by falloff^n; then cap by absolute value. */
     fun stack(values: List<Double>, maxCards: Int, falloff: Double, cap: Double?): Double {

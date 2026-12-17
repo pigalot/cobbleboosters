@@ -28,6 +28,11 @@
     {
       "effect": "card_drop_chance_electric",
       "weight": 4
+    },
+    {
+      "perk": "electric_rate_up",
+      "weight": 3,
+      "min_rarity": "uncommon"
     }
   ]
 }

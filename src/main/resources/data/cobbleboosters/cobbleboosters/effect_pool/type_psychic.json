@@ -30,6 +30,11 @@
     {
       "effect": "card_drop_chance_psychic",
       "weight": 4
+    },
+    {
+      "perk": "psychic_rate_up",
+      "weight": 3,
+      "min_rarity": "uncommon"
     }
   ]
 }
