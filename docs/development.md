@@ -109,6 +109,8 @@ Results on 2026-12-16 (60 players, median ms per tick over a minute):
 
 CobbleBoosters was 0.56% of the server thread's time. The lag with 60 Pokémon out is the pack's and Cobblemon's: it's the same without the mod.
 
+Repeated on 2026-12-17 after perks, the wild-spawn and repair effects and the pre-release clean-up: 0.47% of the server thread, with tick times inside the run-to-run spread above (the phase with every lead Pokémon out varies from about 56 to 79 ms between runs of the same build).
+
 These runs found the spawn lure freezing the server (every player's lure search on one tick, and no server-wide cap). That's fixed in the lure itself (see `SpawnLure` and `TickSpread`).
 
 ## Game test batches
