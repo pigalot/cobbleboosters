@@ -45,6 +45,8 @@ class PerkTest {
             parseId("fire_catch") to json("""{"levels":[{"fire_lure":0.01}]}"""),
             parseId("broken") to json("""{"levels":[{"nope":0.01}]}"""),
             parseId("best_friends") to json("""{"levels":[{"bond":0.1}]}"""),
+            parseId("spark") to json("""{"max_level":2,"per_level":{"fire_lure":0.01},"level_rarities":["rare","hyper"]}"""),
+            parseId("backwards") to json("""{"max_level":2,"per_level":{"fire_lure":0.01},"level_rarities":["hyper","rare"]}"""),
         ),
         poolJson = mapOf(
             parseId("fire") to json("""{"selector":{"type":"fire"},"entries":[{"perk":"fire_rate_up","weight":1}]}"""),
@@ -61,7 +63,8 @@ class PerkTest {
 
     @Test
     fun `bad perks are skipped and reported`() {
-        assertEquals(setOf(parseId("fire_rate_up"), parseId("ember"), parseId("best_friends")), data.perks.keys)
+        assertEquals(setOf(parseId("fire_rate_up"), parseId("ember"), parseId("best_friends"), parseId("spark")), data.perks.keys)
+        assertTrue(errors.any { "backwards" in it && "lower to higher" in it }, errors.toString())
         assertTrue(errors.any { "fire_catch" in it && "same id" in it }, errors.toString())
         assertTrue(errors.any { "broken" in it && "unknown effect" in it }, errors.toString())
     }
@@ -81,6 +84,14 @@ class PerkTest {
         val rare = data.raritiesById.getValue(parseId("rare"))
         val rolled = roller.roll(fire, parseId("cobblemon:charmander"), Random(1), rare)!!
         assertEquals(listOf(CardEffect(perkId, 2.0)), rolled.effects)
+    }
+
+    @Test
+    fun `level_rarities set the rarity each level starts at`() {
+        val spark = parseId("spark")
+        assertEquals(null, data.effectValue(spark, parseId("common")))
+        assertEquals(1.0, data.effectValue(spark, parseId("rare")))
+        assertEquals(2.0, data.effectValue(spark, parseId("hyper")))
     }
 
     @Test

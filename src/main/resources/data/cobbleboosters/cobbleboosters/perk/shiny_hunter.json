@@ -2,17 +2,14 @@
   "name": "Shiny Hunter",
   "description": "Shiny Pokémon turn up more often, and more Pokémon come to you.",
   "color": "#FFE45C",
-  "max_level": 5,
+  "max_level": 3,
   "stacking": "sum",
+  "level_rarities": [
+    "ultra_rare",
+    "special_illustration_rare",
+    "hyper_rare"
+  ],
   "levels": [
-    {
-      "shiny_chance": 0.03,
-      "spawn_lure": 0.02
-    },
-    {
-      "shiny_chance": 0.05,
-      "spawn_lure": 0.03
-    },
     {
       "shiny_chance": 0.07,
       "spawn_lure": 0.05

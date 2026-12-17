@@ -128,6 +128,7 @@ A perk is a named bundle of effects with levels, like an enchantment. A card sho
 | `levels` | The effects at each level, level 1 first: effect id to value. Values are as written (not scaled by rarity). |
 | `per_level` | Instead of `levels`: one set of effects, multiplied by the level. Needs `max_level`. |
 | `max_level` | The highest level. Defaults to the number of `levels`. |
+| `level_rarities` | Optional: the lowest rarity for each level, one per level, e.g. `["common", "rare", "ultra_rare"]` for I from Common, II from Rare and III from Ultra Rare. Cards below the first can't roll the perk. Without it, the level is each rarity's `perk_level`. |
 | `stacking` | `"sum"` (default): levels from several cards add up, to `max_level` (I + II = III). `"highest"`: only the best card's level counts. Anything else is an error. |
 | `color` | Colour of the perk's line in tooltips and the binder (default gold). |
 
@@ -139,7 +140,7 @@ A perk's effects must suit the card it is on: perks in effect pools and on train
 
 The server config can override every perk's stacking, cap their level and scale their strength (see [server.md](server.md#perks)).
 
-The mod ships perks with five levels: a Rate Up perk for each type (catch rate and lure for that type, in the type pools from Uncommon), plus Collector (from Uncommon), Mentor (from Rare) and Shiny Hunter (from Ultra Rare) in the general pool. The default `perk_level`s run from 1 (Common) to 5 (Hyper Rare).
+The mod ships a Rate Up perk for each type (catch rate and lure for that type, in the type pools from Uncommon) and Collector (from Uncommon), both with five levels following the default `perk_level`s, 1 (Common) to 5 (Hyper Rare). Mentor (I from Rare, II Illustration Rare, III Special Illustration Rare, IV Hyper Rare) and Shiny Hunter (I from Ultra Rare, II Special Illustration Rare, III Hyper Rare) use `level_rarities`.
 
 ## Effect pools: `effect_pool/<name>.json`
 

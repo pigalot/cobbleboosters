@@ -165,13 +165,13 @@ class CardDataSet(
      */
     fun effectValue(effect: ResourceLocation, rarity: ResourceLocation): Double? {
         val r = raritiesById[rarity] ?: return null
-        perks[effect]?.let { return perkLevel(it, r).toDouble() }
+        perks[effect]?.let { p -> return perkLevel(p, r).takeIf { it >= 1 }?.toDouble() }
         val def = effects[effect] ?: return null
         return def.valueAt(r)
     }
 
-    /** A perk's level on a card of [rarity]. */
-    fun perkLevel(perk: PerkDefinition, rarity: Rarity): Int = rarity.perkLevel.coerceIn(1, perk.maxLevel)
+    /** A perk's level on a card of [rarity] (0: the perk doesn't come at that rarity). */
+    fun perkLevel(perk: PerkDefinition, rarity: Rarity): Int = perk.levelAt(rarity, raritiesById)
 
     companion object {
         val EMPTY = CardDataSet(emptyList(), emptyMap(), emptyList(), emptyList())
@@ -218,7 +218,7 @@ class CardDataSet(
             // Perks share the effect id space on cards, so an id can't be both.
             val perks = each("perk", perkJson) { id, o ->
                 require(id !in effects) { "an effect has the same id" }
-                PerkDefinition.parse(id, o, effects.keys)
+                PerkDefinition.parse(id, o, effects.keys, rarities.associateBy { it.id })
             }.associateBy { it.id }
 
             // Player effects only work from binder pockets and trainer slots, Pokémon effects only from item cards.
@@ -305,7 +305,8 @@ class CardDataSet(
                 for (r in rarities) {
                     if (min != null && r.order < min.order) continue
                     if (max != null && r.order > max.order) continue
-                    val level = r.perkLevel.coerceIn(1, perk.maxLevel).toDouble()
+                    // Rarities below the perk's first level_rarities entry don't roll it.
+                    val level = perk.levelAt(r, byId).takeIf { it >= 1 }?.toDouble() ?: continue
                     ranges[r.id] = level..level
                 }
                 return PoolEntry(perk.id, weight, ranges, o.get("foil_only")?.asBoolean ?: false)

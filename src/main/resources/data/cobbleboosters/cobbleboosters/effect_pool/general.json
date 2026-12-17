@@ -38,8 +38,7 @@
     },
     {
       "perk": "shiny_hunter",
-      "weight": 1,
-      "min_rarity": "ultra_rare"
+      "weight": 1
     },
     {
       "perk": "collector",
@@ -48,8 +47,7 @@
     },
     {
       "perk": "mentor",
-      "weight": 2,
-      "min_rarity": "rare"
+      "weight": 2
     }
   ]
 }
