@@ -18,6 +18,7 @@ import dev.pigalot.cobbleboosters.binder.BinderTiers
 import dev.pigalot.cobbleboosters.card.CardStatusText
 import dev.pigalot.cobbleboosters.client.card.CardStyle
 import dev.pigalot.cobbleboosters.client.card.ModelArtBaker
+import dev.pigalot.cobbleboosters.client.ui.Area
 import dev.pigalot.cobbleboosters.client.ui.Canvas
 import dev.pigalot.cobbleboosters.client.ui.GuiCanvas
 import dev.pigalot.cobbleboosters.client.ui.ImageCanvas
@@ -44,7 +45,6 @@ import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.inventory.Slot
 import net.minecraft.world.item.ItemStack
-import org.lwjgl.glfw.GLFW
 
 /**
  * The binder screen (and the Card Cabinet), in Cobblemon's style: grey plates with light rims on a dark backing,
@@ -80,10 +80,6 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
 
     // ---- rectangles (relative to the screen's top-left) ----------------------------------------------------------------
 
-    private class R(val x: Int, val y: Int, val w: Int, val h: Int) {
-        fun has(mx: Double, my: Double) = mx >= x && mx < x + w && my >= y && my < y + h
-    }
-
     private enum class TabId(val label: String, val icon: String) { BINDER("Binder", "card"), COLLECTION("Collection", "ball"), WORKSHOP("Workshop", "wrench") }
 
     private fun tabs(): List<TabId> = if (data.cabinet) {
@@ -96,54 +92,39 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         }
     }
 
-    private fun tabRects(): List<Pair<TabId, R>> {
+    private fun tabRects(): List<Pair<TabId, Area>> {
         val list = tabs()
-        val widths = list.map { 18 + width(it.label, smallText) }
-        val total = widths.sum() + 3 * (list.size - 1)
-        var x = CENTRE_X + CENTRE_W / 2 - total / 2
-        return list.mapIndexed { i, t -> (t to R(x, TOP + 7, widths[i], 10)).also { x += widths[i] + 3 } }
+        return list.zip(tabRow(list.map { it.label }, CENTRE_X + CENTRE_W / 2, TOP + 7))
     }
 
     /** The dark recess in the centre header (holds the tabs, or the cabinet's title). */
-    private fun recess(): R {
+    private fun recess(): Area {
         val rects = tabRects()
         val w = if (rects.isEmpty()) width(CABINET_RECESS, smallText) + 16 else rects.last().second.let { it.x + it.w } - rects.first().second.x + 8
-        return R(CENTRE_X + CENTRE_W / 2 - w / 2, TOP + 5, w, HEADER_BOTTOM - TOP - 4)
+        return Area(CENTRE_X + CENTRE_W / 2 - w / 2, TOP + 5, w, HEADER_BOTTOM - TOP - 4)
     }
 
-    private val prevPage = R(CENTRE_X + 36, FRAME_BOTTOM + 1, 16, 9)
-    private val nextPage = R(CENTRE_X + CENTRE_W - 52, FRAME_BOTTOM + 1, 16, 9)
-    private val workshopButton = R(RIGHT_X + 4, H - 3 - 17, RIGHT_W - 8, 13)
-    private val depositButton = R(RIGHT_X + 4, H - 3 - 17, RIGHT_W - 8, 13)
-    private val stripPrev = R(RIGHT_X + RIGHT_W - 31, TOP + 6, 13, 9)
-    private val stripNext = R(RIGHT_X + RIGHT_W - 16, TOP + 6, 13, 9)
-    private val sectionPersonal = R(LEFT_X + 4, BODY + 17, LEFT_W - 8, 12)
-    private val sectionTeam = R(LEFT_X + 4, BODY + 31, LEFT_W - 8, 12)
-    private val searchBox = R(LEFT_X + 4, BODY + 47, LEFT_W - 8, 13)
-    private val filterButtons = (0 until 4).map { R(LEFT_X + 4, BODY + 79 + it * 14, LEFT_W - 8, 12) }
+    private val prevPage = Area(CENTRE_X + 36, FRAME_BOTTOM + 1, 16, 9)
+    private val nextPage = Area(CENTRE_X + CENTRE_W - 52, FRAME_BOTTOM + 1, 16, 9)
+
+    /** The red button in the bottom-right corner: Workshop on the Binder tab, Deposit cards on the Collection tab. */
+    private val cornerButton = Area(RIGHT_X + 4, H - 3 - 4 - 13, RIGHT_W - 8, 13)
+    private val stripPrev = Area(RIGHT_X + RIGHT_W - 31, TOP + 6, 13, 9)
+    private val stripNext = Area(RIGHT_X + RIGHT_W - 16, TOP + 6, 13, 9)
+    private val sectionPersonal = Area(LEFT_X + 4, BODY + 17, LEFT_W - 8, 12)
+    private val sectionTeam = Area(LEFT_X + 4, BODY + 31, LEFT_W - 8, 12)
+    private val searchBox = Area(LEFT_X + 4, BODY + 47, LEFT_W - 8, 13)
+    private val filterButtons = (0 until 4).map { Area(LEFT_X + 4, BODY + 79 + it * 14, LEFT_W - 8, 12) }
 
     // ---- setup ----------------------------------------------------------------------------------------------------------
 
     override fun init() {
         super.init()
-        search =
-            EditBox(
-                font,
-                leftPos + searchBox.x + 13,
-                topPos + searchBox.y + 3,
-                searchBox.w - 16,
-                9,
-                Component.translatable("screen.cobbleboosters.collection.search")
-            )
-        search.setBordered(false)
-        search.setTextColor(Palette.WHITE)
-        search.setHint(Component.translatable("screen.cobbleboosters.collection.search").withStyle(ChatFormatting.DARK_GRAY))
-        search.value = ClientCollection.search
-        search.setResponder {
+        val searchText = Component.translatable("screen.cobbleboosters.collection.search")
+        search = addSearch(searchBox, searchText, searchText, ClientCollection.search) {
             ClientCollection.search = it
             ClientCollection.page = 0
         }
-        addRenderableWidget(search)
         search.visible = tab == BinderMenu.Tab.COLLECTION
     }
 
@@ -153,8 +134,7 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
     }
 
     private fun press(button: Int) {
-        val player = minecraft!!.player ?: return
-        if (menu.clickMenuButton(player, button)) minecraft!!.gameMode!!.handleInventoryButtonClick(menu.containerId, button)
+        pressButton(button)
         search.visible = tab == BinderMenu.Tab.COLLECTION
         if (!search.visible) search.isFocused = false
     }
@@ -172,13 +152,32 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         return if (data.lockedSlot >= 0) player.inventory.getItem(data.lockedSlot) else ActiveCardEffects.wornBinder(player)
     }
 
-    /** Every add-on, cheapest binder tier first, then by name. */
+    /** The binder stack, looked up once per frame (in [renderBg], which runs first) rather than at every use. */
+    private var viewed: ItemStack? = null
+
+    private var addonCache: Pair<Int, List<BinderAddon>>? = null
+
+    /** Every add-on, cheapest binder tier first, then by name. Cached until the server sends new data. */
     private fun addonsInOrder(): List<BinderAddon> {
+        addonCache?.let { (rev, list) -> if (rev == ClientCollection.dataRevision) return list }
         val tiers = BinderTiers.all().map { it.id }
-        return CardDataManager.economy.addons.values.sortedWith(compareBy({ a -> a.minTier?.let { tiers.indexOf(it) } ?: -1 }, { it.name }))
+        val list = CardDataManager.economy.addons.values.sortedWith(compareBy({ a -> a.minTier?.let { tiers.indexOf(it) } ?: -1 }, { it.name }))
+        addonCache = ClientCollection.dataRevision to list
+        return list
     }
 
-    private fun fittedAddons(): List<ResourceLocation> = binderStack()?.getOrDefault(ModComponents.BINDER_ADDONS, emptyList()) ?: emptyList()
+    private fun fittedAddons(): List<ResourceLocation> = viewed?.getOrDefault(ModComponents.BINDER_ADDONS, emptyList()) ?: emptyList()
+
+    /** The Equipped list's rows (text cut to fit, colour), worked out again only when the summary or text size changes. */
+    private var effectRows: Triple<Any, Float, List<Pair<String, Int>>>? = null
+
+    private fun effectRows(s: Float): List<Pair<String, Int>> {
+        val summary = ClientCollection.summary
+        effectRows?.let { (key, scale, rows) -> if (key === summary && scale == s) return rows }
+        val rows = summary.effects.map { e -> fit(CardDisplayRegistry.effectLine(e.effect, e.value).string, LEFT_W - 26, s) to effectColor(e.effect) }
+        effectRows = Triple(summary, s, rows)
+        return rows
+    }
 
     private fun partyFilled(): List<Boolean> = (0 until 6).map { CobblemonClient.storage.party.get(it) != null }
 
@@ -200,12 +199,15 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         val stripPage: Int,
         val title: String,
         val pixelScale: Int,
+        val tierColor: Int,
+        val dataRevision: Int,
     )
 
     override fun renderBg(g: GuiGraphics, partialTick: Float, mouseX: Int, mouseY: Int) {
+        viewed = binderStack()
         val key = BgKey(
             tab, data.tier, data.pages, menu.spread, data.trainerSlots, data.itemSlots, data.workshop, data.cabinet, tabs(),
-            partyFilled(), effectsEnd(), fittedAddons(), menu.stripPage, title.string, pixelScale,
+            partyFilled(), effectsEnd(), fittedAddons(), menu.stripPage, title.string, pixelScale, tierColor, ClientCollection.dataRevision,
         )
         background.draw(g, leftPos, topPos, key, BinderLayout.W, BinderLayout.H) { paintBackground(it) }
 
@@ -219,29 +221,11 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         if (tab == BinderMenu.Tab.BINDER) binderButtons(g, c, mx, my) else collectionButtons(g, c, mx, my)
     }
 
-    /** A Cobblemon button with an optional icon and a centred label. */
-    private fun button(g: GuiGraphics, c: Canvas, r: R, text: String, icon: String?, kind: Paint.Button, hover: Boolean, bold: Boolean = false) {
-        Paint.button(c, r.x, r.y, r.w, r.h, kind, hover && kind != Paint.Button.OFF)
-        val color = when (kind) {
-            Paint.Button.ON -> Palette.TEAL_TEXT
-            Paint.Button.OFF -> 0xFF7A7A7A.toInt()
-            else -> Palette.WHITE
-        }
-        val scale = if (r.h >= 12 && bold) 1f else smallText
-        val label = Component.literal(text).let { if (bold) it.withStyle(ChatFormatting.BOLD) else it }
-        val tw = width(label, scale)
-        val iconW = if (icon != null) 10 else 0
-        val x = r.x + (r.w - tw - iconW) / 2 + iconW
-        val y = r.y + (r.h - (8 * scale).toInt()) / 2 + if (scale < 1f) 1 else 0
-        if (icon != null) Paint.icon(c, icon, x - iconW, r.y + (r.h - 7) / 2, color)
-        label(g, label, leftPos + x, topPos + y, color, scale, shadow = kind == Paint.Button.RED || kind == Paint.Button.GREY)
-    }
-
     private fun binderButtons(g: GuiGraphics, c: Canvas, mx: Double, my: Double) {
         val canPrev = menu.spread > 0
         val canNext = menu.spread < menu.spreads - 1
         navButtons(g, c, mx, my, canPrev, canNext)
-        if (data.workshop) button(g, c, workshopButton, "Workshop", "wrench", Paint.Button.RED, workshopButton.has(mx, my), bold = true)
+        if (data.workshop) button(g, c, cornerButton, "Workshop", "wrench", Paint.Button.RED, cornerButton.has(mx, my), bold = true)
     }
 
     private fun collectionButtons(g: GuiGraphics, c: Canvas, mx: Double, my: Double) {
@@ -267,34 +251,15 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         )
         filterButtons.forEachIndexed { i, r -> button(g, c, r, fit(labels[i], r.w - 6, smallText), null, Paint.Button.GREY, r.has(mx, my)) }
         if (!data.cabinet) {
-            Paint.button(
-                c,
-                stripPrev.x,
-                stripPrev.y,
-                stripPrev.w,
-                stripPrev.h,
-                if (menu.stripPage >
-                    0
-                ) {
-                    Paint.Button.GREY
-                } else {
-                    Paint.Button.OFF
-                },
-                stripPrev.has(mx, my)
-            )
-            Paint.icon(c, "left", stripPrev.x + 4, stripPrev.y + 1, if (menu.stripPage > 0) Palette.WHITE else 0xFF6A6A6A.toInt())
-            val more = menu.stripPage < data.pages - 1
-            Paint.button(c, stripNext.x, stripNext.y, stripNext.w, stripNext.h, if (more) Paint.Button.GREY else Paint.Button.OFF, stripNext.has(mx, my))
-            Paint.icon(c, "right", stripNext.x + 5, stripNext.y + 1, if (more) Palette.WHITE else 0xFF6A6A6A.toInt())
+            arrowButton(c, stripPrev, "left", 4, menu.stripPage > 0, stripPrev.has(mx, my))
+            arrowButton(c, stripNext, "right", 5, menu.stripPage < data.pages - 1, stripNext.has(mx, my))
         }
-        button(g, c, depositButton, "Deposit cards", "box", Paint.Button.RED, depositButton.has(mx, my))
+        button(g, c, cornerButton, "Deposit cards", "box", Paint.Button.RED, cornerButton.has(mx, my))
     }
 
     private fun navButtons(g: GuiGraphics, c: Canvas, mx: Double, my: Double, canPrev: Boolean, canNext: Boolean) {
-        Paint.button(c, prevPage.x, prevPage.y, prevPage.w, prevPage.h, if (canPrev) Paint.Button.GREY else Paint.Button.OFF, prevPage.has(mx, my))
-        Paint.icon(c, "left", prevPage.x + 6, prevPage.y + 1, if (canPrev) Palette.WHITE else 0xFF6A6A6A.toInt())
-        Paint.button(c, nextPage.x, nextPage.y, nextPage.w, nextPage.h, if (canNext) Paint.Button.GREY else Paint.Button.OFF, nextPage.has(mx, my))
-        Paint.icon(c, "right", nextPage.x + 6, nextPage.y + 1, if (canNext) Palette.WHITE else 0xFF6A6A6A.toInt())
+        arrowButton(c, prevPage, "left", 6, canPrev, prevPage.has(mx, my))
+        arrowButton(c, nextPage, "right", 6, canNext, nextPage.has(mx, my))
     }
 
     // ---- static background ------------------------------------------------------------------------------------------
@@ -577,7 +542,7 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
             }
         }
         val listEnd = y + 17 + all.size * 9 + 2
-        val bottom = if (data.workshop) workshopButton.y - 4 else H - 7
+        val bottom = if (data.workshop) cornerButton.y - 4 else H - 7
         if (bottom - listEnd > 3) Paint.dots(c, RIGHT_X + 6, listEnd, RIGHT_W - 12, bottom - listEnd, Palette.DOTS_ON_PLATE)
     }
 
@@ -617,10 +582,10 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
     }
 
     /** The right column's well: the strip's page, or the Cabinet's card preview. */
-    private fun previewWell(): R = if (data.cabinet) {
-        R(RIGHT_X + 4, BODY + 2, RIGHT_W - 8, FRAME_BOTTOM - 12 - (BODY + 2))
+    private fun previewWell(): Area = if (data.cabinet) {
+        Area(RIGHT_X + 4, BODY + 2, RIGHT_W - 8, FRAME_BOTTOM - 12 - (BODY + 2))
     } else {
-        R(RIGHT_X + 4, BODY + 2, RIGHT_W - 8, BinderLayout.POCKET_STEP_Y * 2 + BinderLayout.CARD_H + 16)
+        Area(RIGHT_X + 4, BODY + 2, RIGHT_W - 8, BinderLayout.POCKET_STEP_Y * 2 + BinderLayout.CARD_H + 16)
     }
 
     private fun paintStored(c: Canvas, extra: MutableList<Shape>) {
@@ -628,7 +593,7 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         Paint.plate(c, Shape.box(RIGHT_X, y, RIGHT_W, H - 3 - y))
         Paint.titleBar(c, RIGHT_X + 3, y + 3, RIGHT_W - 6, "box")
         val listEnd = y + 17 + 2 * 10 + 2
-        val bottom = depositButton.y - 4
+        val bottom = cornerButton.y - 4
         if (bottom - listEnd > 3) Paint.dots(c, RIGHT_X + 6, listEnd, RIGHT_W - 12, bottom - listEnd, Palette.DOTS_ON_PLATE)
     }
 
@@ -687,15 +652,6 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         if (tab == BinderMenu.Tab.BINDER) binderLabels(g, s) else collectionLabels(g, s)
     }
 
-    private fun bold(text: String): Component = Component.literal(text).withStyle(ChatFormatting.BOLD)
-
-    /** A bold title and a right-aligned count ending at [right]; the count is left out when the two would touch. */
-    private fun titleAndCount(g: GuiGraphics, title: String, x: Int, y: Int, count: String, right: Int, countY: Int, s: Float) {
-        label(g, bold(title), x, y, Palette.WHITE, s)
-        val cw = width(count, s)
-        if (x + width(bold(title), s) + 4 <= right - cw) label(g, count, right - cw, countY, Palette.LIGHT, s)
-    }
-
     private fun binderLabels(g: GuiGraphics, s: Float) {
         val summary = ClientCollection.summary
         val counts = summary.counts
@@ -708,13 +664,12 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         val listTop = effectsTop()
         val lineH = effectsPitch()
         val room = effectsRoom()
-        val lines = summary.effects
+        val lines = effectRows(s)
         val shown = if (lines.size > room) lines.take(room - 1) else lines
-        shown.forEachIndexed { i, e ->
-            val color = effectColor(e.effect)
+        shown.forEachIndexed { i, (text, color) ->
             val y = listTop + i * lineH
             g.fill(LEFT_X + 13, y + 2, LEFT_X + 15, y + 4, color)
-            label(g, fit(CardDisplayRegistry.effectLine(e.effect, e.value).string, LEFT_W - 26, s), LEFT_X + 17, y, color, s)
+            label(g, text, LEFT_X + 17, y, color, s)
         }
         if (lines.size > shown.size) label(g, "+${lines.size - shown.size} more", LEFT_X + 17, listTop + shown.size * lineH, Palette.LIGHT, s)
         if (lines.isEmpty()) label(g, "Add cards to see", LEFT_X + 14, listTop, 0xFF8A8A8A.toInt(), s)
@@ -845,7 +800,9 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
             val y = designY - topPos
             val lines = ClientCollection.summary.effects
             val i = (y - effectsTop()) / effectsPitch()
-            if (x in LEFT_X + 9 until LEFT_X + LEFT_W - 4 && y >= effectsTop() && i < minOf(lines.size, effectsRoom())) {
+            // With more lines than room, the last row is "+N more", not an effect.
+            val shownCount = if (lines.size > effectsRoom()) effectsRoom() - 1 else lines.size
+            if (x in LEFT_X + 9 until LEFT_X + LEFT_W - 4 && y >= effectsTop() && i < shownCount) {
                 val e = lines[i]
                 val text = CardDisplayRegistry.effectLine(e.effect, e.value)
                 // A perk shows its description and what it gives at this level.
@@ -904,7 +861,7 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
             when {
                 prevPage.has(mx, my) && menu.spread > 0 -> press(BinderMenu.BUTTON_PREV)
                 nextPage.has(mx, my) && menu.spread < menu.spreads - 1 -> press(BinderMenu.BUTTON_NEXT)
-                data.workshop && workshopButton.has(mx, my) -> press(BinderMenu.BUTTON_WORKSHOP)
+                data.workshop && cornerButton.has(mx, my) -> press(BinderMenu.BUTTON_WORKSHOP)
                 else -> return super.onClick(x, y, button)
             }
             return true
@@ -929,7 +886,7 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
             nextPage.has(mx, my) -> ClientCollection.page++
             !data.cabinet && stripPrev.has(mx, my) -> press(BinderMenu.BUTTON_STRIP_PREV)
             !data.cabinet && stripNext.has(mx, my) -> press(BinderMenu.BUTTON_STRIP_NEXT)
-            depositButton.has(mx, my) -> send(CollectionActionPayload.DEPOSIT_INVENTORY, -1, ItemStack.EMPTY)
+            cornerButton.has(mx, my) -> send(CollectionActionPayload.DEPOSIT_INVENTORY, -1, ItemStack.EMPTY)
             mx >= GRID_X && my >= GRID_Y && mx < GRID_X + GRID_COLS * GRID_STEP && my < GRID_Y + GRID_ROWS * GRID_STEP -> {
                 val col = ((mx - GRID_X) / GRID_STEP).toInt()
                 val row = ((my - GRID_Y) / GRID_STEP).toInt()
@@ -963,15 +920,4 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
     private fun send(action: Int, index: Int, expect: ItemStack) {
         ClientPlayNetworking.send(CollectionActionPayload(action, menu.teamSection, index, expect))
     }
-
-    override fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
-        // While typing a search, keys go to the box (so "e" doesn't close the screen).
-        if (search.isFocused && search.visible && keyCode != GLFW.GLFW_KEY_ESCAPE) {
-            return search.keyPressed(keyCode, scanCode, modifiers) || true
-        }
-        return super.keyPressed(keyCode, scanCode, modifiers)
-    }
-
-    override fun charTyped(codePoint: Char, modifiers: Int): Boolean =
-        if (search.isFocused && search.visible) search.charTyped(codePoint, modifiers) else super.charTyped(codePoint, modifiers)
 }

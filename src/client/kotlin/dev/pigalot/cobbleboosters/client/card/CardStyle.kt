@@ -88,6 +88,7 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
     override fun onResourceManagerReload(manager: ResourceManager) {
         this.manager = manager
         exists.clear()
+        resolved.clear()
         views.clear()
         ModelArtBaker.clear()
         reset()
@@ -143,6 +144,21 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
 
     private fun firstExisting(vararg candidates: ResourceLocation) = candidates.firstOrNull(::has)
 
+    /**
+     * Texture lookups by what they are for (kind, species, rarity...), so drawing a card doesn't build and check the
+     * same resource ids every frame. Cleared on resource reload, with [exists].
+     */
+    private val resolved = HashMap<Any, Any>()
+    private val NOTHING = Any()
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T : Any> memo(key: Any, compute: () -> T?): T? {
+        val v = resolved.getOrPut(key) { compute() ?: NOTHING }
+        return if (v === NOTHING) null else v as T
+    }
+
+    private data class Lookup(val what: String, val a: Any?, val b: Any? = null)
+
     private fun speciesTexture(kind: String, species: ResourceLocation, rarity: ResourceLocation): ResourceLocation? =
         firstExisting(
             ResourceLocation.fromNamespaceAndPath(species.namespace, "textures/cobbleboosters/$kind/${species.path}/${rarity.path}.png"),
@@ -150,16 +166,20 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
         )
 
     /** A whole-card image that replaces the drawn card for this species (and rarity), if a pack has one. */
-    fun fullCard(species: ResourceLocation, rarity: ResourceLocation) = speciesTexture("card_full", species, rarity)
+    fun fullCard(species: ResourceLocation, rarity: ResourceLocation): ResourceLocation? =
+        memo(Lookup("card_full", species, rarity)) { speciesTexture("card_full", species, rarity) }
 
     /** An image for the art window, if a pack has one; otherwise the 3D model is drawn. */
-    fun artImage(species: ResourceLocation, rarity: ResourceLocation) = speciesTexture("card_art", species, rarity)
+    fun artImage(species: ResourceLocation, rarity: ResourceLocation): ResourceLocation? =
+        memo(Lookup("card_art", species, rarity)) { speciesTexture("card_art", species, rarity) }
 
     /**
      * Frame texture and whether to tint it with the rarity colour. A pack's own `frame/<rarity>.png` is used as is;
      * otherwise the rarity's frame weight from [rarityFrames] (thin, thick, studded, hyper), tinted.
      */
-    fun frame(rarity: ResourceLocation): Pair<ResourceLocation, Boolean> {
+    fun frame(rarity: ResourceLocation): Pair<ResourceLocation, Boolean> = memo(Lookup("frame", rarity)) { findFrame(rarity) }!!
+
+    private fun findFrame(rarity: ResourceLocation): Pair<ResourceLocation, Boolean> {
         val specific = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/frame/${rarity.path}.png")
         if (has(specific)) return specific to false
         val weight = rarityFrames[rarity.path] ?: return FRAME_DEFAULT to true
@@ -168,13 +188,16 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
     }
 
     /** An untinted overlay drawn over the frame (`frame/<weight>_overlay.png`), if the rarity's weight has one. */
-    fun frameOverlay(rarity: ResourceLocation): ResourceLocation? {
-        val weight = rarityFrames[rarity.path] ?: return null
-        return ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/frame/${weight}_overlay.png").takeIf(::has)
+    fun frameOverlay(rarity: ResourceLocation): ResourceLocation? = memo(Lookup("frame_overlay", rarity)) {
+        rarityFrames[rarity.path]?.let { weight ->
+            ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/frame/${weight}_overlay.png").takeIf(::has)
+        }
     }
 
     /** Background texture and whether to tint it (only the default background is tinted). */
-    fun background(type: String?): Pair<ResourceLocation, Boolean> {
+    fun background(type: String?): Pair<ResourceLocation, Boolean> = memo(Lookup("background", type)) { findBackground(type) }!!
+
+    private fun findBackground(type: String?): Pair<ResourceLocation, Boolean> {
         if (type != null) {
             val specific = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/background/$type.png")
             if (has(specific)) return specific to false
@@ -207,18 +230,23 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
      * A trainer/item card's whole-face image: `<ns>:textures/cobbleboosters/trainer_full/<name>.png`
      * (item cards: `item_full/`).
      */
-    fun trainerFull(trainer: ResourceLocation, kind: String = "trainer"): ResourceLocation? =
+    fun trainerFull(trainer: ResourceLocation, kind: String = "trainer"): ResourceLocation? = memo(Lookup("${kind}_full", trainer)) {
         ResourceLocation.fromNamespaceAndPath(trainer.namespace, "textures/cobbleboosters/${kind}_full/${trainer.path}.png").takeIf(::has)
+    }
 
     /** Art-window image: `<ns>:textures/cobbleboosters/trainer_art/<name>.png` (item cards: `item_art/`), else its icon item. */
-    fun trainerArt(trainer: ResourceLocation, kind: String = "trainer"): ResourceLocation? =
+    fun trainerArt(trainer: ResourceLocation, kind: String = "trainer"): ResourceLocation? = memo(Lookup("${kind}_art", trainer)) {
         ResourceLocation.fromNamespaceAndPath(trainer.namespace, "textures/cobbleboosters/${kind}_art/${trainer.path}.png").takeIf(::has)
+    }
 
     /**
      * Background: `cobbleboosters:textures/card/trainer/<name>.png` (item cards: `card/item/`), not tinted;
      * else that folder's `default.png`, tinted with the card's colour.
      */
-    fun trainerBackground(trainer: ResourceLocation, kind: String = "trainer"): Pair<ResourceLocation, Boolean> {
+    fun trainerBackground(trainer: ResourceLocation, kind: String = "trainer"): Pair<ResourceLocation, Boolean> =
+        memo(Lookup("${kind}_background", trainer)) { findTrainerBackground(trainer, kind) }!!
+
+    private fun findTrainerBackground(trainer: ResourceLocation, kind: String): Pair<ResourceLocation, Boolean> {
         val specific = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/card/$kind/${trainer.path}.png")
         return if (has(specific)) {
             specific to false
@@ -229,8 +257,9 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
     }
 
     /** A pack's own image (whole face), if a resource pack has one: `<ns>:textures/cobbleboosters/booster/<name>.png`. */
-    fun boosterImage(booster: ResourceLocation): ResourceLocation? =
+    fun boosterImage(booster: ResourceLocation): ResourceLocation? = memo(Lookup("booster", booster)) {
         ResourceLocation.fromNamespaceAndPath(booster.namespace, "textures/cobbleboosters/booster/${booster.path}.png").takeIf(::has)
+    }
 
     val BOOSTER_WRAPPER: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/booster/wrapper.png")
     val BOOSTER_OVERLAY: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "textures/booster/overlay.png")

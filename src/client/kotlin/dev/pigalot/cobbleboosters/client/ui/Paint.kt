@@ -26,6 +26,13 @@ object Palette {
     const val TEAL = 0xFF3FB7A5.toInt()
     const val TEAL_TEXT = 0xFF143C37.toInt()
 
+    /** Text on a switched-off button, and dimmed labels. */
+    const val TEXT_OFF = 0xFF7A7A7A.toInt()
+    const val FAINT = 0xFF8A8A8A.toInt()
+
+    /** An arrow icon on a switched-off button. */
+    const val ICON_OFF = 0xFF6A6A6A.toInt()
+
     fun lerp(a: Int, b: Int, t: Float): Int {
         fun ch(shift: Int) = (((a shr shift) and 0xFF) + (((b shr shift) and 0xFF) - ((a shr shift) and 0xFF)) * t).roundToInt()
         return (ch(24) shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)

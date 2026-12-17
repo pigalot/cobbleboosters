@@ -92,7 +92,15 @@ object ClientCollection {
     fun rarityOrder(stack: ItemStack) = rarityOf(stack)?.let { CardDisplayRegistry.rarity(it)?.order } ?: -1
 
     /** Entries of a section after filters and sort, with their index in the server list (for take requests). */
+    /**
+     * Goes up whenever the server sends new display or economy data (join, /reload), so anything cached from that
+     * data (filters, labels, screen backgrounds) is worked out again.
+     */
+    @Volatile
+    var dataRevision = 0
+
     private data class FilterKey(
+        val data: Int,
         val team: Boolean,
         val version: Int,
         val search: String,
@@ -106,7 +114,7 @@ object ClientCollection {
 
     /** Entries of a section after filters and sort. Cached: screens call this every frame. */
     fun filtered(team: Boolean): List<Pair<Int, ItemStack>> {
-        val key = FilterKey(team, (if (team) teamMirror else personalMirror).version, search, kind, minRarity, effect, sort)
+        val key = FilterKey(dataRevision, team, (if (team) teamMirror else personalMirror).version, search, kind, minRarity, effect, sort)
         filterCache?.let { (k, v) -> if (k == key) return v }
         return computeFiltered(team).also { filterCache = key to it }
     }
@@ -148,8 +156,14 @@ object ClientCollection {
         return rarityLabel()
     }
 
+    private var rarityLabelCache: Triple<Int, Int, String>? = null
+
+    /** The rarity filter's label, e.g. "Rare+". Cached: drawn every frame. */
     fun rarityLabel(): String {
-        val r = CardDisplayRegistry.current.rarities.sortedBy { it.order }.getOrNull(minRarity) ?: return "Any"
-        return CardDisplayRegistry.rarityName(r.id).string + "+"
+        rarityLabelCache?.let { (rev, min, text) -> if (rev == dataRevision && min == minRarity) return text }
+        val r = CardDisplayRegistry.current.rarities.sortedBy { it.order }.getOrNull(minRarity)
+        val text = if (r == null) "Any" else CardDisplayRegistry.rarityName(r.id).string + "+"
+        rarityLabelCache = Triple(dataRevision, minRarity, text)
+        return text
     }
 }

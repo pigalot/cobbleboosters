@@ -1,6 +1,7 @@
 package dev.pigalot.cobbleboosters.client.card
 
 import com.mojang.blaze3d.vertex.PoseStack
+import dev.pigalot.cobbleboosters.CobbleBoosters
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry
@@ -18,6 +19,9 @@ import net.minecraft.world.item.ItemStack
  *   then the overlay (crimped ends, shine; not tinted).
  */
 object BoosterRenderer : BuiltinItemRendererRegistry.DynamicItemRenderer {
+    /** A species' `card_art/<species>/booster.png`, used as the cover (looked up like a rarity-specific art image). */
+    private val COVER_ART: ResourceLocation = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "booster")
+
     override fun render(stack: ItemStack, mode: ItemDisplayContext, pose: PoseStack, buffers: MultiBufferSource, light: Int, overlay: Int) {
         val id = stack.get(ModComponents.BOOSTER) ?: return
         val style = CardStyle
@@ -44,7 +48,7 @@ object BoosterRenderer : BuiltinItemRendererRegistry.DynamicItemRenderer {
         quad(pose, buffers, style.BOOSTER_WRAPPER, 0f, 0f, style.boosterWidth, style.boosterHeight, 0f, display?.color ?: 0x8A8A8A, light)
         display?.coverId?.let { cover ->
             val art = style.boosterArt
-            val image = style.artImage(cover, ResourceLocation.fromNamespaceAndPath("cobbleboosters", "booster")) ?: ModelArtBaker.art(cover)
+            val image = style.artImage(cover, COVER_ART) ?: ModelArtBaker.art(cover)
             if (image != null) {
                 quad(pose, buffers, image, art.x, art.y, art.w, art.h, 0.5f, 0xFFFFFF, light, flipV = image.path.startsWith("card_art_baked/"))
             }

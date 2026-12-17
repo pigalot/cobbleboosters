@@ -80,6 +80,7 @@ object CobbleBoostersClient : ClientModInitializer {
 
         ClientPlayNetworking.registerGlobalReceiver(CardDisplaySyncPayload.TYPE) { payload, _ ->
             CardDisplayRegistry.update(payload)
+            ClientCollection.dataRevision++
             JeiHook.dataChanged()
         }
 
@@ -91,6 +92,7 @@ object CobbleBoostersClient : ClientModInitializer {
             if (context.client().singleplayerServer == null) {
                 try {
                     CardDataManager.economy = payload.toEconomy()
+                    ClientCollection.dataRevision++
                     JeiHook.dataChanged()
                 } catch (e: Exception) {
                     // Keep playing with the previous data rather than dropping the connection.
