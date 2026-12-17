@@ -93,6 +93,7 @@ Without an image, the default wrapper shows the booster's cover Pokémon in its 
   "name": [8, 3, 48, 10],
   "info": [7, 56, 50, 25],
   "text_color": "#F4F4F4",
+  "grade_badges": { "1": "#C08850", "9": "#C8CCD4", "10": "#E8B93A" },
   "model_scale": 1.0,
   "type_colors": { "fire": "#EE8130" },
   "rarity_frames": {
@@ -110,7 +111,7 @@ Without an image, the default wrapper shows the booster's cover Pokémon in its 
 - `rarity_frames` picks the frame weight per rarity: `textures/card/frame/<weight>.png`, tinted with the rarity colour. The mod ships `thin`, `thick`, `studded` and `hyper`; a rarity not listed uses `frame/default.png`. A `frame/<rarity>.png` is used as it is, not tinted.
 - If you move the art window, change your frame and plate textures to match.
 - `type_colors` only needs the types you want to change.
-- The grade badge is `textures/card/badge.png` (grey, tinted gold, silver or bronze by grade); the padlock and shiny sparkle are `lock.png` and `sparkle.png` (drawn as they are). Inventory icons use a simpler layout: larger art, no plates or text, the rarity colour along the bottom.
+- The grade badge is `textures/card/badge.png` (grey), tinted by `grade_badges`: each entry is the lowest grade that gets that colour (bronze from 1, silver from 9, gold at 10); the padlock and shiny sparkle are `lock.png` and `sparkle.png` (drawn as they are). Inventory icons use a simpler layout: larger art, no plates or text, the rarity colour along the bottom.
 - The file also sets the pack size (`booster_size`) and the cover window (`booster_art`).
 
 ## Translations

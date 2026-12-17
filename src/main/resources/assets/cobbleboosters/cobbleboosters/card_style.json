@@ -21,6 +21,11 @@
     25
   ],
   "text_color": "#F4F4F4",
+  "grade_badges": {
+    "1": "#C08850",
+    "9": "#C8CCD4",
+    "10": "#E8B93A"
+  },
   "model_scale": 1.0,
   "type_colors": {},
   "booster_size": [

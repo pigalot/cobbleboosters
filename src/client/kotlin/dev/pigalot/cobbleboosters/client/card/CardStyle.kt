@@ -45,6 +45,8 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
         "hyper_rare" to "hyper",
     )
 
+    private val DEFAULT_GRADE_BADGES = mapOf(1 to 0xC08850, 9 to 0xC8CCD4, 10 to 0xE8B93A)
+
     private val DEFAULT_TYPE_COLORS = mapOf(
         "normal" to 0xA8A77A, "fire" to 0xEE8130, "water" to 0x6390F0, "grass" to 0x7AC74C, "electric" to 0xF7D02C,
         "ice" to 0x96D9D6, "fighting" to 0xC22E28, "poison" to 0xA33EA1, "ground" to 0xE2BF65, "flying" to 0xA98FF3,
@@ -64,6 +66,21 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
         private set
     var textColor = 0xF4F4F4
         private set
+
+    /** Grade badge tint by lowest grade: the highest entry not above a card's grade wins (10 gold, 9 silver, else bronze). */
+    var gradeBadges: Map<Int, Int> = DEFAULT_GRADE_BADGES
+        private set(value) {
+            field = value
+            badgeSteps = value.entries.sortedByDescending { it.key }.map { it.key to it.value }
+        }
+
+    /** [gradeBadges] highest grade first, so a lookup is a short scan with no allocation (it runs per card per frame). */
+    private var badgeSteps: List<Pair<Int, Int>> = DEFAULT_GRADE_BADGES.entries.sortedByDescending { it.key }.map { it.key to it.value }
+
+    fun gradeBadgeColor(grade: Int): Int {
+        for ((from, color) in badgeSteps) if (grade >= from) return color
+        return badgeSteps.lastOrNull()?.second ?: 0xC08850
+    }
 
     /** Frame weight per rarity (rarity id path -> `textures/card/frame/<weight>.png`); unlisted: `default`. */
     var rarityFrames: Map<String, String> = DEFAULT_RARITY_FRAMES
@@ -108,6 +125,7 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
         name = Rect(8f, 3f, 48f, 10f)
         info = Rect(7f, 56f, 50f, 25f)
         textColor = 0xF4F4F4
+        gradeBadges = DEFAULT_GRADE_BADGES
         rarityFrames = DEFAULT_RARITY_FRAMES
         modelScale = 1f
         typeColors = DEFAULT_TYPE_COLORS
@@ -124,6 +142,7 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
         rect("name")?.let { name = it }
         rect("info")?.let { info = it }
         o.get("text_color")?.let { textColor = color(it.asString) }
+        o.getAsJsonObject("grade_badges")?.let { gb -> gradeBadges = gb.entrySet().associate { (k, v) -> k.toInt() to color(v.asString) } }
         // Like type_colors, a pack only lists the rarities it changes.
         o.getAsJsonObject("rarity_frames")?.let { rf -> rarityFrames = DEFAULT_RARITY_FRAMES + rf.entrySet().associate { (k, v) -> k to v.asString } }
         o.get("model_scale")?.let { modelScale = it.asFloat }

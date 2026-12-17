@@ -129,11 +129,7 @@ object CardRenderer {
     private fun marks(status: CardStatus, pose: PoseStack, buffers: MultiBufferSource, light: Int) {
         val a = CardStyle.art
         if (status.grade > 0) {
-            val color = when {
-                status.grade >= 10 -> 0xE8B93A
-                status.grade == 9 -> 0xC8CCD4
-                else -> 0xC08850
-            }
+            val color = CardStyle.gradeBadgeColor(status.grade)
             quad(pose, buffers, CardStyle.BADGE, a.x + a.w - 14f, a.y + 1f, 13f, 9f, Z_MARKS, color, light)
         }
         if (status.locked) quad(pose, buffers, CardStyle.LOCK, a.x + 1f, a.y + a.h - 9f, 7f, 8f, Z_MARKS, 0xFFFFFF, light)
