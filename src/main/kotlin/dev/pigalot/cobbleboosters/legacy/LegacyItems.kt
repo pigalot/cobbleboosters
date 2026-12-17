@@ -3,6 +3,8 @@ package dev.pigalot.cobbleboosters.legacy
 import com.mojang.serialization.Codec
 import com.mojang.serialization.Dynamic
 import dev.pigalot.cobbleboosters.CobbleBoosters
+import net.fabricmc.fabric.api.resource.ResourceManagerHelper
+import net.fabricmc.fabric.api.resource.ResourcePackActivationType
 import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.core.Registry
 import net.minecraft.core.component.DataComponentType
@@ -86,6 +88,14 @@ object LegacyItems {
         }
         // Cards Plus can't be installed without Cobblemon Cards, so its pack is registered here too.
         PLUS_ITEMS.forEach { Registry.register(BuiltInRegistries.ITEM, ResourceLocation.fromNamespaceAndPath(PLUS, it), LegacyItem(Item.Properties())) }
+        // Cobblemon Cards' accessory slot, with no room: Accessories then still loads what players wore there and hands
+        // it back to them (where it converts) instead of dropping it with the unknown slot.
+        ResourceManagerHelper.registerBuiltinResourcePack(
+            ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "legacy_slot"),
+            FabricLoader.getInstance().getModContainer(CobbleBoosters.MOD_ID).get(),
+            Component.literal("Cobblemon Cards binder slot"),
+            ResourcePackActivationType.ALWAYS_ENABLED,
+        ).also { if (!it) CobbleBoosters.LOGGER.warn("Couldn't add the Cobblemon Cards binder slot data pack") }
         CobbleBoosters.LOGGER.info("Cobblemon Cards isn't installed: its items will be converted to CobbleBoosters items")
     }
 }
@@ -93,7 +103,8 @@ object LegacyItems {
 /** An item left from Cobblemon Cards or Cards Plus; it turns into this mod's item in a player's inventory. */
 class LegacyItem(properties: Properties) : Item(properties) {
     override fun inventoryTick(stack: ItemStack, level: Level, entity: Entity, slot: Int, selected: Boolean) {
-        if (!level.isClientSide && entity is ServerPlayer) LegacyConverter.queue(entity)
+        // Once a second is plenty (and a stand-in that stays, such as a frame, doesn't cost a check every tick).
+        if (!level.isClientSide && entity is ServerPlayer && entity.tickCount % 20 == 0) LegacyConverter.queue(entity)
     }
 
     override fun appendHoverText(stack: ItemStack, context: TooltipContext, tooltip: MutableList<Component>, flag: TooltipFlag) {

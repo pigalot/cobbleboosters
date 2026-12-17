@@ -14,6 +14,7 @@ import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands.argument
 import net.minecraft.commands.Commands.literal
 import net.minecraft.commands.arguments.EntityArgument
+import net.minecraft.commands.arguments.coordinates.BlockPosArgument
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
@@ -109,6 +110,32 @@ object PackTestTools : ModInitializer {
                         ),
                     )
                     .then(players("handbinder", "gave a binder to") { if (hasMod) BinderTools.handBinder(it) })
+                    .then(
+                        literal("legacyfill").then(
+                            argument("target", EntityArgument.player()).then(
+                                argument("pos", BlockPosArgument.blockPos()).executes { ctx ->
+                                    val p = EntityArgument.getPlayer(ctx, "target")
+                                    val pos = BlockPosArgument.getLoadedBlockPos(ctx, "pos")
+                                    val text = LegacyTools.fill(p, pos)
+                                    ctx.source.sendSuccess({ Component.literal(text) }, false)
+                                    1
+                                },
+                            ),
+                        ),
+                    )
+                    .then(
+                        literal("legacyreport").then(
+                            argument("target", EntityArgument.player()).then(
+                                argument("pos", BlockPosArgument.blockPos()).executes { ctx ->
+                                    if (!needsMod(ctx)) return@executes 0
+                                    val p = EntityArgument.getPlayer(ctx, "target")
+                                    val pos = BlockPosArgument.getLoadedBlockPos(ctx, "pos")
+                                    ctx.source.sendSuccess({ Component.literal(LegacyTools.report(p, pos)) }, false)
+                                    1
+                                },
+                            ),
+                        ),
+                    )
                     .then(
                         literal("collection").then(
                             argument("targets", EntityArgument.players()).then(

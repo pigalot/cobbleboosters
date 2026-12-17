@@ -107,16 +107,23 @@ data class LegacyMapping(
                             bad("items.$k: ${e.message}")
                         }
                     }
-                    o.getAsJsonObject("rarities")?.entrySet()?.forEach { (k, v) -> checked("rarities.$k", v.asString, rarityIds)?.let { rarities[k] = it } }
-                    o.getAsJsonObject("stats")?.entrySet()?.forEach { (k, v) ->
+                    fun each(key: String, action: (String, com.google.gson.JsonElement) -> Unit) = o.getAsJsonObject(key)?.entrySet()?.forEach { (k, v) ->
+                        try {
+                            action(k, v)
+                        } catch (e: Exception) {
+                            bad("$key.$k: ${e.message}")
+                        }
+                    }
+                    each("rarities") { k, v -> checked("rarities.$k", v.asString, rarityIds)?.let { rarities[k.lowercase()] = it } }
+                    each("stats") { k, v ->
                         if (v.isJsonNull) stats[k] = null else checked("stats.$k", v.asString, effectIds)?.let { stats[k] = it }
                     }
-                    o.getAsJsonObject("buffs")?.entrySet()?.forEach { (k, v) ->
+                    each("buffs") { k, v ->
                         if (v.isJsonNull) buffs[k] = null else checked("buffs.$k", v.asString, effectIds)?.let { buffs[k] = it }
                     }
-                    o.getAsJsonObject("packs")?.entrySet()?.forEach { (k, v) -> checked("packs.$k", v.asString, boosterIds)?.let { packs[k] = it } }
-                    o.getAsJsonObject("custom_cards")?.entrySet()?.forEach { (k, v) -> customCards[k] = parseId(v.asString) }
-                    o.getAsJsonObject("forms")?.entrySet()?.forEach { (k, v) -> forms[k] = v.asString }
+                    each("packs") { k, v -> checked("packs.$k", v.asString, boosterIds)?.let { packs[k] = it } }
+                    each("custom_cards") { k, v -> customCards[k] = parseId(v.asString) }
+                    each("forms") { k, v -> forms[k] = v.asString }
                     if (o.has("holo_finish")) holo = o.get("holo_finish").takeIf { !it.isJsonNull }?.asString?.let(::parseId)
                     if (o.has("fill_effects")) fill = o.get("fill_effects").asBoolean
                 } catch (e: Exception) {

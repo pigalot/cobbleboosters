@@ -15,7 +15,7 @@ import net.minecraft.resources.ResourceLocation
  *
  * - `effects`: an effect or perk on any card becomes another (its value is the new effect's, from data), or with
  *   `null` is taken off.
- * - `cards`: a trainer, item or meta card becomes another card (with that card's effects).
+ * - `cards`: a trainer, item or meta card becomes another card of the same kind (with that card's effects).
  * - `boosters`: an unopened booster becomes another.
  *
  * Cards and boosters change as they load (from a chest, an inventory, a binder or a collection) and are saved changed.
@@ -78,8 +78,14 @@ data class Remap(
             val from = mutableMapOf<Pair<String, ResourceLocation>, ResourceLocation>()
             for ((file, o) in files) {
                 for ((key, into) in raw) {
-                    try {
-                        o.getAsJsonObject(key)?.entrySet()?.forEach { (k, v) ->
+                    val section = try {
+                        o.getAsJsonObject(key)
+                    } catch (e: Exception) {
+                        errors += "remap $file: $key must be an object"
+                        null
+                    }
+                    section?.entrySet()?.forEach { (k, v) ->
+                        try {
                             val source = parseId(k)
                             if (v.isJsonNull && key != "effects") {
                                 errors += "remap $file: $key.$k can't be null"
@@ -87,9 +93,9 @@ data class Remap(
                             }
                             into[source] = if (v.isJsonNull) null else parseId(v.asString)
                             from[key to source] = file
+                        } catch (e: Exception) {
+                            errors += "remap $file: $key.$k: ${e.message}"
                         }
-                    } catch (e: Exception) {
-                        errors += "remap $file: $key: ${e.message}"
                     }
                 }
             }

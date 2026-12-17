@@ -8,10 +8,10 @@ Remove Cobblemon Cards and Cards Plus and add CobbleBoosters. When Cobblemon Car
 
 A stand-in turns into a CobbleBoosters item:
 
-- when it is in a player's inventory, or worn in an accessory slot (checked when the player joins);
+- when it is in a player's inventory, or worn in an accessory slot (checked when the player joins). A binder worn in Cobblemon Cards' own accessory slot is handed back to the player (CobbleBoosters keeps that slot, with no room, so Accessories doesn't drop what was in it) and converts;
 - when it is in a container a player has open (a chest, a barrel, another mod's storage). A slot that can't be taken from, or doesn't keep what is put in it, is skipped.
 
-Items on the ground convert once picked up; items inside a bundle or a shulker box item convert once taken out or the box is placed and opened. Nothing is converted while nobody is looking at it, so a world converts as people play. Extra cards from a container (a binder's overflow, a custom booster's cards) go to the player who opened it.
+Items on the ground convert once picked up; items inside a bundle or a shulker box item convert once taken out or the box is placed and opened. Nothing is converted while nobody is looking at it, so a world converts as people play. Extra cards from a container (a binder's overflow, a custom booster's cards) go to the player who opened it. Extra cards go to the player's collection when it can take them, else their inventory; a large overflow is packed into top-tier binders, and old cards that couldn't convert into shulker boxes, so nothing spills over the ground.
 
 What each item becomes is set by data (below). The mod ships a mapping that covers the usual setup:
 
@@ -31,7 +31,7 @@ Items with no mapping (Card Dex, Instant Dex, frames, Champion Ribbon, Grading S
 Not converted:
 
 - Blocks placed in the world. Cabinets, projectors and stations that are placed are lost with their contents when Cobblemon Cards is removed: have players empty and break them first.
-- Binders worn in Cobblemon Cards' accessory slot. That slot goes away with the mod; Accessories normally hands such items back to the player, and they then convert. To be safe, have players take their binders off first.
+
 - The Card Dex, advancements and per-player Cards data.
 
 What is not kept: custom item names on old cards, the old stat values (values come from CobbleBoosters data), Cards Plus "cured" curses, and dust stored in structure disks. An old card whose Pokémon can't be found (cosmetic and fakemon cards, unmapped custom cards) stays an "Old Card".

@@ -1111,7 +1111,7 @@ class CobbleBoostersGameTests : FabricGameTest {
             listOf(CardEffect(ResourceLocation.parse("cbtest:retired"), 0.1), CardEffect(ResourceLocation.parse("cbtest:removed"), 0.1)),
         )
         val loaded = reload(CardData.CODEC, card)
-        val trainer = CardValues.custom(TrainerCardData(ResourceLocation.parse("cbtest:old_trainer"), parseId("common"), emptyList()))
+        val trainer = CardValues.custom(TrainerCardData(ResourceLocation.parse("cbtest:old_trainer"), parseId("common"), emptyList()), CustomCardKind.TRAINER)
         val booster = BoosterPackItem.stack(parseId("standard")).also { it.set(ModComponents.BOOSTER, ResourceLocation.parse("cbtest:old_booster")) }
         val boosterLoaded = reload(ItemStack.CODEC, booster)
 

@@ -14,13 +14,19 @@ import net.minecraft.resources.ResourceLocation
  */
 data class TrainerCardData(val trainer: ResourceLocation, val rarity: ResourceLocation, val effects: List<CardEffect>) {
     companion object {
-        val CODEC: Codec<TrainerCardData> = RecordCodecBuilder.create { i ->
+        private val RAW: Codec<TrainerCardData> = RecordCodecBuilder.create { i ->
             i.group(
                 ResourceLocation.CODEC.fieldOf("trainer").forGetter(TrainerCardData::trainer),
                 ResourceLocation.CODEC.fieldOf("rarity").forGetter(TrainerCardData::rarity),
                 CardEffect.CODEC.listOf().optionalFieldOf("effects", emptyList()).forGetter(TrainerCardData::effects),
             ).apply(i, ::TrainerCardData)
-        }.xmap(CardValues::custom) { it }
+        }
+
+        /** Without a kind (trainer cards first when looking up values); each card component uses [codec] instead. */
+        val CODEC: Codec<TrainerCardData> = RAW.xmap({ CardValues.custom(it) }, { it })
+
+        /** The codec for one kind of card: values and remaps are looked up for that kind only. */
+        fun codec(kind: CustomCardKind): Codec<TrainerCardData> = RAW.xmap({ CardValues.custom(it, kind) }, { it })
         val STREAM_CODEC: StreamCodec<ByteBuf, TrainerCardData> = StreamCodec.composite(
             ResourceLocation.STREAM_CODEC,
             TrainerCardData::trainer,

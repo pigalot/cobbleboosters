@@ -39,6 +39,7 @@ import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.item.component.ItemContainerContents
+import java.text.Normalizer
 import java.util.UUID
 import kotlin.random.Random
 
@@ -129,11 +130,17 @@ object LegacyConverter {
         val gains = Gains()
         try {
             for (slot in player.containerMenu.slots) {
-                if (slot.container === player.inventory || !slot.mayPickup(player)) continue
-                replace(slot.item, player, gains) { out ->
-                    slot.set(out)
-                    slot.setChanged()
-                    ItemStack.matches(slot.item, out)
+                try {
+                    if (slot.container === player.inventory || !isLegacy(slot.item) || !slot.mayPickup(player)) continue
+                    replace(slot.item, player, gains) { out ->
+                        if (!out.isEmpty && !slot.mayPlace(out)) return@replace false
+                        slot.set(out)
+                        slot.setChanged()
+                        // Taken: the old item is gone (however the slot shows what it now holds).
+                        !isLegacy(slot.item)
+                    }
+                } catch (e: Exception) {
+                    warnOnce(slot.item, player, e)
                 }
             }
         } finally {
@@ -148,7 +155,7 @@ object LegacyConverter {
         val out = try {
             convert(stack, mine) ?: return
         } catch (e: Exception) {
-            CobbleBoosters.LOGGER.warn("Couldn't convert {} for {}: {}", stack, player.scoreboardName, e.toString())
+            warnOnce(stack, player, e)
             return
         }
         if (put(out)) {
@@ -157,29 +164,60 @@ object LegacyConverter {
         }
     }
 
+    /** Item ids whose conversion failed, logged once each (a stand-in that stays is checked again and again). */
+    private val warned = mutableSetOf<String>()
+
+    private fun warnOnce(stack: ItemStack, player: ServerPlayer, e: Exception) {
+        if (warned.add(BuiltInRegistries.ITEM.getKey(stack.item).toString() + e.javaClass.name)) {
+            CobbleBoosters.LOGGER.warn("Couldn't convert {} for {}: {}", stack, player.scoreboardName, e.toString())
+        }
+    }
+
+    /** More loose items than this (a big album's overflow) are packed into binders or shulker boxes, not spilled. */
+    private const val PACK_OVER = 27
+
     /** Pays the dust, and puts the items in the player's collection when it can (no auto-dust), else their inventory. */
     private fun apply(player: ServerPlayer, gains: Gains) {
-        if (gains.dust > 0) {
-            EconomyService.addDust(player, gains.dust)
-            EconomyService.sendWallet(player, Component.translatable("message.cobbleboosters.legacy.dust", gains.dust))
+        try {
+            if (gains.dust > 0) {
+                EconomyService.addDust(player, gains.dust)
+                EconomyService.sendWallet(player, Component.translatable("message.cobbleboosters.legacy.dust", gains.dust))
+            }
+        } catch (e: Exception) {
+            CobbleBoosters.LOGGER.warn("Couldn't pay Cobblemon Cards dust to {}: {}", player.scoreboardName, e.toString())
         }
         val left = mutableListOf<ItemStack>()
         for (stack in gains.items) {
-            val rest = if (CollectionService.personalEnabled()) CollectionService.store(player, stack, team = false, autoDust = false) else stack
+            val rest = try {
+                if (CollectionService.personalEnabled()) CollectionService.store(player, stack, team = false, autoDust = false) else stack
+            } catch (e: Exception) {
+                stack
+            }
             if (!rest.isEmpty) left += rest
         }
-        // Many cards (a big album) go into binders rather than spilling on the ground.
+        if (left.size <= PACK_OVER) {
+            left.forEach { player.giveOrDrop(it) }
+            return
+        }
+        // Many cards go into binders; anything else (old cards that stayed old) into shulker boxes.
         val cards = left.filter { BinderMenu.isCard(it) }
-        val tier = BinderTiers.all().last()
-        cards.chunked(tier.pockets.coerceAtLeast(1)).forEach { chunk ->
-            if (chunk.size == 1) {
-                player.giveOrDrop(chunk[0])
-            } else {
-                player.giveOrDrop(binderOf(tier.id, chunk))
+        val tier = BinderTiers.all().lastOrNull()
+        if (tier == null || cards.size <= 1) {
+            cards.forEach { player.giveOrDrop(it) }
+        } else {
+            cards.chunked(tier.pockets.coerceAtLeast(1)).forEach { player.giveOrDrop(binderOf(tier.id, it)) }
+        }
+        val rest = left - cards.toSet()
+        if (rest.size <= 1) {
+            rest.forEach { player.giveOrDrop(it) }
+        } else {
+            rest.chunked(SHULKER_SLOTS).forEach { chunk ->
+                player.giveOrDrop(ItemStack(Items.SHULKER_BOX).also { it.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(chunk)) })
             }
         }
-        (left - cards.toSet()).forEach { player.giveOrDrop(it) }
     }
+
+    private const val SHULKER_SLOTS = 27
 
     /**
      * What legacy [stack] becomes (EMPTY if it is all paid out as dust or items), adding dust and further items to
@@ -191,7 +229,7 @@ object LegacyConverter {
         val id = BuiltInRegistries.ITEM.getKey(stack.item)
         val target = mapping.items[id] ?: return null
         // Whatever the item was, cards stored on it (an old binder, or a cabinet item made from a master album) are kept.
-        val contents = if (target is LegacyMapping.Target.Binder) emptyList() else oldContents(stack, gains, random)
+        val contents = if (target is LegacyMapping.Target.Binder) emptyList() else (1..stack.count).flatMap { oldContents(stack, gains, random) }
         val out: ItemStack = when (target) {
             is LegacyMapping.Target.Item -> {
                 val item = BuiltInRegistries.ITEM.get(target.item)
@@ -329,27 +367,30 @@ object LegacyConverter {
      * as Cobblemon Cards stored them (`mr. mime`, `farfetch'd`, `iron leaves`).
      */
     fun species(pokemonId: String, mapping: LegacyMapping): Pair<Species, String?>? {
-        val id = pokemonId.lowercase().trim()
-        fun find(name: String): Species? {
-            for (candidate in listOf(
-                name,
-                name.replace(Regex("[ .'’:\\-]"), ""),
-                name.replace(Regex("[ .'’:\\-_]"), ""),
-                name.replace(Regex("[ .'’:\\-]+"), "_")
-            )) {
-                val clean = candidate.filter { it in 'a'..'z' || it in '0'..'9' || it == '_' || it == '-' }
-                if (clean.isEmpty()) continue
-                PokemonSpecies.getByIdentifier(ResourceLocation.fromNamespaceAndPath("cobblemon", clean))?.let { return it }
-            }
-            return null
-        }
+        // Accents off (flabébé), gender signs as Cobblemon writes them (nidoranf).
+        val id = Normalizer.normalize(pokemonId.lowercase().trim(), Normalizer.Form.NFD).replace(MARKS, "")
+            .replace("♀", "f").replace("♂", "m")
         find(id)?.let { return it to null }
         val forms = DEFAULT_FORMS + mapping.forms
         for ((suffix, form) in forms.entries.sortedByDescending { it.key.length }) {
             if (id.endsWith("_$suffix")) find(id.removeSuffix("_$suffix"))?.let { return it to form }
         }
         // Anything else after the last underscore (Unown letters, Gigantamax): the species, base form.
+        if ('_' !in id) return null
         return find(id.substringBeforeLast('_'))?.let { it to null }
+    }
+
+    private val MARKS = Regex("\\p{M}+")
+    private val PUNCTUATION = Regex("[ .'’:-]+")
+    private val PUNCTUATION_AND_UNDERSCORE = Regex("[ .'’:_-]+")
+
+    private fun find(name: String): Species? {
+        for (candidate in listOf(name, name.replace(PUNCTUATION, ""), name.replace(PUNCTUATION_AND_UNDERSCORE, ""), name.replace(PUNCTUATION, "_"))) {
+            val clean = candidate.filter { it in 'a'..'z' || it in '0'..'9' || it == '_' || it == '-' }
+            if (clean.isEmpty()) continue
+            PokemonSpecies.getByIdentifier(ResourceLocation.fromNamespaceAndPath("cobblemon", clean))?.let { return it }
+        }
+        return null
     }
 
     /** Cards Plus buffs stored on a card (`effect|minecraft:speed`, `attribute|minecraft:generic.luck|add`, ...). */

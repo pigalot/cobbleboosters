@@ -58,19 +58,25 @@ object ModComponents {
     val TRAINER_CARD: DataComponentType<TrainerCardData> = Registry.register(
         BuiltInRegistries.DATA_COMPONENT_TYPE,
         parseId("trainer_card"),
-        DataComponentType.builder<TrainerCardData>().persistent(TrainerCardData.CODEC).networkSynchronized(TrainerCardData.STREAM_CODEC).build(),
+        DataComponentType.builder<TrainerCardData>().persistent(
+            TrainerCardData.codec(CustomCardKind.TRAINER)
+        ).networkSynchronized(TrainerCardData.STREAM_CODEC).build(),
     )
 
     val ITEM_CARD: DataComponentType<TrainerCardData> = Registry.register(
         BuiltInRegistries.DATA_COMPONENT_TYPE,
         parseId("item_card"),
-        DataComponentType.builder<TrainerCardData>().persistent(TrainerCardData.CODEC).networkSynchronized(TrainerCardData.STREAM_CODEC).build(),
+        DataComponentType.builder<TrainerCardData>().persistent(
+            TrainerCardData.codec(CustomCardKind.ITEM)
+        ).networkSynchronized(TrainerCardData.STREAM_CODEC).build(),
     )
 
     val META_CARD: DataComponentType<TrainerCardData> = Registry.register(
         BuiltInRegistries.DATA_COMPONENT_TYPE,
         parseId("meta_card"),
-        DataComponentType.builder<TrainerCardData>().persistent(TrainerCardData.CODEC).networkSynchronized(TrainerCardData.STREAM_CODEC).build(),
+        DataComponentType.builder<TrainerCardData>().persistent(
+            TrainerCardData.codec(CustomCardKind.META)
+        ).networkSynchronized(TrainerCardData.STREAM_CODEC).build(),
     )
 
     /** Grade, finish, shiny, locked and foil effects of a card (see CardStatus). */

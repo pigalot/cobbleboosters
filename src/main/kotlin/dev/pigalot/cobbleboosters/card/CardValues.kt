@@ -52,7 +52,8 @@ object CardValues {
      */
     fun custom(raw: TrainerCardData, kind: CustomCardKind? = null): TrainerCardData {
         // A retired card becomes its replacement, with the replacement's own effects.
-        val newId = data.remap.card(raw.trainer)
+        // Without the kind (an old caller), the id isn't remapped: the target could be a card of another kind.
+        val newId = if (kind == null) raw.trainer else data.remap.card(raw.trainer)
         // Only to a card of the same kind: a target that isn't one leaves the card as it was.
         var t = if (newId == raw.trainer) raw else (lookup(newId, kind)?.let { TrainerCardData.of(it) } ?: raw)
         val remapped = remapEffects(t.effects)
