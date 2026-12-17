@@ -27,6 +27,21 @@ import net.minecraft.network.chat.Component
 import net.minecraft.server.packs.PackType
 
 object CobbleBoostersClient : ClientModInitializer {
+    /**
+     * A tint for the grey item sprites (binder, add-on). Dark colours are lifted to a minimum brightness so the
+     * sprite's shading still shows (a netherite binder would otherwise go almost black).
+     */
+    private fun spriteTint(rgb: Int): Int {
+        val r = (rgb shr 16) and 0xFF
+        val g = (rgb shr 8) and 0xFF
+        val b = rgb and 0xFF
+        val lum = (0.3 * r + 0.59 * g + 0.11 * b) / 255
+        if (lum >= 0.4) return rgb
+        val f = 0.4 / maxOf(lum, 0.05)
+        fun ch(c: Int) = minOf(255, (c * f).toInt())
+        return (ch(r) shl 16) or (ch(g) shl 8) or ch(b)
+    }
+
     /** Asks the server for a fresh copy of the collection (the server limits how often it answers). */
     private fun requestResync() {
         ClientPlayNetworking.send(
@@ -71,7 +86,7 @@ object CobbleBoostersClient : ClientModInitializer {
         net.fabricmc.fabric.api.client.rendering.v1.ColorProviderRegistry.ITEM.register({ stack, layer ->
             if (layer != 0) return@register -1
             val id = stack.get(ModComponents.BINDER_ADDON) ?: return@register -1
-            net.minecraft.util.FastColor.ARGB32.opaque(dev.pigalot.cobbleboosters.data.CardDataManager.economy.addons[id]?.color ?: 0xFFFFFF)
+            net.minecraft.util.FastColor.ARGB32.opaque(spriteTint(dev.pigalot.cobbleboosters.data.CardDataManager.economy.addons[id]?.color ?: 0xFFFFFF))
         }, ModItems.BINDER_ADDON)
         ClientPlayNetworking.registerGlobalReceiver(dev.pigalot.cobbleboosters.collection.CollectionInfoPayload.TYPE) { payload, _ ->
             ClientCollection.onInfo(payload)
@@ -95,7 +110,7 @@ object CobbleBoostersClient : ClientModInitializer {
         net.fabricmc.fabric.api.client.rendering.v1.ColorProviderRegistry.ITEM.register({ stack, layer ->
             if (layer != 0) return@register -1
             val tier = stack.get(ModComponents.BINDER_TIER) ?: "leather"
-            net.minecraft.util.FastColor.ARGB32.opaque(CardDisplayRegistry.binderTier(tier)?.color ?: 0x8A5A34)
+            net.minecraft.util.FastColor.ARGB32.opaque(spriteTint(CardDisplayRegistry.binderTier(tier)?.color ?: 0x8A5A34))
         }, ModItems.BINDER)
 
         ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(CardStyle)
