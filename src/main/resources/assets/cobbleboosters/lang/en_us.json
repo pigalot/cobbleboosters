@@ -212,6 +212,7 @@
   "message.cobbleboosters.economy.merge.mismatch": "Cards must be the same Pokémon and rarity",
   "message.cobbleboosters.economy.merge.no_step": "Cards of this rarity can't be merged",
   "message.cobbleboosters.economy.meta.already": "The card already has that",
+  "message.cobbleboosters.economy.meta.one_booster": "Use it on a single booster, not a stack",
   "message.cobbleboosters.economy.meta.needs_foil": "The card must be foil",
   "message.cobbleboosters.economy.meta.not_meta": "Put a meta card or binder add-on in the right slot",
   "message.cobbleboosters.economy.meta.target": "That can't be used on this card",

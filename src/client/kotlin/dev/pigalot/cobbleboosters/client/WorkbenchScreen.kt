@@ -729,7 +729,7 @@ class WorkbenchScreen(menu: WorkbenchMenu, inventory: Inventory, title: Componen
         Tab.MERGE -> "Copies of one Pokémon, at one rarity"
         Tab.TRADE -> "Any Pokémon, all at one rarity"
         Tab.GRADE -> "A higher grade makes a card's effects stronger"
-        Tab.APPLY -> if (workshop) "Meta card on a card, or an add-on on this binder" else "Meta card on a card, or an add-on on a binder"
+        Tab.APPLY -> if (workshop) "Meta card on a card or booster, or an add-on on this binder" else "Meta card on a card or booster, or an add-on on a binder"
     }
 
     private fun applyLines(): List<Pair<String, Int>> {

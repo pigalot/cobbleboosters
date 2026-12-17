@@ -1,6 +1,5 @@
 package dev.pigalot.cobbleboosters.effect
 
-import com.cobblemon.mod.common.Cobblemon
 import com.cobblemon.mod.common.api.Priority
 import com.cobblemon.mod.common.api.events.CobblemonEvents
 import com.cobblemon.mod.common.api.pokemon.stats.Stats
@@ -16,12 +15,12 @@ import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EquipmentSlot
 import java.util.WeakHashMap
 import kotlin.math.floor
-import kotlin.math.roundToInt
 import kotlin.random.Random
 
 /**
  * Card effects on wild Pokémon and the player's gear:
- * - On a wild Pokémon spawned for the player: size ([EffectTypes.WILD_SIZE]), hidden ability, perfect IVs.
+ * - On a wild Pokémon spawned for the player: size ([EffectTypes.WILD_SIZE]), hidden ability, perfect IVs. (Level is
+ *   a spawning influence instead: [WildLevel].)
  * - Extra drop rolls from wild Pokémon the player defeats ([EffectTypes.WILD_DROPS]).
  * - Poké Rod bites come sooner ([EffectTypes.FISHING_LURE]).
  * - Worn and held gear slowly repairs ([EffectTypes.GEAR_REPAIR]).
@@ -87,14 +86,6 @@ object WildHooks {
         val totals = ActiveCardEffects.totals(player)
         if (totals.isEmpty() || PlayerToggle.isOff(player, PlayerToggle.WILD_CHANGES)) return
 
-        // Level: whole levels up (or down), within 1 and Cobblemon's max level.
-        val levels = ActiveCardEffects.sum(player, EffectTypes.WILD_LEVEL, filter).roundToInt()
-        if (levels != 0) {
-            val before = pokemon.level
-            pokemon.level = (before + levels).coerceIn(1, Cobblemon.config.maxPokemonLevel)
-            // Moves to match the new level, as a Pokémon spawned at that level would have.
-            if (pokemon.level != before) pokemon.initializeMovesetFromDefault()
-        }
         val effects = CardDataManager.data.effects
 
         // Size: one roll against all size effects together, then which size by their shares. Alphas, and Pokémon a

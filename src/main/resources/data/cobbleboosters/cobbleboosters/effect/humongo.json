@@ -2,10 +2,10 @@
   "type": "cobbleboosters:wild_level",
   "format": "flat",
   "step": 1,
-  "cap": 30,
+  "cap": 10,
   "stacking": {
     "max_cards": 3,
     "falloff": 0.7
   },
-  "value": 3
+  "value": 1.5
 }

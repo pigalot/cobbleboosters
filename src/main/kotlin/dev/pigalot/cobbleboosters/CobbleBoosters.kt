@@ -21,6 +21,7 @@ import dev.pigalot.cobbleboosters.effect.ItemCardBattles
 import dev.pigalot.cobbleboosters.effect.ItemCardHooks
 import dev.pigalot.cobbleboosters.effect.SpawnLure
 import dev.pigalot.cobbleboosters.effect.WildHooks
+import dev.pigalot.cobbleboosters.effect.WildLevel
 import dev.pigalot.cobbleboosters.registry.ModBlocks
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModItems
@@ -81,6 +82,7 @@ object CobbleBoosters : ModInitializer {
         ActiveCardEffects.register()
         CobblemonHooks.register()
         WildHooks.register()
+        WildLevel.register()
         Curses.register()
         SpawnLure.register()
         CardDrops.register()

@@ -64,7 +64,7 @@ These come from Pokémon cards and trainer cards in the worn binder.
 | Type | Extra fields | Effect of the total |
 |---|---|---|
 | `cobbleboosters:attribute` | `attribute` (any attribute id), `operation` (`add_value`, `add_multiplied_base`, `add_multiplied_total`) | An attribute modifier on the player. |
-| `cobbleboosters:mob_effect` | `effect` (a mob effect id) | A potion effect while the binder is worn. The total, rounded down, is the level: 1.0 is level I, 2.0 is level II. |
+| `cobbleboosters:mob_effect` | `effect` (a mob effect id) | A potion effect while the binder is worn. The total, rounded down, is the level: 1.0 is level I, 2.0 is level II. If the effect goes away early (milk, a totem, `/effect clear`, Absorption hearts used up) it comes back after a minute; switching potions off and on again doesn't skip that wait, or give a fresh Absorption. |
 | `cobbleboosters:catch_rate` | | Catch rate × (1 + total) for the Pokémon being caught. |
 | `cobbleboosters:shiny_chance` | | Shiny odds × (1 + total) for Pokémon that Cobblemon spawns for the player. |
 | `cobbleboosters:experience` | | EXP gained by the player's Pokémon × (1 + total). |
@@ -72,8 +72,8 @@ These come from Pokémon cards and trainer cards in the worn binder.
 | `cobbleboosters:card_drop_chance` | optional `trigger` | Card drop chance × (1 + total); see [card drops](#card-drops-card_dropnamejson). |
 | `cobbleboosters:card_drop_luck` | optional `trigger` | Pushes dropped cards towards higher rarities: each rarity's weight × (1 + total) per rank above the lowest. |
 | `cobbleboosters:wild_size` | `scale` (required, e.g. 1.5) | Chance that a wild Pokémon spawned for the player is that size. All size effects share one roll, split by their chances. Alpha Pokémon, and Pokémon a spawn already sized on purpose, keep their size. Ships as Giant (1.5) and Tiny (0.75, the smallest size Cobblemon still lets you ride). |
-| `cobbleboosters:wild_level` | | Levels added to a wild Pokémon spawned for the player (negative: taken away), between 1 and Cobblemon's max level; its moves are updated to match. Ships as Humongo (+) and Teensy (-), as Cobblemon Cards Plus had them. |
-| `cobbleboosters:lure_rarity` | | Makes the player's lure spawns rarer: Cobblemon's spawn buckets above common get their weight × (1 + total) per step (uncommon 1, rare 2, ultra-rare 3). Only lure spawns; natural spawning is never changed. With `elemental_type`, counts when a lure of that type fires. Ships as Rare Lure (Plus called it Atypical). |
+| `cobbleboosters:wild_level` | | Levels added to a wild Pokémon spawned for the player (negative: taken away), between 1 and Cobblemon's max level. It shifts the level Cobblemon chose before the Pokémon is made, so its moves are those of the new level. Spawns whose data sets a level, moves or a moveset builder are left alone, and habitat blocks don't get it. Ships as Humongo (+) and Teensy (-), as Cobblemon Cards Plus had them, each capped at 10 levels. |
+| `cobbleboosters:lure_rarity` | | Makes the player's lure spawns rarer: Cobblemon's spawn buckets above common get their weight × (1 + total) per step (uncommon 1, rare 2, ultra-rare 3). Only lure spawns; natural spawning is never changed. With `elemental_type`, counts when a lure of that type fires. Untyped and typed together are capped at 1. Ships as Rare Lure (Plus called it Atypical). |
 | `cobbleboosters:hidden_ability` | | Chance that a wild Pokémon spawned for the player has its hidden ability. |
 | `cobbleboosters:perfect_ivs` | optional `count` (default 1) | Chance that a wild Pokémon spawned for the player gets 31 IVs in `count` random stats. |
 | `cobbleboosters:wild_drops` | | Extra rolls of a defeated wild Pokémon's drops: 0.3 is a 30% chance of one more roll, 1.3 one more plus a 30% chance of another. Counts for battles the player wins and Pokémon they kill directly (Cobblemon credits no player for arrow or pet kills). |

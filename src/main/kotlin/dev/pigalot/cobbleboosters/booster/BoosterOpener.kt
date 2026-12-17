@@ -79,13 +79,22 @@ class BoosterOpener(
                     return@repeat
                 }
                 if (pool.isEmpty()) return@repeat
-                val rarity = pickRarity(godPack?.rarity ?: slot.rarity, random)
+                // A god pack whose rarities a datapack removed still gets the top rarity.
+                val rarity = if (godPack != null) pickRarity(godPack.rarity, random) ?: topRarity() else pickRarity(slot.rarity, random)
                 var candidates = if (booster.duplicates) pool else pool.filter { it.id !in used }
                 if (candidates.isEmpty()) candidates = pool // pack bigger than its species list: allow repeats
                 var forced = rarity
                 if (rarity != null) {
                     val fitting = candidates.filter { rarity.id in allowed.getValue(it.id) }
-                    if (fitting.isNotEmpty()) candidates = fitting else forced = null // no species can be that rarity
+                    if (fitting.isNotEmpty()) {
+                        candidates = fitting
+                    } else if (godPack != null) {
+                        // No species here can be that rarity: a god pack card takes the best rarity one of them can be.
+                        forced = candidates.flatMap { allowed.getValue(it.id) }.mapNotNull { data.raritiesById[it] }.maxByOrNull { it.order }
+                        forced?.let { best -> candidates = candidates.filter { best.id in allowed.getValue(it.id) } }
+                    } else {
+                        forced = null // no species can be that rarity: it rolls its own
+                    }
                 }
                 val entry = weighted(candidates, random) { weight.getValue(it.id) } ?: return@repeat
                 roller.roll(entry.info, entry.id, random, forced)?.let {
@@ -115,6 +124,9 @@ class BoosterOpener(
         if (!duplicates) candidates.filter { it.id !in used }.takeIf { it.isNotEmpty() }?.let { candidates = it }
         return weighted(candidates, random) { it.weight.toDouble() }
     }
+
+    /** The highest rarity cards can roll. */
+    private fun topRarity(): Rarity? = data.rarities.filter { it.weight > 0 }.maxByOrNull { it.order }
 
     /** null = let the species roll its own rarity. */
     private fun pickRarity(spec: RaritySpec, random: Random): Rarity? {

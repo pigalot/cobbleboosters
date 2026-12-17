@@ -1,7 +1,6 @@
 package dev.pigalot.cobbleboosters.effect
 
 import com.cobblemon.mod.common.Cobblemon
-import com.cobblemon.mod.common.api.pokemon.PokemonSpecies
 import com.cobblemon.mod.common.api.spawning.CobblemonSpawnPools
 import com.cobblemon.mod.common.api.spawning.CobblemonSpawnRules
 import com.cobblemon.mod.common.api.spawning.SpawnCause
@@ -15,7 +14,6 @@ import com.cobblemon.mod.common.api.spawning.rules.SpawnRule
 import com.cobblemon.mod.common.api.spawning.spawner.FixedAreaSpawner
 import com.cobblemon.mod.common.api.spawning.spawner.Spawner
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity
-import com.cobblemon.mod.common.util.asIdentifierDefaultingNamespace
 import dev.pigalot.cobbleboosters.CobbleBoosters
 import dev.pigalot.cobbleboosters.config.ModConfig
 import dev.pigalot.cobbleboosters.data.CardDataManager
@@ -140,7 +138,8 @@ object SpawnLure {
         // Pick which lure fired, weighted by its value. null type = any Pokémon.
         val type = Weighted.pick(lures, Random.Default) { it.second }?.first
         // Rare lure effects that count for it: untyped ones, and ones of the fired lure's type.
-        val rarity = ActiveCardEffects.sum(player, EffectTypes.LURE_RARITY) { it.elementalType == null || it.elementalType == type }
+        // Together they are capped at 1 (x2 per bucket step), however many typed and untyped cards add up.
+        val rarity = ActiveCardEffects.sum(player, EffectTypes.LURE_RARITY) { it.elementalType == null || it.elementalType == type }.coerceAtMost(1.0)
 
         spawnFor(player, type, rarity, config)?.let { state.lured += it }
     }
@@ -159,6 +158,7 @@ object SpawnLure {
             maxPokemonPerChunk = Cobblemon.config.pokeSnackPokemonPerChunk,
         )
         spawner.influences += LureInfluence(type, player.blockPosition(), config.minDistance, rarity)
+        spawner.influences += WildLevel
         spawner.influences += CobblemonSpawnRules.rules.values.filter(SpawnRule::enabled).flatMap(SpawnRule::components)
 
         val cause = SpawnCause(spawner = spawner, entity = player)
@@ -179,11 +179,7 @@ object SpawnLure {
         override fun affectSpawnable(detail: SpawnDetail, spawnablePosition: SpawnablePosition): Boolean {
             // Herd spawns are their own SpawnDetail type, so this also rules them out.
             if (detail !is PokemonSpawnDetail) return false
-            if (type == null) return true
-            val speciesName = detail.pokemon.species ?: return false
-            val species = PokemonSpecies.getByIdentifier(speciesName.asIdentifierDefaultingNamespace()) ?: return false
-            val form = detail.pokemon.form?.let { name -> species.forms.firstOrNull { it.formOnlyShowdownId() == name } }
-            return (form?.types ?: species.types).any { it.showdownId == type }
+            return type == null || type in WildLevel.typesOf(detail.pokemon)
         }
 
         override fun isAllowedPosition(world: ServerLevel, pos: BlockPos, spawnablePositionCalculator: SpawnablePositionCalculator<*, *>): Boolean =

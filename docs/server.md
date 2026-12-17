@@ -46,7 +46,7 @@ Overrides for every perk at once, for balancing without editing each perk file (
 
 ### `wild_effects`
 
-- `natural_spawns`: whether card effects on wild Pokémon (size, level, hidden ability, IVs) also apply to Cobblemon's natural spawns near a player (`true`, the default), or only to Pokémon the player's own lure effects spawn (`false`). Either way the mod never changes what spawns naturally, only the Pokémon that was chosen.
+- `natural_spawns`: whether card effects on wild Pokémon (size, level, hidden ability, IVs) also apply to Cobblemon's natural spawns near a player (`true`, the default), or only to Pokémon the player's own lure effects spawn (`false`). "Natural" here means every spawn Cobblemon makes for the player: around them, from their Poké Rod, Poké Snacks and habitat blocks. Either way the mod never changes what spawns naturally, only the Pokémon that was chosen.
 
 ### `spawn_lure`
 

@@ -318,6 +318,8 @@ object EconomyService {
         if (target.`is`(ModItems.BOOSTER_PACK)) {
             if (meta.action != "god_pack" || "booster" !in meta.targets) return Outcome.Fail("meta.target")
             if (target.getOrDefault(ModComponents.GOD_PACK, false)) return Outcome.Fail("meta.already")
+            // One charm, one booster: not a whole stack.
+            if (target.count > 1) return Outcome.Fail("meta.one_booster")
             target.set(ModComponents.GOD_PACK, true)
             tool.shrink(1)
             return Outcome.Ok(target)

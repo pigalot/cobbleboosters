@@ -184,6 +184,10 @@ class EconomyGameTests : FabricGameTest {
         val onCard = EconomyService.applyMeta(player, card("pikachu", "common"), charm())
         helper.check(onCard is Outcome.Fail) { "the God Pack Charm went on a card: $onCard" }
 
+        val stack = BoosterPackItem.stack(parseId("standard")).copyWithCount(3)
+        val onStack = EconomyService.applyMeta(player, stack, charm())
+        helper.check(onStack is Outcome.Fail && !stack.getOrDefault(ModComponents.GOD_PACK, false)) { "one charm made a stack of god packs" }
+
         val booster = BoosterPackItem.stack(parseId("standard"))
         val applied = EconomyService.applyMeta(player, booster, charm())
         helper.check(applied is Outcome.Ok && booster.getOrDefault(ModComponents.GOD_PACK, false)) { "charm didn't make a god pack: $applied" }

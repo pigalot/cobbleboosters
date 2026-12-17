@@ -13,6 +13,8 @@ import com.cobblemon.mod.common.api.pokemon.PokemonProperties
 import com.cobblemon.mod.common.api.pokemon.stats.Stats
 import com.cobblemon.mod.common.api.spawning.BestSpawner
 import com.cobblemon.mod.common.api.spawning.SpawnCause
+import com.cobblemon.mod.common.api.spawning.detail.PokemonSpawnAction
+import com.cobblemon.mod.common.api.spawning.detail.PokemonSpawnDetail
 import com.cobblemon.mod.common.api.spawning.position.BasicSpawnablePosition
 import com.cobblemon.mod.common.api.types.ElementalTypes
 import com.cobblemon.mod.common.battles.BattleBuilder
@@ -44,6 +46,7 @@ import dev.pigalot.cobbleboosters.effect.ItemCardHooks
 import dev.pigalot.cobbleboosters.effect.PartyCardEffects
 import dev.pigalot.cobbleboosters.effect.PlayerToggle
 import dev.pigalot.cobbleboosters.effect.SpawnLure
+import dev.pigalot.cobbleboosters.effect.WildLevel
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModItems
 import io.wispforest.accessories.api.AccessoriesCapability
@@ -240,28 +243,63 @@ class EffectCoverageGameTests : FabricGameTest {
         helper.succeed()
     }
 
+    /** A spawn action for a charmander, as Cobblemon makes it, after [WildLevel] has had its say. */
+    private fun levelAfterInfluence(helper: GameTestHelper, player: ServerPlayer, wanted: String = "charmander", chosen: Int? = 20): Pair<Int?, IntRange> {
+        val cause = SpawnCause(BestSpawner.fishingSpawner, player)
+        val position = BasicSpawnablePosition(cause, helper.level, BlockPos.containing(player.position()), 15, 15, true, mutableListOf())
+        val detail = PokemonSpawnDetail().apply {
+            pokemon = PokemonProperties.parse(wanted)
+        }
+        val props = PokemonProperties.parse("charmander").also { it.level = chosen }
+        val action = PokemonSpawnAction(position, "common", detail, props, null, null, 10..15)
+        WildLevel.affectAction(action)
+        return action.props.level to action.levelRange
+    }
+
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
     fun humongoAndTeensyChangeWildLevels(helper: GameTestHelper) {
         val player = helper.player()
         Cobblemon.storage.getParty(player).clearParty()
-        val cause = SpawnCause(BestSpawner.fishingSpawner, player)
-        val position = BasicSpawnablePosition(cause, helper.level, BlockPos.containing(player.position()), 15, 15, true, mutableListOf())
-        fun spawnLevel(): Int = helper.wild("charmander level=20").also { CobblemonEvents.ENTITY_SPAWN.post(SpawnEvent(it, position)) }.pokemon.level
         wear(player, binder(listOf(pokemonCard(0, parseId("humongo"), 10.0))))
-        val up = spawnLevel()
+        val up = levelAfterInfluence(helper, player).first
+        val range = levelAfterInfluence(helper, player, chosen = null).second
+        // A spawn whose data sets the level, or the moves, keeps it.
+        val forcedLevel = levelAfterInfluence(helper, player, "charmander level=20").first
+        val forcedMoves = levelAfterInfluence(helper, player, "charmander moves=tackle").first
         wear(player, binder(listOf(pokemonCard(0, parseId("teensy"), -30.0))))
-        val down = spawnLevel()
+        val down = levelAfterInfluence(helper, player).first
+        val floor = levelAfterInfluence(helper, player, chosen = 5).first
         // Natural spawns can be left out by the server: then only lure spawns are changed.
         ModConfig.current.wildEffects.naturalSpawns = false
         val natural = try {
-            spawnLevel()
+            levelAfterInfluence(helper, player).first
         } finally {
             ModConfig.current.wildEffects.naturalSpawns = true
         }
         wear(player, null)
         helper.check(up == 30) { "Humongo +10 on a level 20: $up" }
-        helper.check(down == 1) { "Teensy -30 on a level 20 stops at 1: $down" }
+        helper.check(range == 20..25) { "Humongo +10 on a 10-15 range: $range" }
+        helper.check(forcedLevel == 20 && forcedMoves == 20) { "a spawn with a set level or moves was changed: $forcedLevel, $forcedMoves" }
+        helper.check(down == 10) { "Teensy (capped at -10) on a level 20: $down" }
+        helper.check(floor == 1) { "Teensy on a level 5 stops at 1: $floor" }
         helper.check(natural == 20) { "with natural spawns off, a natural spawn was changed: $natural" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun absorptionIsNotRefreshedBySwitchingPotions(helper: GameTestHelper) {
+        val player = helper.player()
+        val wallet = CollectionStore.get(helper.level.server).wallet(player.uuid)
+        wear(player, binder(listOf(pokemonCard(0, parseId("potion_absorption"), 1.0))))
+        val given = player.hasEffect(MobEffects.ABSORPTION)
+        wallet.disabled = PlayerToggle.POTIONS.bit
+        ActiveCardEffects.update(player)
+        wallet.disabled = 0
+        ActiveCardEffects.update(player)
+        val back = player.hasEffect(MobEffects.ABSORPTION)
+        wear(player, null)
+        helper.check(given) { "the absorption card gave no Absorption" }
+        helper.check(!back) { "switching potions off and on gave a fresh Absorption at once" }
         helper.succeed()
     }
 
@@ -284,9 +322,7 @@ class EffectCoverageGameTests : FabricGameTest {
         wallet.disabled = PlayerToggle.POTIONS.bit or PlayerToggle.WILD_CHANGES.bit or PlayerToggle.CARD_SPAWNS.bit
         ActiveCardEffects.update(player)
         val potionGone = !player.hasEffect(speed)
-        val cause = SpawnCause(BestSpawner.fishingSpawner, player)
-        val position = BasicSpawnablePosition(cause, helper.level, BlockPos.containing(player.position()), 15, 15, true, mutableListOf())
-        val level = helper.wild("charmander level=20").also { CobblemonEvents.ENTITY_SPAWN.post(SpawnEvent(it, position)) }.pokemon.level
+        val level = levelAfterInfluence(helper, player).first
         val lureOff = PlayerToggle.isOff(player, PlayerToggle.CARD_SPAWNS)
 
         wallet.disabled = 0

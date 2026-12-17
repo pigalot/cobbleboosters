@@ -19,6 +19,7 @@ import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.effect.MobEffect
 import net.minecraft.world.effect.MobEffectInstance
+import net.minecraft.world.effect.MobEffects
 import net.minecraft.world.entity.ai.attributes.Attribute
 import net.minecraft.world.entity.ai.attributes.AttributeModifier
 import net.minecraft.world.entity.player.Player
@@ -141,7 +142,6 @@ object ActiveCardEffects {
         }
 
         old?.modifiers?.forEach { (attribute, id) -> player.getAttribute(attribute)?.removeModifier(id) }
-        old?.mobEffects?.forEach { (effect, amplifier) -> removeOurEffect(player, effect, amplifier) }
 
         val modifiers = mutableListOf<Pair<Holder<Attribute>, ResourceLocation>>()
         val mobEffects = mutableMapOf<Holder<MobEffect>, Int>()
@@ -163,6 +163,9 @@ object ActiveCardEffects {
                 }
             }
         }
+        // Only potions that went away or changed level are removed: the rest stay as they are (a used-up Absorption
+        // isn't refreshed by swapping some other card).
+        old?.mobEffects?.forEach { (effect, amplifier) -> if (mobEffects[effect] != amplifier) removeOurEffect(player, effect, amplifier) }
         refreshMobEffects(player, mobEffects)
         if (player.health > player.maxHealth) player.health = player.maxHealth
         states[player] = State(totals, modifiers, mobEffects, potionsOff = potionsOff)
@@ -207,14 +210,16 @@ object ActiveCardEffects {
     }
 
     private fun removeOurEffect(player: ServerPlayer, effect: Holder<MobEffect>, amplifier: Int) {
-        // Removed by us, not used up: no wait before it can be given again.
-        applied[player]?.let {
-            it.at.remove(effect)
-            it.waitUntil.remove(effect)
-        }
+        // Removed by us, not used up: no wait before it can be given again, unless one is already running (switching
+        // potions off and on doesn't skip it). Absorption is the exception: taking it off and on would be a fresh shield.
+        val track = applied[player]
+        track?.at?.remove(effect)
         val existing = player.getEffect(effect) ?: return
         if (isOurs(existing, amplifier) && existing.duration <= EFFECT_DURATION) {
             player.removeEffect(effect)
+            if (effect == MobEffects.ABSORPTION && track != null) {
+                track.waitUntil.merge(effect, player.server.tickCount + REAPPLY_AFTER_GONE, ::maxOf)
+            }
         }
     }
 
