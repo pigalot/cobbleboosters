@@ -1,5 +1,6 @@
 {
   "type": "cobbleboosters:catch_rate",
   "format": "percent",
-  "cap": 0.25
+  "cap": 0.25,
+  "value": 0.015
 }

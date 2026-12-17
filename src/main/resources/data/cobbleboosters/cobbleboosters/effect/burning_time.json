@@ -3,5 +3,6 @@
   "attribute": "minecraft:generic.burning_time",
   "operation": "add_multiplied_base",
   "format": "percent",
-  "cap": 0.75
+  "cap": 0.75,
+  "value": -0.075
 }

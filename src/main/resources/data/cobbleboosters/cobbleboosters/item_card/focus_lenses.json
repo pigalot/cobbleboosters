@@ -11,10 +11,7 @@
   "effects": [
     {
       "effect": "battle_spa",
-      "value": [
-        0.08,
-        0.12
-      ]
+      "value": 0.1
     }
   ]
 }

@@ -3,5 +3,6 @@
   "attribute": "minecraft:generic.attack_knockback",
   "operation": "add_value",
   "format": "flat",
-  "cap": 1.5
+  "cap": 1.5,
+  "value": 0.15
 }

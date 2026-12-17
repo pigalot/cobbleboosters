@@ -181,7 +181,7 @@ object CardDisplayRegistry {
         t.color,
         t.icon?.toString() ?: "",
         t.rarity,
-        t.effects.map { e -> dev.pigalot.cobbleboosters.card.CardEffect(e.effect, (e.range.start + e.range.endInclusive) / 2) },
+        t.effects.map { e -> dev.pigalot.cobbleboosters.card.CardEffect(e.effect, e.value) },
     )
 
     fun update(payload: CardDisplaySyncPayload) {

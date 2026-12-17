@@ -5,53 +5,29 @@
   "entries": [
     {
       "effect": "catch_rate_dark",
-      "weight": 10,
-      "base": [
-        0.02,
-        0.04
-      ]
+      "weight": 10
     },
     {
       "effect": "sneaking_speed",
-      "weight": 6,
-      "base": [
-        0.02,
-        0.04
-      ]
+      "weight": 6
     },
     {
       "effect": "attack_knockback",
-      "weight": 6,
-      "base": [
-        0.1,
-        0.2
-      ]
+      "weight": 6
     },
     {
       "effect": "spawn_lure_dark",
       "weight": 5,
-      "base": [
-        0.03,
-        0.06
-      ],
       "min_rarity": "rare"
     },
     {
       "effect": "potion_night_vision",
       "weight": 2,
-      "base": [
-        0.25,
-        0.4
-      ],
       "min_rarity": "ultra_rare"
     },
     {
       "effect": "card_drop_chance_dark",
-      "weight": 4,
-      "base": [
-        0.08,
-        0.15
-      ]
+      "weight": 4
     }
   ]
 }

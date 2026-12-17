@@ -16,7 +16,7 @@ fun parseId(s: String): ResourceLocation =
  * @property order rank, lowest first. Gating and `min_rarity` compare this.
  * @property weight relative chance when a card's rarity is rolled. 0 = never rolled (command only).
  * @property effectRolls how many effects a card of this rarity rolls.
- * @property effectScale multiplier applied to pool entries that use `base` ranges.
+ * @property effectScale multiplier on an effect's `value` at this rarity.
  */
 data class Rarity(
     val id: ResourceLocation,
@@ -49,6 +49,10 @@ enum class ValueFormat { PERCENT, FLAT }
  *
  * `type` picks the handler (see EffectTypes). `params` is the whole JSON object, read by that handler.
  * `cap` limits the total from all cards in a binder (by absolute value).
+ *
+ * Values are fixed, not rolled: at a rarity the effect is worth [values] for that rarity if listed, else
+ * [value] x the rarity's `effect_scale`, rounded to [step]. Two cards with the same effect, rarity, grade and finish
+ * always have the same value, and a change here applies to every card already made.
  */
 data class EffectDefinition(
     val id: ResourceLocation,
@@ -60,7 +64,26 @@ data class EffectDefinition(
     val maxCards: Int? = null,
     /** Weight of each further card (null = config default). */
     val falloff: Double? = null,
+    /** Value at a rarity with `effect_scale` 1 (null: only the rarities in [values], or legacy pool ranges). */
+    val value: Double? = null,
+    /** Fixed values for particular rarities, overriding [value]. */
+    val values: Map<ResourceLocation, Double> = emptyMap(),
+    /** Rounding step (null: 0.25% for percent effects, 0.05 for flat ones). */
+    val step: Double? = null,
 ) {
+    /** Whether the definition gives values (rather than leaving them to legacy pool ranges). */
+    val hasValues: Boolean get() = value != null || values.isNotEmpty()
+
+    /** This effect's value on a card of [rarity], or null if it has none there. */
+    fun valueAt(rarity: Rarity): Double? {
+        values[rarity.id]?.let { return it }
+        val base = value ?: return null
+        val s = step ?: if (format == ValueFormat.PERCENT) 0.0025 else 0.05
+        val steps = Math.round(base * rarity.effectScale / s)
+        // Clean up float error (0.0025 * 3 = 0.007500000000000001).
+        return Math.round(steps * s * 1_000_000) / 1_000_000.0
+    }
+
     /** Optional `elemental_type` parameter shared by the Cobblemon effect types. */
     val elementalType: String? get() = params.get("elemental_type")?.asString?.lowercase()
 
@@ -77,6 +100,9 @@ data class EffectDefinition(
                 params = o,
                 maxCards = stacking?.get("max_cards")?.asInt,
                 falloff = falloff,
+                value = o.get("value")?.asDouble,
+                values = o.getAsJsonObject("values")?.entrySet()?.associate { (k, v) -> parseId(k) to v.asDouble } ?: emptyMap(),
+                step = o.get("step")?.asDouble?.also { require(it > 0) { "step must be above 0" } },
             )
         }
     }
@@ -128,6 +154,13 @@ class CardDataSet(
 ) {
     val rarities: List<Rarity> = rarities.sortedBy { it.order }
     val raritiesById: Map<ResourceLocation, Rarity> = this.rarities.associateBy { it.id }
+
+    /** The fixed value of [effect] on a card of [rarity] (see [EffectDefinition.valueAt]), or null if it has none. */
+    fun effectValue(effect: ResourceLocation, rarity: ResourceLocation): Double? {
+        val def = effects[effect] ?: return null
+        val r = raritiesById[rarity] ?: return null
+        return def.valueAt(r)
+    }
 
     companion object {
         val EMPTY = CardDataSet(emptyList(), emptyMap(), emptyList(), emptyList())
@@ -214,9 +247,9 @@ class CardDataSet(
         }
 
         /**
-         * An entry either lists `values` per rarity explicitly (`{"common": [0.01, 0.02], ...}`, rarities
-         * left out can't roll it), or gives a `base` range scaled by each rarity's `effect_scale`, limited
-         * by optional `min_rarity` / `max_rarity`.
+         * An entry picks an effect, a weight and the rarities that can roll it (`min_rarity` / `max_rarity`). The value
+         * comes from the effect's definition. For effects whose definition gives no value, a legacy entry can still give
+         * `values` per rarity or a `base` range scaled by `effect_scale`.
          */
         private fun parseEntry(
             o: JsonObject,
@@ -229,8 +262,19 @@ class CardDataSet(
             val byId = rarities.associateBy { it.id }
 
             val ranges = linkedMapOf<ResourceLocation, ClosedFloatingPointRange<Double>>()
+            val def = effects.getValue(effect)
             val explicit = o.getAsJsonObject("values")
-            if (explicit != null) {
+            if (def.hasValues) {
+                // Fixed values from the definition; the entry only limits which rarities roll it.
+                val min = o.get("min_rarity")?.asString?.let { byId[parseId(it)] ?: throw IllegalArgumentException("unknown rarity $it") }
+                val max = o.get("max_rarity")?.asString?.let { byId[parseId(it)] ?: throw IllegalArgumentException("unknown rarity $it") }
+                for (r in rarities) {
+                    if (min != null && r.order < min.order) continue
+                    if (max != null && r.order > max.order) continue
+                    val v = def.valueAt(r) ?: continue
+                    ranges[r.id] = v..v
+                }
+            } else if (explicit != null) {
                 for ((key, value) in explicit.entrySet()) {
                     val rid = parseId(key)
                     require(rid in byId) { "unknown rarity $rid" }

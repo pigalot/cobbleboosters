@@ -51,7 +51,7 @@ class TrainerCardItem(properties: Properties, val kind: CustomCardKind = CustomC
         if (!CardStatusText.previewShown() && kind != CustomCardKind.META) {
             display?.description?.forEach { tooltip += textOrKey(it).copy().withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC) }
         }
-        val lines = CardStatusText.effectLines(data.effects, stack) { effect, line ->
+        val lines = CardStatusText.effectLines(CardValues.custom(data).effects, stack) { effect, line ->
             line.withStyle { it.withColor(CardStatusText.effectColor(effect.effect)) }
         }.toMutableList()
         if (kind == CustomCardKind.META) {

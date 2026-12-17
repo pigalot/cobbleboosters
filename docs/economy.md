@@ -24,7 +24,7 @@ Stored in the `cobbleboosters:card_status` component (missing means a plain card
 | `shiny` | true / false | Shiny model art; effect values × `shiny.multiplier`; dust × `dust.shiny_multiplier`. |
 | `locked` | true / false | Can't be dusted, merged, traded up, rerolled or auto-dusted. Players toggle it by sneaking and using the card, or with the Lock button on the Grade and Apply tabs. |
 
-An effect's value is its rolled value × grade × foil × shiny multipliers, then the effect's cap and stacking rules apply as usual. Tooltips show the multiplied values. Trainer and item cards can be graded, foiled and made shiny too.
+An effect's value is its value from data (see [data.md](data.md#effects-effectnamejson)) × grade × foil × shiny multipliers, then the effect's cap and stacking rules apply as usual. Tooltips show the multiplied values. Trainer and item cards can be graded, foiled and made shiny too.
 
 New cards (packs, drops, crafts) roll a natural finish and the shiny chance:
 - **Finish:** each finish's `chance` for the card's rarity is tried in id order; the first hit wins.
@@ -108,7 +108,7 @@ Consumable cards, used on another card in the Apply tab. They take the trainer c
 
 | `action` field | Meaning |
 |---|---|
-| `type` | `rarity_up` (Pokémon cards; effects move to the new rarity), `foil` (gives `foil`), `grade_up` (+`steps`, graded cards only), `reroll_effects`, `reroll_values`, `make_shiny`. |
+| `type` | `rarity_up` (Pokémon cards; effects move to the new rarity), `foil` (gives `foil`), `grade_up` (+`steps`, graded cards only), `reroll_effects` (Pokémon cards), `make_shiny`. |
 | `steps` | For `rarity_up` / `grade_up` (default 1). Rarity stops at the top rarity and at `max_rarity`. |
 | `foil` | The finish id for `foil`. |
 | `targets` | Card kinds it works on: `pokemon`, `trainer`, `item` (default `pokemon`). |
@@ -120,7 +120,7 @@ Consumable cards, used on another card in the Apply tab. They take the trainer c
 - **Names:** from lang keys `cobbleboosters.meta_card.<ns>.<name>`.
 - **Art:** the `icon` item on the special-art background, unless a resource pack supplies art (see [resource-packs.md](resource-packs.md#trainer-item-and-meta-cards)).
 
-Defaults: Rare Candy Card, Holo Coat, Cosmos Coat, Grading Gem, Effect Shuffle, Value Polish, Shiny Charm Card (pack only).
+Defaults: Rare Candy Card, Holo Coat, Cosmos Coat, Grading Gem, Effect Shuffle, Shiny Charm Card (pack only).
 
 ## Binder add-ons: `binder_addon/<name>.json`
 

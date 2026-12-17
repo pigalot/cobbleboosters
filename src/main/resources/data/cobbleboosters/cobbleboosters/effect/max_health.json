@@ -3,5 +3,6 @@
   "attribute": "minecraft:generic.max_health",
   "operation": "add_value",
   "format": "flat",
-  "cap": 10
+  "cap": 10,
+  "value": 0.75
 }

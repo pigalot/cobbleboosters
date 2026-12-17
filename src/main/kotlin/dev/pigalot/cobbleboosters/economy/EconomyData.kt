@@ -25,7 +25,7 @@ data class FoilType(
 /** A meta card: `data/<ns>/cobbleboosters/meta_card/<name>.json`. Display fields as trainer cards, plus what it does. */
 data class MetaCardDefinition(
     val card: TrainerCardDefinition,
-    /** rarity_up, foil, grade_up, reroll_effects, reroll_values, make_shiny. */
+    /** rarity_up, foil, grade_up, reroll_effects, make_shiny. */
     val action: String,
     val steps: Int,
     val foil: ResourceLocation?,
@@ -200,7 +200,7 @@ data class EconomyData(
             val card = TrainerCardDefinition.parse(id, o, rarities, emptySet(), defaultCategory = "Special")
             val action = o.getAsJsonObject("action") ?: throw IllegalArgumentException("missing \"action\"")
             val type = action.get("type")?.asString ?: throw IllegalArgumentException("action needs \"type\"")
-            require(type in setOf("rarity_up", "foil", "grade_up", "reroll_effects", "reroll_values", "make_shiny")) { "unknown action type $type" }
+            require(type in setOf("rarity_up", "foil", "grade_up", "reroll_effects", "make_shiny")) { "unknown action type $type" }
             val foil = action.get("foil")?.asString?.let(::parseId)
             if (type == "foil") require(foil != null && foil in foils) { "foil action needs a known \"foil\"" }
             fun rarity(key: String) = action.get(key)?.asString?.let(::parseId)?.also { require(it in rarities) { "unknown rarity $it" } }

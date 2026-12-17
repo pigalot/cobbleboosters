@@ -3,5 +3,6 @@
   "attribute": "minecraft:player.block_break_speed",
   "operation": "add_multiplied_base",
   "format": "percent",
-  "cap": 0.4
+  "cap": 0.4,
+  "value": 0.045
 }

@@ -39,6 +39,11 @@ import kotlin.math.abs
  */
 class CobbleBoostersGameTests : FabricGameTest {
 
+    init {
+        // The tests build cards with chosen effect values to check the maths; in play, values come from data.
+        dev.pigalot.cobbleboosters.card.CardValues.enabled = false
+    }
+
     // ---- helpers ---------------------------------------------------------------------------------
 
     private fun card(species: String, rarity: String, vararg effects: Pair<String, Double>): ItemStack =

@@ -3,5 +3,6 @@
   "attribute": "minecraft:generic.water_movement_efficiency",
   "operation": "add_value",
   "format": "percent",
-  "cap": 0.6
+  "cap": 0.6,
+  "value": 0.075
 }

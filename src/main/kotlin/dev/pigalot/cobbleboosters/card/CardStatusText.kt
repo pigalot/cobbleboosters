@@ -83,7 +83,8 @@ object CardStatusText {
 
     /** Effect lines with the grade/foil/shiny multiplier applied, then foil effects (greyed out if not foil). */
     fun effectLines(effects: List<CardEffect>, stack: ItemStack, style: (CardEffect, MutableComponent) -> Component): List<Component> {
-        val status = CardStatus.of(stack)
+        val raw = CardStatus.of(stack)
+        val status = stack.get(dev.pigalot.cobbleboosters.registry.ModComponents.CARD)?.let { CardValues.status(raw, it.rarity) } ?: raw
         val m = CardStatus.multiplier(status)
         val lines = effects.map { e -> style(e, bullet(CardDisplayRegistry.effectLine(e.effect, e.value * m))) }.toMutableList()
         for (e in status.foilEffects) {

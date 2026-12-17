@@ -11,7 +11,7 @@ Files live in a datapack under `data/<namespace>/cobbleboosters/<folder>/<name>.
 - Run `/reload` after editing. A file with a mistake is skipped and the reason is logged as `Card data: <folder> <id>: <problem>`; everything else still loads.
 - `/cobbleboosters pools <species>` shows what a species can roll at each rarity, so you can check your edits.
 
-Cards keep the values they were rolled with. Changing a range affects new cards, not ones players already have.
+Effect values are fixed by data, not rolled: two cards with the same effect, rarity, grade and finish always have the same value. A card stores which effects it has; their values are looked up from the effect files, so changing a value applies to cards players already have.
 
 ## Rarities: `rarity/<name>.json`
 
@@ -24,7 +24,7 @@ Cards keep the values they were rolled with. Changing a range affects new cards,
 | `order` | Required. Rank from common (low) to rare (high). `min_rarity` and `max_rarity` everywhere compare this. |
 | `weight` | Chance of this rarity when a card's rarity is rolled, relative to the others. `0` means it is never rolled, only given by boosters that ask for it, merges, meta cards or commands. |
 | `effect_rolls` | How many different effects a card of this rarity gets. |
-| `effect_scale` | Multiplies pool entries that use `base`. |
+| `effect_scale` | Multiplies an effect's `value` on cards of this rarity. |
 | `color`, `symbol` | Frame colour and the symbol printed on the card. |
 
 The name comes from the lang key `cobbleboosters.rarity.<namespace>.<name>`.
@@ -37,13 +37,16 @@ An effect file says what an effect does. Pools and cards then refer to it by id.
 
 ```json
 { "type": "cobbleboosters:attribute", "attribute": "minecraft:generic.movement_speed",
-  "operation": "add_multiplied_base", "format": "percent", "cap": 0.25 }
+  "operation": "add_multiplied_base", "format": "percent", "cap": 0.25, "value": 0.02 }
 ```
 
 | Field | Meaning |
 |---|---|
 | `type` | What the effect does; see the tables below. |
 | `format` | How the value is shown: `percent` shows 0.05 as "+5%", `flat` shows "+0.05". |
+| `value` | The effect's value on a card of a rarity with `effect_scale` 1. On other rarities it is multiplied by their `effect_scale`, then rounded to `step`. |
+| `values` | Optional fixed values for particular rarities, overriding `value`, for example `{ "ultra_rare": 0.5 }`. With only `values`, other rarities can't have the effect. |
+| `step` | Optional rounding step. Default 0.0025 (0.25%) for `percent`, 0.05 for `flat`. |
 | `cap` | The most all of a binder's cards together can give, by absolute value. Negative totals are capped too. |
 | `stacking` | Optional `{ "max_cards": 5, "falloff": 0.85 }`. Overrides the server's `stacking` setting for this effect (see [server.md](server.md#stacking)). |
 | `elemental_type` | Optional, for the catch, shiny, EXP, lure and card drop types: only counts for Pokémon of that type. |
@@ -107,18 +110,18 @@ A pool lists the effects that species matching its selector can roll.
 {
   "selector": { "type": "fire" },
   "entries": [
-    { "effect": "catch_rate_fire", "weight": 10, "base": [0.02, 0.04] },
-    { "effect": "experience", "weight": 3, "base": [0.02, 0.04], "min_rarity": "rare" },
-    { "effect": "step_height", "weight": 2, "values": { "ultra_rare": 0.5, "hyper_rare": [0.5, 0.75] } }
+    { "effect": "catch_rate_fire", "weight": 10 },
+    { "effect": "experience", "weight": 3, "min_rarity": "rare" },
+    { "effect": "step_height", "weight": 2, "min_rarity": "ultra_rare" }
   ]
 }
 ```
 
-Each entry has an `effect`, a `weight` (default 1) and its values, given one of two ways:
-- `base`: a range that is multiplied by the rarity's `effect_scale`. `min_rarity` and `max_rarity` limit which rarities can roll it.
-- `values`: a range, or a single number, for each rarity that can roll it.
+Each entry has an `effect`, a `weight` (default 1), and optionally `min_rarity` and `max_rarity` to limit which rarities can roll it. The value comes from the effect file, so an effect is worth the same whichever pool it came from.
 
-A new card gathers the entries of every pool whose selector matches its species, then picks `effect_rolls` different effects by weight, each with a value in its range.
+A new card gathers the entries of every pool whose selector matches its species, then picks `effect_rolls` different effects by weight.
+
+For effects whose file gives no `value` or `values`, an entry can still give its own `base` range (scaled by `effect_scale`) or `values` per rarity, and the value is rolled in that range. This is only for older data packs; give effects a `value` instead.
 
 `"foil_only": true` marks an entry as a foil effect: it is only rolled when a card gets a finish, never as a normal effect. See [economy.md](economy.md#what-a-card-can-have).
 
@@ -200,7 +203,7 @@ Hand-made cards with fixed effects. They go in the binder's trainer slots and gi
   "category": "Supporter",
   "description": ["Notes from the field help your team learn faster."],
   "rarity": "uncommon",
-  "effects": [ { "effect": "experience", "value": [0.08, 0.15] } ],
+  "effects": [ { "effect": "experience", "value": 0.12 } ],
   "weight": 10,
   "color": "#7FA7C9",
   "icon": "cobblemon:exp_share"
@@ -213,7 +216,7 @@ Hand-made cards with fixed effects. They go in the binder's trainer slots and gi
 | `category` | Text on the card, such as Supporter or Stadium. Translatable as `cobbleboosters.trainer_category.<category>`. |
 | `description` | Lines on the card and in the tooltip. A line can be a lang key. |
 | `rarity` | The card's rarity. |
-| `effects` | Effect ids with a fixed `value` or a `[min, max]` range rolled when the card is made. |
+| `effects` | Effect ids, each with its `value`. (An older `[min, max]` range counts as its midpoint.) |
 | `weight` | How often it is picked for booster slots. `0` means never. |
 | `color` | Tint of the default background. |
 | `icon` | Item drawn as the art when there is no art image. |

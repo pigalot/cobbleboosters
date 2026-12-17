@@ -43,7 +43,7 @@ class PokemonCardItem(properties: Properties) : Item(properties) {
         tooltip += rarityLine.withStyle { it.withColor(rarity?.color ?: 0xAAAAAA) }
         CardStatusText.statusLine(CardStatus.of(stack))?.let { tooltip += it }
 
-        val effects = CardStatusText.effectLines(data.effects, stack) { effect, line ->
+        val effects = CardStatusText.effectLines(CardValues.card(data).effects, stack) { effect, line ->
             if (CardDisplayRegistry.isActive(effect.effect)) {
                 line.withStyle { it.withColor(CardStatusText.effectColor(effect.effect)) }
             } else {

@@ -7,5 +7,6 @@
   "stacking": {
     "max_cards": 5,
     "falloff": 0.85
-  }
+  },
+  "value": 0.015
 }

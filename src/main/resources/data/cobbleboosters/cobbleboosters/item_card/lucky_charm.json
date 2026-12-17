@@ -11,10 +11,7 @@
   "effects": [
     {
       "effect": "pokemon_experience",
-      "value": [
-        0.25,
-        0.4
-      ]
+      "value": 0.325
     }
   ]
 }

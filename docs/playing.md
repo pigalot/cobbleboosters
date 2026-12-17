@@ -4,7 +4,7 @@ This page is for players. It explains how to get cards, how the binder works and
 
 ## Cards
 
-Each Pokémon species has one kind of card. A card has a rarity, shown by its frame colour and symbol, and one or more effects rolled when the card was made. Rarer cards roll more effects, and stronger ones. The rarities follow the TCG, from Common up to Hyper Rare.
+Each Pokémon species has one kind of card. A card has a rarity, shown by its frame colour and symbol, and one or more effects picked when the card was made. Rarer cards have more effects, and stronger ones: an effect is always worth the same on cards of the same rarity and grade. The rarities follow the TCG, from Common up to Hyper Rare.
 
 Hover over a card to see its effects. Hold Shift to see the full card.
 

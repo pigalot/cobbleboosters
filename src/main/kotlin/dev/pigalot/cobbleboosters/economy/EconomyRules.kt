@@ -181,7 +181,7 @@ class EconomyRules(val economy: EconomyData, val data: CardDataSet, val roller: 
         rarityOrder(meta.maxRarity)?.let { if (order > it) return Outcome.Fail("meta.too_high") }
         if (meta.requiresFoil && !status.isFoil) return Outcome.Fail("meta.needs_foil")
         if (meta.requiresGrade && status.grade == 0) return Outcome.Fail("grade.ungraded")
-        if (status.locked && meta.action in setOf("reroll_effects", "reroll_values")) return Outcome.Fail("locked")
+        if (status.locked && meta.action == "reroll_effects") return Outcome.Fail("locked")
         return when (meta.action) {
             "foil" -> if (status.foil == meta.foil.toString()) Outcome.Fail("meta.already") else null
             "make_shiny" -> if (status.shiny) Outcome.Fail("meta.already") else null
@@ -232,12 +232,6 @@ class EconomyRules(val economy: EconomyData, val data: CardDataSet, val roller: 
                 val foil = if (s.isFoil) roller.rollFoilEffects(species, rarity, s.foilEffects.size, random, emptySet()) else s.foilEffects
                 Outcome.Ok(PokemonCard(c.copy(effects = roller.rollEffects(species, rarity, random)), s.copy(foilEffects = foil)))
             }
-            "reroll_values" -> Outcome.Ok(
-                PokemonCard(
-                    c.copy(effects = roller.rerollValues(species, c.effects, c.rarity, random)),
-                    s.copy(foilEffects = roller.rerollValues(species, s.foilEffects, c.rarity, random, foil = true)),
-                ),
-            )
             else -> Outcome.Fail("meta.target")
         }
     }

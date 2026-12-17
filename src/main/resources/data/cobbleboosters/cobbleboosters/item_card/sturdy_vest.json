@@ -11,10 +11,7 @@
   "effects": [
     {
       "effect": "battle_spd",
-      "value": [
-        0.08,
-        0.12
-      ]
+      "value": 0.1
     },
     {
       "effect": "battle_def",

@@ -4,11 +4,11 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import net.minecraft.resources.ResourceLocation
 
-/** One effect on a trainer card: a fixed value or a range rolled when the card is made. */
-data class TrainerEffect(val effect: ResourceLocation, val range: ClosedFloatingPointRange<Double>)
+/** One effect on a trainer or item card, at a fixed value. */
+data class TrainerEffect(val effect: ResourceLocation, val value: Double)
 
 /**
- * A trainer card: a hand-designed card with fixed (or ranged) effects, worn in the binder's trainer slots.
+ * A trainer card: a hand-designed card with fixed effect values, worn in the binder's trainer slots.
  * File: `data/<ns>/cobbleboosters/trainer_card/<name>.json`.
  *
  * @property category free text shown on the card, e.g. "Supporter", "Item", "Stadium".
@@ -40,7 +40,9 @@ data class TrainerCardDefinition(
                 val e = el.asJsonObject
                 val effect = parseId(e.get("effect")?.asString ?: throw IllegalArgumentException("effect entry missing \"effect\""))
                 require(effect in effectIds) { "unknown effect $effect" }
-                TrainerEffect(effect, range(e.get("value") ?: throw IllegalArgumentException("effect $effect missing \"value\"")))
+                // A legacy [min, max] range counts as its midpoint: values are fixed.
+                val r = range(e.get("value") ?: throw IllegalArgumentException("effect $effect missing \"value\""))
+                TrainerEffect(effect, Math.round((r.start + r.endInclusive) / 2 * 10_000) / 10_000.0)
             } ?: emptyList()
             return TrainerCardDefinition(
                 id = id,

@@ -60,14 +60,16 @@ data class CardStatus(
         }
 
         /** The Pokémon card on [stack] with its effects as they count (status applied), or null. */
-        fun effectiveCard(stack: ItemStack): CardData? = stack.get(ModComponents.CARD)?.let { c ->
-            val s = of(stack)
+        fun effectiveCard(stack: ItemStack): CardData? = stack.get(ModComponents.CARD)?.let { raw ->
+            val c = CardValues.card(raw)
+            val s = CardValues.status(of(stack), c.rarity)
             if (s == NONE) c else c.copy(effects = activeEffects(c.effects, s))
         }
 
         /** The trainer/item card ([component]) on [stack] with its effects as they count, or null. */
         fun effectiveCustom(stack: ItemStack, component: net.minecraft.core.component.DataComponentType<TrainerCardData>): TrainerCardData? =
-            stack.get(component)?.let { c ->
+            stack.get(component)?.let { raw ->
+                val c = CardValues.custom(raw)
                 val s = of(stack)
                 if (s == NONE) c else c.copy(effects = activeEffects(c.effects, s))
             }

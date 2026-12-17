@@ -3,5 +3,6 @@
   "attribute": "minecraft:player.sneaking_speed",
   "operation": "add_value",
   "format": "percent",
-  "cap": 0.4
+  "cap": 0.4,
+  "value": 0.03
 }

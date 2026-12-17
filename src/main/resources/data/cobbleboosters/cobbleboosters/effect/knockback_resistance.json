@@ -3,5 +3,6 @@
   "attribute": "minecraft:generic.knockback_resistance",
   "operation": "add_value",
   "format": "percent",
-  "cap": 0.5
+  "cap": 0.5,
+  "value": 0.04
 }

@@ -3,5 +3,10 @@
   "attribute": "minecraft:generic.step_height",
   "operation": "add_value",
   "format": "flat",
-  "cap": 0.5
+  "cap": 0.5,
+  "values": {
+    "ultra_rare": 0.5,
+    "special_illustration_rare": 0.5,
+    "hyper_rare": 0.5
+  }
 }

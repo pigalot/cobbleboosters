@@ -3,5 +3,6 @@
   "attribute": "minecraft:generic.armor",
   "operation": "add_value",
   "format": "flat",
-  "cap": 8
+  "cap": 8,
+  "value": 0.75
 }

@@ -70,7 +70,7 @@ class EconomyGameTests : FabricGameTest {
     fun economyDataLoads(helper: GameTestHelper) {
         val e = CardDataManager.economy
         helper.check(e.foils.size == 5) { "expected 5 foils, got ${e.foils.keys}" }
-        helper.check(e.metaCards.size == 7) { "expected 7 meta cards, got ${e.metaCards.keys}" }
+        helper.check(e.metaCards.size == 6) { "expected 6 meta cards, got ${e.metaCards.keys}" }
         helper.check(e.addons.size == 5) { "expected 5 add-ons, got ${e.addons.keys}" }
         helper.check(e.craftRandomEnabled && e.mergeEnabled && e.tradeUpEnabled && e.gradingEnabled && e.craftPokedexEnabled) { "all actions on by default" }
         helper.check(CardDataManager.data.pools.flatMap { it.entries }.any { it.foilOnly }) { "default pools have foil-only effects" }

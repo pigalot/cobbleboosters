@@ -3,5 +3,6 @@
   "attribute": "minecraft:generic.jump_strength",
   "operation": "add_multiplied_base",
   "format": "percent",
-  "cap": 0.25
+  "cap": 0.25,
+  "value": 0.03
 }

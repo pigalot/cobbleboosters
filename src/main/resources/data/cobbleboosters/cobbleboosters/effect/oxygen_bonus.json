@@ -3,5 +3,6 @@
   "attribute": "minecraft:generic.oxygen_bonus",
   "operation": "add_value",
   "format": "flat",
-  "cap": 3
+  "cap": 3,
+  "value": 0.4
 }

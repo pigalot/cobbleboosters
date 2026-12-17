@@ -9,19 +9,11 @@
     {
       "effect": "shiny_chance",
       "weight": 4,
-      "base": [
-        0.05,
-        0.1
-      ],
       "min_rarity": "ultra_rare"
     },
     {
       "effect": "experience",
       "weight": 6,
-      "base": [
-        0.02,
-        0.04
-      ],
       "min_rarity": "rare"
     }
   ]

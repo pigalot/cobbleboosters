@@ -342,12 +342,9 @@ object EconomyService {
         }
         val custom = if (kind == "trainer") CustomCardKind.TRAINER else CustomCardKind.ITEM
         val data = target.get(custom.component)!!
-        if (meta.action == "reroll_effects" || meta.action == "reroll_values") {
-            rules.metaProblem(meta, kind, data.rarity, status)?.let { return it }
-            val def = custom.definitions()[data.trainer] ?: return Outcome.Fail("meta.target")
-            target.set(custom.component, TrainerCardData.roll(def, random))
-            tool.shrink(1)
-            return Outcome.Ok(target)
+        if (meta.action == "reroll_effects") {
+            // Trainer and item cards have fixed effects: there is nothing to reroll.
+            return Outcome.Fail("meta.target")
         }
         return when (val r = rules.applyMetaStatus(meta, kind, data.rarity, status)) {
             is Outcome.Fail -> r

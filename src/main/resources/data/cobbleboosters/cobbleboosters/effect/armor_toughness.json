@@ -3,5 +3,6 @@
   "attribute": "minecraft:generic.armor_toughness",
   "operation": "add_value",
   "format": "flat",
-  "cap": 4
+  "cap": 4,
+  "value": 0.4
 }

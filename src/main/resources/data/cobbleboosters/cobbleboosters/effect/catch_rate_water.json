@@ -2,5 +2,6 @@
   "type": "cobbleboosters:catch_rate",
   "elemental_type": "water",
   "format": "percent",
-  "cap": 0.5
+  "cap": 0.5,
+  "value": 0.03
 }

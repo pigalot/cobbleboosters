@@ -11,10 +11,7 @@
   "effects": [
     {
       "effect": "experience",
-      "value": [
-        0.08,
-        0.15
-      ]
+      "value": 0.115
     }
   ]
 }

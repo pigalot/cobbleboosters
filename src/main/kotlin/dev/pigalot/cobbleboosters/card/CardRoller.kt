@@ -74,15 +74,6 @@ class CardRoller(private val data: CardDataSet) {
         return moved + pick(candidates(species, to.id).filter { it.first.effect !in have }.toMutableList(), missing, random)
     }
 
-    /** The same effects with new values rolled in their ranges for [rarity] ([foil]: foil-only ranges). */
-    fun rerollValues(species: SpeciesInfo, effects: List<CardEffect>, rarity: ResourceLocation, random: Random, foil: Boolean = false): List<CardEffect> {
-        val ranges = candidates(species, rarity, foil).associate { it.first.effect to it.second }
-        return effects.map { e ->
-            val r = ranges[e.effect] ?: return@map e
-            CardEffect(e.effect, round(r.start + random.nextDouble() * (r.endInclusive - r.start)))
-        }
-    }
-
     /** Rolls a full card. [rarity] forces a rarity (still must exist); null rolls one. */
     fun roll(species: SpeciesInfo, speciesId: ResourceLocation, random: Random, rarity: Rarity? = null): CardData? {
         val r = rarity ?: rollRarity(species, random) ?: return null

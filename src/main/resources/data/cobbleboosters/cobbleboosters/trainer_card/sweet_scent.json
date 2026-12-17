@@ -11,10 +11,7 @@
   "effects": [
     {
       "effect": "spawn_lure",
-      "value": [
-        0.05,
-        0.1
-      ]
+      "value": 0.075
     }
   ]
 }

@@ -11,10 +11,7 @@
   "effects": [
     {
       "effect": "battle_power",
-      "value": [
-        0.08,
-        0.12
-      ]
+      "value": 0.1
     }
   ]
 }

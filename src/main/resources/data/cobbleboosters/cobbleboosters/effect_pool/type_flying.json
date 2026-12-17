@@ -5,61 +5,33 @@
   "entries": [
     {
       "effect": "catch_rate_flying",
-      "weight": 10,
-      "base": [
-        0.02,
-        0.04
-      ]
+      "weight": 10
     },
     {
       "effect": "safe_fall_distance",
-      "weight": 8,
-      "base": [
-        0.5,
-        1.0
-      ]
+      "weight": 8
     },
     {
       "effect": "fall_damage",
-      "weight": 6,
-      "base": [
-        -0.05,
-        -0.1
-      ]
+      "weight": 6
     },
     {
       "effect": "jump_strength",
-      "weight": 6,
-      "base": [
-        0.02,
-        0.04
-      ]
+      "weight": 6
     },
     {
       "effect": "spawn_lure_flying",
       "weight": 5,
-      "base": [
-        0.03,
-        0.06
-      ],
       "min_rarity": "rare"
     },
     {
       "effect": "potion_slow_falling",
       "weight": 2,
-      "base": [
-        0.25,
-        0.4
-      ],
       "min_rarity": "ultra_rare"
     },
     {
       "effect": "card_drop_chance_flying",
-      "weight": 4,
-      "base": [
-        0.08,
-        0.15
-      ]
+      "weight": 4
     }
   ]
 }

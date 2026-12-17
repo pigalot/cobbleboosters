@@ -3,5 +3,6 @@
   "attribute": "minecraft:player.entity_interaction_range",
   "operation": "add_value",
   "format": "flat",
-  "cap": 1.5
+  "cap": 1.5,
+  "value": 0.15
 }

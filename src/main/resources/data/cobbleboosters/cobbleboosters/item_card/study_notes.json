@@ -11,10 +11,7 @@
   "effects": [
     {
       "effect": "exp_share",
-      "value": [
-        0.25,
-        0.4
-      ]
+      "value": 0.325
     }
   ]
 }

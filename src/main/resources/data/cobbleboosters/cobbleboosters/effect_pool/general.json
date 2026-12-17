@@ -5,63 +5,35 @@
   "entries": [
     {
       "effect": "catch_rate",
-      "weight": 4,
-      "base": [
-        0.01,
-        0.02
-      ]
+      "weight": 4
     },
     {
       "effect": "experience",
       "weight": 3,
-      "base": [
-        0.02,
-        0.04
-      ],
       "min_rarity": "rare"
     },
     {
       "effect": "card_drop_chance",
-      "weight": 3,
-      "base": [
-        0.05,
-        0.1
-      ]
+      "weight": 3
     },
     {
       "effect": "card_drop_luck",
       "weight": 2,
-      "base": [
-        0.03,
-        0.06
-      ],
       "min_rarity": "rare"
     },
     {
       "effect": "shiny_chance",
       "weight": 3,
-      "base": [
-        0.02,
-        0.05
-      ],
       "foil_only": true
     },
     {
       "effect": "experience",
       "weight": 3,
-      "base": [
-        0.03,
-        0.06
-      ],
       "foil_only": true
     },
     {
       "effect": "card_drop_luck",
       "weight": 2,
-      "base": [
-        0.04,
-        0.08
-      ],
       "foil_only": true
     }
   ]

@@ -11,10 +11,7 @@
   "effects": [
     {
       "effect": "battle_spe",
-      "value": [
-        0.1,
-        0.15
-      ]
+      "value": 0.125
     }
   ]
 }

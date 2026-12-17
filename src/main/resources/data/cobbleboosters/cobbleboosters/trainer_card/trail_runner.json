@@ -11,17 +11,11 @@
   "effects": [
     {
       "effect": "movement_speed",
-      "value": [
-        0.03,
-        0.05
-      ]
+      "value": 0.04
     },
     {
       "effect": "jump_strength",
-      "value": [
-        0.03,
-        0.05
-      ]
+      "value": 0.04
     }
   ]
 }

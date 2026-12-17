@@ -7,7 +7,7 @@ import net.minecraft.network.codec.ByteBufCodecs
 import net.minecraft.network.codec.StreamCodec
 import net.minecraft.resources.ResourceLocation
 
-/** A rolled effect on a card. The value is fixed when the card is made. */
+/** An effect on a card and its value (the value comes from data; see CardValues). */
 data class CardEffect(val effect: ResourceLocation, val value: Double) {
     companion object {
         val CODEC: Codec<CardEffect> = RecordCodecBuilder.create { i ->
@@ -29,7 +29,8 @@ data class CardEffect(val effect: ResourceLocation, val value: Double) {
 /**
  * The data component on a Pokémon card item.
  *
- * Everything is stored on the item when it is rolled, so later data edits don't change existing cards.
+ * Species, rarity and which effects are stored on the item. Effect values are fixed by data (see CardValues) and
+ * replaced on load, so balance changes in data apply to existing cards.
  */
 data class CardData(
     val species: ResourceLocation,
@@ -43,7 +44,7 @@ data class CardData(
                 ResourceLocation.CODEC.fieldOf("rarity").forGetter(CardData::rarity),
                 CardEffect.CODEC.listOf().optionalFieldOf("effects", emptyList()).forGetter(CardData::effects),
             ).apply(i, ::CardData)
-        }
+        }.xmap(CardValues::card) { it }
         val STREAM_CODEC: StreamCodec<ByteBuf, CardData> = StreamCodec.composite(
             ResourceLocation.STREAM_CODEC,
             CardData::species,
