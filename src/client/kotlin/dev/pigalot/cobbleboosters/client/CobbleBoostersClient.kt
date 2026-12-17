@@ -25,6 +25,7 @@ import dev.pigalot.cobbleboosters.economy.EconomyData
 import dev.pigalot.cobbleboosters.economy.EconomyService
 import dev.pigalot.cobbleboosters.economy.EconomySyncPayload
 import dev.pigalot.cobbleboosters.economy.WalletPayload
+import dev.pigalot.cobbleboosters.legacy.LegacyItems
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModItems
 import dev.pigalot.cobbleboosters.registry.ModMenus
@@ -36,12 +37,15 @@ import net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry
 import net.fabricmc.fabric.api.client.rendering.v1.ColorProviderRegistry
 import net.fabricmc.fabric.api.client.rendering.v1.TooltipComponentCallback
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper
+import net.fabricmc.fabric.api.resource.ResourcePackActivationType
+import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.ChatFormatting
 import net.minecraft.Util
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.MenuScreens
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
+import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.packs.PackType
 import net.minecraft.util.FastColor
 import net.minecraft.world.item.ItemStack
@@ -75,6 +79,15 @@ object CobbleBoostersClient : ClientModInitializer {
     }
 
     override fun onInitializeClient() {
+        // Names and models for Cobblemon Cards items left in a world, only when that mod isn't here to give its own.
+        if (!FabricLoader.getInstance().isModLoaded(LegacyItems.CARDS)) {
+            ResourceManagerHelper.registerBuiltinResourcePack(
+                ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "legacy_items"),
+                FabricLoader.getInstance().getModContainer(CobbleBoosters.MOD_ID).get(),
+                Component.literal("Cobblemon Cards items"),
+                ResourcePackActivationType.ALWAYS_ENABLED,
+            )
+        }
         ClientConfig.load()
         CardStatusText.previewShown = { ClientConfig.previewShown() }
 

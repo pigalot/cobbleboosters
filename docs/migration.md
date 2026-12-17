@@ -8,20 +8,20 @@ Remove Cobblemon Cards and Cards Plus and add CobbleBoosters. When Cobblemon Car
 
 A stand-in turns into a CobbleBoosters item:
 
-- when it is in a player's inventory or worn in an accessory slot;
-- when it is in a container a player has open (a chest, a barrel, a shulker box, another mod's storage).
+- when it is in a player's inventory, or worn in an accessory slot (checked when the player joins);
+- when it is in a container a player has open (a chest, a barrel, another mod's storage). A slot that can't be taken from, or doesn't keep what is put in it, is skipped.
 
-Items on the ground convert once picked up. Nothing is converted while nobody is looking at it, so a world converts as people play.
+Items on the ground convert once picked up; items inside a bundle or a shulker box item convert once taken out or the box is placed and opened. Nothing is converted while nobody is looking at it, so a world converts as people play. Extra cards from a container (a binder's overflow, a custom booster's cards) go to the player who opened it.
 
 What each item becomes is set by data (below). The mod ships a mapping that covers the usual setup:
 
 | Old item | Becomes |
 |---|---|
 | Card | A Pokémon card: same species (regional forms kept), rarity mapped, its stat (and Plus buffs) as effects, topped up to the rarity's number of effects; shiny and grade kept; a holo effect becomes the Holo finish. Values come from CobbleBoosters data. |
-| Leather to Netherite Binder | A binder of the same tier with the cards in its pockets. Cards that don't fit go to the player's collection (or inventory). |
-| Master Album | A Netherite binder, the rest in the collection. |
+| Leather to Netherite Binder | A binder of the same tier with the cards in its pockets. Cards that don't fit go to the player's collection; if that is off or full, into new top-tier binders in their inventory. |
+| Master Album | A Netherite binder, the rest as above. A Card Cabinet item made from an album keeps its cards the same way. |
 | Booster packs (standard, generation, type) | The matching CobbleBoosters booster. A custom booster (fixed cards) gives its cards. |
-| Cards Plus card packs | The booster for that pack (`fire_pack` is the Fire booster; others the standard booster). |
+| Cards Plus card packs | The booster for that pack (each type pack its type booster, `aps_mystery` the standard booster). |
 | God Pack Ticket | A God Pack Charm. |
 | Card Dust, Pouch, Sack | 1, 9 and 81 dust in the player's dust balance. |
 | Card Cabinet | A Card Cabinet. Grading Station, Recycler and Restorer become a Card Workbench. |
@@ -33,6 +33,10 @@ Not converted:
 - Blocks placed in the world. Cabinets, projectors and stations that are placed are lost with their contents when Cobblemon Cards is removed: have players empty and break them first.
 - Binders worn in Cobblemon Cards' accessory slot. That slot goes away with the mod; Accessories normally hands such items back to the player, and they then convert. To be safe, have players take their binders off first.
 - The Card Dex, advancements and per-player Cards data.
+
+What is not kept: custom item names on old cards, the old stat values (values come from CobbleBoosters data), Cards Plus "cured" curses, and dust stored in structure disks. An old card whose Pokémon can't be found (cosmetic and fakemon cards, unmapped custom cards) stays an "Old Card".
+
+The server and every player must agree: either all have Cobblemon Cards installed, or none do. CobbleBoosters only adds its stand-ins when Cobblemon Cards isn't installed.
 
 Keep a backup of the world before switching.
 
@@ -64,17 +68,17 @@ Keep a backup of the world before switching.
 
 | Field | Meaning |
 |---|---|
-| `items` | Old item id to what it becomes: `card` (an old card), `booster`, `pack` (a Cards Plus pack: the booster from `packs` by its pack id, else this one), `meta_card`, `binder` (a tier id), `dust` (dust per item, paid into the player's balance), or `item` with `count` (per old item). |
+| `items` | Old item id to what it becomes: `card` (an old card), `booster`, `pack` (a Cards Plus pack: the booster from `packs` by its pack id, else this one), `meta_card`, `binder` (a tier id), `dust` (dust per item, paid into the player's balance), or `item` with `count` (per old item). Cards stored on any old item are kept. |
 | `rarities` | Old rarity to ours. A card whose rarity isn't listed rolls one for its species. |
 | `stats` | Old card stat to our effect; `null` drops it. |
 | `buffs` | Cards Plus buffs (`effect|<potion>`, `attribute|<attribute>|<op>`, `power|<id>`) to our effect; `null` drops it. Unlisted potion and attribute buffs are matched to our effect for the same potion or attribute. |
 | `packs` | Cards Plus pack id to booster. |
 | `custom_cards` | An old custom card id (`custom_...`) to a trainer card. |
-| `forms` | Old card id suffixes to Cobblemon forms. Default: `alolan`, `galarian`, `hisuian`, `paldean`, `mega`, `mega_x`, `mega_y`. |
+| `forms` | Old card id suffixes to Cobblemon forms, added to the defaults: `alolan`, `galarian`, `hisuian`, `paldean`, `paldean_combat`, `paldean_blaze`, `paldean_aqua`, `mega`, `mega_x`, `mega_y`. |
 | `holo_finish` | The finish an old card with any holo effect gets; `null` for none. |
 | `fill_effects` | Whether a converted card gets effects rolled to reach its rarity's number (true), or keeps only its mapped stats. |
 
-Effect values always come from CobbleBoosters data: the old card's stat value isn't kept.
+Effect values always come from CobbleBoosters data: the old card's stat value isn't kept. A stat whose value was 0 (Cards Plus clears it on cards with buffs) is skipped.
 
 ## Matching the old setup
 

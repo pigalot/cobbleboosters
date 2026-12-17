@@ -140,7 +140,8 @@
     "rare": "rare",
     "epic": "double_rare",
     "legendary": "ultra_rare",
-    "mythic": "special_illustration_rare"
+    "mythic": "special_illustration_rare",
+    "aps": "ultra_rare"
   },
   "stats": {
     "mining_speed": "mining_speed",

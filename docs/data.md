@@ -380,10 +380,10 @@ When an effect turns out too strong, a card is cut, or a booster is replaced, a 
 | Field | Meaning |
 |---|---|
 | `effects` | An effect or perk on any card (Pokémon, trainer, item, finish effects) becomes another. Its value is the new effect's, from data, at the card's rarity. `null` takes it off. Two effects that become the same one count once. |
-| `cards` | A trainer, item or meta card becomes another, with that card's effects. |
+| `cards` | A trainer, item or meta card becomes another of the same kind, with that card's effects. A target of another kind is ignored. |
 | `boosters` | An unopened booster becomes another. |
 
-All remap files are merged; a later one wins for the same id. Chains are followed (`a` to `b`, `b` to `c`), so a target may be another retired id; otherwise it must exist. Cards and boosters change as they load (an inventory, a chest, a binder, a collection) and are saved changed; effects count with their new id at once. To only weaken an effect, change its `value` and `cap` instead: values come from data, so every card follows.
+All remap files are merged; a later one wins for the same id. Chains are followed (`a` to `b`, `b` to `c`), so a target may be another retired id; otherwise it must exist. An entry with an unknown target, or one that loops, is reported and left out. Cards and boosters change as they load (an inventory, a chest, a binder, a collection) and are saved changed; a finish's effects are remapped when read. Effects count with their new id at once. To only weaken an effect, change its `value` and `cap` instead: values come from data, so every card follows.
 
 ## Selectors
 

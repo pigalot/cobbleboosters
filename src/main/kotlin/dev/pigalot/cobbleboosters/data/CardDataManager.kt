@@ -6,6 +6,7 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import dev.pigalot.cobbleboosters.CobbleBoosters
 import dev.pigalot.cobbleboosters.card.CardRoller
+import dev.pigalot.cobbleboosters.config.ModConfig
 import dev.pigalot.cobbleboosters.economy.EconomyData
 import dev.pigalot.cobbleboosters.economy.EconomySyncPayload
 import dev.pigalot.cobbleboosters.effect.EffectTypes
@@ -87,6 +88,7 @@ object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(
             itemExists = BuiltInRegistries.ITEM::containsKey,
             remapJson = read("remap"),
             legacyJson = read("legacy"),
+            binderTiers = ModConfig.current.binderTiers.keys,
         )
 
         val settings = read("economy")[parseId("default")]

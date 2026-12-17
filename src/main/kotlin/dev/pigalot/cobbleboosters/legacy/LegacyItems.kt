@@ -26,7 +26,7 @@ object LegacyItems {
     const val CARDS = "cobblemon-cards"
     const val PLUS = "cobblecards_plus"
 
-    /** Every item Cobblemon Cards (1.x) and Cards Plus registered, blocks' items included. */
+    /** Every item Cobblemon Cards (2.1) and Cards Plus registered, blocks' items included. */
     private val CARDS_ITEMS = listOf(
         "booster_pack", "card", "card_dex", "card_dust", "card_dust_pouch", "card_structure_disk", "champion_ribbon",
         "leather_binder", "iron_binder", "gold_binder", "diamond_binder", "netherite_binder", "master_album",
@@ -39,6 +39,7 @@ object LegacyItems {
         "dragon", "steel", "fairy", "dark", "normal",
     ).map { "booster_pack_$it" }
     private val PLUS_ITEMS = listOf("card_pack")
+    private val SINGLE = setOf("master_album", "card_dex", "instant_dex", "card_structure_disk")
 
     /** Cobblemon Cards' data components, read back as plain data. */
     var cardData: DataComponentType<Dynamic<*>>? = null
@@ -71,9 +72,20 @@ object LegacyItems {
         binderContents = stacks("binder_contents")
         customBoosterData = stacks("custom_booster_data")
 
-        val items = CARDS_ITEMS.map { ResourceLocation.fromNamespaceAndPath(CARDS, it) } +
-            if (FabricLoader.getInstance().isModLoaded(PLUS)) emptyList() else PLUS_ITEMS.map { ResourceLocation.fromNamespaceAndPath(PLUS, it) }
-        items.forEach { Registry.register(BuiltInRegistries.ITEM, it, LegacyItem(Item.Properties())) }
+        // Same stack sizes as Cobblemon Cards had: one-of-a-kind items don't stack.
+        for (path in CARDS_ITEMS) {
+            val props = Item.Properties().stacksTo(
+                when {
+                    path == "card" || path.endsWith("binder") || path in SINGLE -> 1
+                    path == "god_pack_ticket" -> 16
+                    else -> 64
+                },
+            )
+            if (path == "netherite_binder") props.fireResistant()
+            Registry.register(BuiltInRegistries.ITEM, ResourceLocation.fromNamespaceAndPath(CARDS, path), LegacyItem(props))
+        }
+        // Cards Plus can't be installed without Cobblemon Cards, so its pack is registered here too.
+        PLUS_ITEMS.forEach { Registry.register(BuiltInRegistries.ITEM, ResourceLocation.fromNamespaceAndPath(PLUS, it), LegacyItem(Item.Properties())) }
         CobbleBoosters.LOGGER.info("Cobblemon Cards isn't installed: its items will be converted to CobbleBoosters items")
     }
 }

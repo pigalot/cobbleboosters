@@ -27,6 +27,7 @@ import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModItems
 import io.wispforest.accessories.api.AccessoriesCapability
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents
 import net.minecraft.core.NonNullList
 import net.minecraft.core.component.DataComponents
 import net.minecraft.core.registries.BuiltInRegistries
@@ -53,28 +54,37 @@ object LegacyConverter {
 
     /** Old card form suffixes, longest first (`charizard_mega_x` before `_mega`). */
     private val DEFAULT_FORMS = linkedMapOf(
+        "paldean_combat" to "paldeacombat",
+        "paldean_blaze" to "paldeablaze",
+        "paldean_aqua" to "paldeaaqua",
         "mega_x" to "megax",
         "mega_y" to "megay",
         "alolan" to "alola",
         "galarian" to "galar",
         "hisuian" to "hisui",
         "paldean" to "paldea",
-        "mega" to "mega"
+        "mega" to "mega",
     )
+
+    /**
+     * What a conversion gives besides the replacement item: dust for the player's balance and more items. Applied only
+     * once the replacement is in place, so a slot that refuses it costs nothing.
+     */
+    class Gains {
+        var dust = 0L
+        val items = mutableListOf<ItemStack>()
+    }
 
     fun register() {
         if (!LegacyItems.active) return
+        // Worn accessories aren't ticked like inventory items: check everything once when a player joins.
+        ServerPlayConnectionEvents.JOIN.register { handler, _, _ -> queue(handler.player) }
         ServerTickEvents.END_SERVER_TICK.register { server ->
             for (player in server.playerList.players) {
                 val inventory = player.uuid in queued
                 val container = player.containerMenu !== player.inventoryMenu && TickSpread.isTurn(player, server.tickCount, CONTAINER_CHECK_TICKS)
-                if (!inventory && !container) continue
-                try {
-                    if (inventory) convertPlayer(player)
-                    if (container) convertOpenContainer(player)
-                } catch (e: Exception) {
-                    CobbleBoosters.LOGGER.warn("Converting Cobblemon Cards items for {} failed: {}", player.scoreboardName, e.toString())
-                }
+                if (inventory) convertPlayer(player)
+                if (container) convertOpenContainer(player)
             }
             queued.clear()
         }
@@ -88,101 +98,183 @@ object LegacyConverter {
 
     /** Converts the legacy items in [player]'s inventory and worn accessories. */
     fun convertPlayer(player: ServerPlayer) {
-        val extra = mutableListOf<ItemStack>()
-        val inv = player.inventory
-        for (i in 0 until inv.containerSize) {
-            val stack = inv.getItem(i)
-            if (isLegacy(stack)) convert(stack, player, extra)?.let { inv.setItem(i, it) }
-        }
-        AccessoriesCapability.get(player)?.containers?.values?.forEach { c ->
-            val items = c.accessories
-            for (i in 0 until items.containerSize) {
-                val stack = items.getItem(i)
-                if (isLegacy(stack)) convert(stack, player, extra)?.let { items.setItem(i, it) }
+        val gains = Gains()
+        try {
+            val inv = player.inventory
+            for (i in 0 until inv.containerSize) {
+                replace(inv.getItem(i), player, gains) {
+                    inv.setItem(i, it)
+                    true
+                }
             }
-        }
-        deliver(player, extra)
-    }
-
-    /** Converts legacy items in the container [player] has open (chests, shulker boxes, other mods' storage). */
-    fun convertOpenContainer(player: ServerPlayer) {
-        val extra = mutableListOf<ItemStack>()
-        for (slot in player.containerMenu.slots) {
-            if (slot.container === player.inventory) continue
-            val stack = slot.item
-            if (isLegacy(stack)) convert(stack, player, extra)?.let { slot.set(it) }
-        }
-        deliver(player, extra)
-    }
-
-    /** Overflow goes to the player's collection when it can (no auto-dust), else their inventory. */
-    private fun deliver(player: ServerPlayer, extra: List<ItemStack>) {
-        for (stack in extra) {
-            val left = if (CollectionService.personalEnabled()) CollectionService.store(player, stack, team = false, autoDust = false) else stack
-            if (!left.isEmpty) player.giveOrDrop(left)
+            AccessoriesCapability.get(player)?.containers?.values?.forEach { c ->
+                val items = c.accessories
+                for (i in 0 until items.containerSize) {
+                    replace(items.getItem(i), player, gains) {
+                        items.setItem(i, it)
+                        true
+                    }
+                }
+            }
+        } finally {
+            apply(player, gains)
         }
     }
 
     /**
-     * What legacy [stack] becomes (EMPTY for dust paid into the wallet), adding any further items to [extra]; null if
-     * the mapping doesn't cover it (the item is left as it is).
+     * Converts legacy items in the container [player] has open (chests, shulker boxes, other mods' storage). A slot
+     * that can't be taken from, or doesn't keep what is put in it (a filter or display slot), is left alone.
      */
-    fun convert(stack: ItemStack, player: ServerPlayer?, extra: MutableList<ItemStack>, random: Random = Random.Default): ItemStack? {
+    fun convertOpenContainer(player: ServerPlayer) {
+        val gains = Gains()
+        try {
+            for (slot in player.containerMenu.slots) {
+                if (slot.container === player.inventory || !slot.mayPickup(player)) continue
+                replace(slot.item, player, gains) { out ->
+                    slot.set(out)
+                    slot.setChanged()
+                    ItemStack.matches(slot.item, out)
+                }
+            }
+        } finally {
+            apply(player, gains)
+        }
+    }
+
+    /** Converts [stack] if it is legacy and puts the result with [put]; its gains count only if [put] worked. */
+    private fun replace(stack: ItemStack, player: ServerPlayer, gains: Gains, put: (ItemStack) -> Boolean) {
+        if (!isLegacy(stack)) return
+        val mine = Gains()
+        val out = try {
+            convert(stack, mine) ?: return
+        } catch (e: Exception) {
+            CobbleBoosters.LOGGER.warn("Couldn't convert {} for {}: {}", stack, player.scoreboardName, e.toString())
+            return
+        }
+        if (put(out)) {
+            gains.dust += mine.dust
+            gains.items += mine.items
+        }
+    }
+
+    /** Pays the dust, and puts the items in the player's collection when it can (no auto-dust), else their inventory. */
+    private fun apply(player: ServerPlayer, gains: Gains) {
+        if (gains.dust > 0) {
+            EconomyService.addDust(player, gains.dust)
+            EconomyService.sendWallet(player, Component.translatable("message.cobbleboosters.legacy.dust", gains.dust))
+        }
+        val left = mutableListOf<ItemStack>()
+        for (stack in gains.items) {
+            val rest = if (CollectionService.personalEnabled()) CollectionService.store(player, stack, team = false, autoDust = false) else stack
+            if (!rest.isEmpty) left += rest
+        }
+        // Many cards (a big album) go into binders rather than spilling on the ground.
+        val cards = left.filter { BinderMenu.isCard(it) }
+        val tier = BinderTiers.all().last()
+        cards.chunked(tier.pockets.coerceAtLeast(1)).forEach { chunk ->
+            if (chunk.size == 1) {
+                player.giveOrDrop(chunk[0])
+            } else {
+                player.giveOrDrop(binderOf(tier.id, chunk))
+            }
+        }
+        (left - cards.toSet()).forEach { player.giveOrDrop(it) }
+    }
+
+    /**
+     * What legacy [stack] becomes (EMPTY if it is all paid out as dust or items), adding dust and further items to
+     * [gains]; null if the mapping doesn't cover it (the item is left as it is).
+     */
+    fun convert(stack: ItemStack, gains: Gains, random: Random = Random.Default): ItemStack? {
         val data = CardDataManager.data
         val mapping = data.legacy
         val id = BuiltInRegistries.ITEM.getKey(stack.item)
         val target = mapping.items[id] ?: return null
-        return when (target) {
+        // Whatever the item was, cards stored on it (an old binder, or a cabinet item made from a master album) are kept.
+        val contents = if (target is LegacyMapping.Target.Binder) emptyList() else oldContents(stack, gains, random)
+        val out: ItemStack = when (target) {
             is LegacyMapping.Target.Item -> {
                 val item = BuiltInRegistries.ITEM.get(target.item)
-                if (item == Items.AIR) null else ItemStack(item, (stack.count * target.count).coerceAtMost(item.defaultMaxStackSize))
+                if (item == Items.AIR) return null
+                split(ItemStack(item, stack.count * target.count), gains)
             }
-            is LegacyMapping.Target.Booster -> customBooster(stack, player, extra, random) ?: BoosterPackItem.stack(target.booster, stack.count)
+            is LegacyMapping.Target.Booster -> customBooster(stack, gains, random) ?: split(BoosterPackItem.stack(target.booster, stack.count), gains)
             is LegacyMapping.Target.Pack -> {
                 val pack = (stack.get(DataComponents.CUSTOM_DATA)?.copyTag()?.getString("cardsplus_pack") ?: "").ifEmpty { null }
                 val booster = pack?.let { mapping.packs[it] } ?: target.fallback ?: return null
-                BoosterPackItem.stack(booster, stack.count)
+                split(BoosterPackItem.stack(booster, stack.count), gains)
             }
-            is LegacyMapping.Target.MetaCard -> TrainerCardItem.create(target.card, CustomCardKind.META)?.also { it.count = stack.count }
+            is LegacyMapping.Target.MetaCard -> TrainerCardItem.create(target.card, CustomCardKind.META)?.let { split(it.copyWithCount(stack.count), gains) }
+                ?: return null
             is LegacyMapping.Target.Dust -> {
-                if (player == null) return null
-                EconomyService.addDust(player, target.amount.toLong() * stack.count)
-                EconomyService.sendWallet(player, Component.translatable("message.cobbleboosters.legacy.dust", target.amount * stack.count))
+                gains.dust += target.amount.toLong() * stack.count
                 ItemStack.EMPTY
             }
-            is LegacyMapping.Target.Card -> card(stack, data, random)
-            is LegacyMapping.Target.Binder -> binder(stack, target.tier, player, extra, random)
+            is LegacyMapping.Target.Card -> each(stack, gains) { card(stack, data, random) } ?: return null
+            is LegacyMapping.Target.Binder -> each(stack, gains) { binder(stack, target.tier, gains, random) } ?: return null
         }
+        gains.items += contents
+        return out
+    }
+
+    /** [make] for each item of a stack of one-of-a-kind items (old stand-ins could stack): the first kept, the rest to [gains]. */
+    private fun each(stack: ItemStack, gains: Gains, make: () -> ItemStack?): ItemStack? {
+        val first = make() ?: return null
+        repeat(stack.count - 1) { make()?.let { gains.items += it } }
+        return first
+    }
+
+    /** [stack] cut to its item's stack size; the rest goes to [gains]. */
+    private fun split(stack: ItemStack, gains: Gains): ItemStack {
+        val max = stack.maxStackSize
+        if (stack.count <= max) return stack
+        var rest = stack.count - max
+        while (rest > 0) {
+            val n = minOf(rest, max)
+            gains.items += stack.copyWithCount(n)
+            rest -= n
+        }
+        return stack.copyWithCount(max)
+    }
+
+    /** Cards stored on an old item, converted: its `binder_contents`, or a vanilla container component (older binders). */
+    private fun oldContents(stack: ItemStack, gains: Gains, random: Random): List<ItemStack> {
+        val raw = LegacyItems.binderContents?.let { stack.get(it) }
+            ?: stack.get(DataComponents.CONTAINER)?.nonEmptyItems()?.toList()
+            ?: return emptyList()
+        // A card that can't be converted stays as it is (an "Old Card"), so nothing is lost.
+        return raw.filter { !it.isEmpty }.map { c -> if (isLegacy(c)) convert(c.copy(), gains, random) ?: c.copy() else c.copy() }.filter { !it.isEmpty }
     }
 
     /** An old custom booster (a fixed list of cards) opens into its cards, converted. */
-    private fun customBooster(stack: ItemStack, player: ServerPlayer?, extra: MutableList<ItemStack>, random: Random): ItemStack? {
+    private fun customBooster(stack: ItemStack, gains: Gains, random: Random): ItemStack? {
         val contents = LegacyItems.customBoosterData?.let { stack.get(it) }?.takeIf { it.isNotEmpty() } ?: return null
         repeat(stack.count) {
-            for (c in contents) extra += (if (isLegacy(c)) convert(c.copy(), player, extra, random) else c.copy()) ?: c.copy()
+            for (c in contents) {
+                if (c.isEmpty) continue
+                val out = if (isLegacy(c)) convert(c.copy(), gains, random) ?: c.copy() else c.copy()
+                if (!out.isEmpty) gains.items += out
+            }
         }
         return ItemStack.EMPTY
     }
 
-    /** An old binder becomes one of ours of [tier], its cards in the pockets; cards that don't fit go to [extra]. */
-    private fun binder(stack: ItemStack, tier: String, player: ServerPlayer?, extra: MutableList<ItemStack>, random: Random): ItemStack {
+    /** An old binder becomes one of ours of [tier], its cards in the pockets; cards that don't fit go to [gains]. */
+    private fun binder(stack: ItemStack, tier: String, gains: Gains, random: Random): ItemStack {
         val info = BinderTiers.get(tier)
-        val old = LegacyItems.binderContents?.let { stack.get(it) }.orEmpty()
-        val cards = old.filter {
-            !it.isEmpty
-        }.mapNotNull { c -> if (isLegacy(c)) convert(c.copy(), player, extra, random) else c.copy() }.filter { !it.isEmpty }
+        val cards = oldContents(stack, gains, random)
+        val pockets = cards.filter { BinderMenu.isCard(it) }.take(info.pockets)
+        val trainers = cards.filter { BinderMenu.isTrainerCard(it) }.take(info.trainerSlots)
+        gains.items += cards.filter { c -> pockets.none { it === c } && trainers.none { it === c } }
+        return binderOf(info.id, pockets, trainers)
+    }
+
+    private fun binderOf(tier: String, pockets: List<ItemStack>, trainers: List<ItemStack> = emptyList()): ItemStack {
         val items = NonNullList.withSize(BinderMenu.STORAGE, ItemStack.EMPTY)
-        var pocket = 0
-        var trainer = 0
-        for (c in cards) {
-            when {
-                BinderMenu.isCard(c) && pocket < info.pockets -> items[BinderMenu.POCKET_START + pocket++] = c
-                BinderMenu.isTrainerCard(c) && trainer < info.trainerSlots -> items[BinderMenu.TRAINER_START + trainer++] = c
-                else -> extra += c
-            }
-        }
+        pockets.forEachIndexed { i, c -> items[BinderMenu.POCKET_START + i] = c }
+        trainers.forEachIndexed { i, c -> items[BinderMenu.TRAINER_START + i] = c }
         return ItemStack(ModItems.BINDER).also {
-            it.set(ModComponents.BINDER_TIER, info.id)
+            it.set(ModComponents.BINDER_TIER, tier)
             it.set(ModComponents.BINDER_CONTENTS, ItemContainerContents.fromItems(items))
         }
     }
@@ -196,15 +288,17 @@ object LegacyConverter {
         mapping.customCards[pokemonId]?.let { return TrainerCardItem.create(it) }
         val (species, form) = species(pokemonId, mapping) ?: return null
         val info = PokemonCardItem.speciesInfo(species)
-        val rarity = mapping.rarities[dyn.get("rarity").asString("")]
+        val rarity = mapping.rarities[dyn.get("rarity").asString("").lowercase()]
             ?: CardDataManager.roller.rollRarity(info, random)?.id
             ?: return null
         val rarityDef = data.raritiesById[rarity] ?: return null
 
         // Effects: the card's stats, then Cards Plus buffs, mapped to ours; topped up to the rarity's number of rolls.
         val effects = mutableListOf<ResourceLocation>()
-        for (key in listOf("stat", "trainer_stat")) {
-            val stat = dyn.get(key).asString("").ifEmpty { null } ?: continue
+        // A stat whose value is 0 is dead (Cards Plus zeroes it when a card has buffs; cosmetic cards have none).
+        for ((key, value) in listOf("stat" to "stat_value", "trainer_stat" to "trainer_stat_value")) {
+            val stat = dyn.get(key).asString("").lowercase().ifEmpty { null } ?: continue
+            if (dyn.get(value).asDouble(0.0) == 0.0) continue
             mapping.stats[stat]?.let { effects += it }
         }
         for (buff in plusBuffs(stack)) {
@@ -230,17 +324,31 @@ object LegacyConverter {
         }
     }
 
-    /** The species and form an old card id names: `vulpix`, `vulpix_alolan`, `charizard_mega_x`, `unown_a`, `mr_mime`. */
+    /**
+     * The species and form an old card id names: `vulpix`, `vulpix_alolan`, `charizard_mega_x`, `unown_a`, and names
+     * as Cobblemon Cards stored them (`mr. mime`, `farfetch'd`, `iron leaves`).
+     */
     fun species(pokemonId: String, mapping: LegacyMapping): Pair<Species, String?>? {
-        val id = pokemonId.lowercase().substringAfter(':')
-        fun find(name: String): Species? =
-            PokemonSpecies.getByName(name) ?: PokemonSpecies.getByName(name.replace("_", "")) ?: PokemonSpecies.getByName(name.replace("_", "-"))
+        val id = pokemonId.lowercase().trim()
+        fun find(name: String): Species? {
+            for (candidate in listOf(
+                name,
+                name.replace(Regex("[ .'’:\\-]"), ""),
+                name.replace(Regex("[ .'’:\\-_]"), ""),
+                name.replace(Regex("[ .'’:\\-]+"), "_")
+            )) {
+                val clean = candidate.filter { it in 'a'..'z' || it in '0'..'9' || it == '_' || it == '-' }
+                if (clean.isEmpty()) continue
+                PokemonSpecies.getByIdentifier(ResourceLocation.fromNamespaceAndPath("cobblemon", clean))?.let { return it }
+            }
+            return null
+        }
         find(id)?.let { return it to null }
-        val forms = mapping.forms.ifEmpty { DEFAULT_FORMS }
-        for ((suffix, form) in forms) {
+        val forms = DEFAULT_FORMS + mapping.forms
+        for ((suffix, form) in forms.entries.sortedByDescending { it.key.length }) {
             if (id.endsWith("_$suffix")) find(id.removeSuffix("_$suffix"))?.let { return it to form }
         }
-        // Anything else after the last underscore (Unown letters): the species, base form.
+        // Anything else after the last underscore (Unown letters, Gigantamax): the species, base form.
         return find(id.substringBeforeLast('_'))?.let { it to null }
     }
 
@@ -253,13 +361,21 @@ object LegacyConverter {
 
     /** Our effect for a Cards Plus buff: the potion or attribute effect with that id. */
     private fun matchBuff(buff: String, data: CardDataSet): ResourceLocation? {
-        val parts = buff.split('|')
+        val parts = buff.split('|').map { it.trim() }
         if (parts.size < 2) return null
         val target = ResourceLocation.tryParse(parts[1]) ?: return null
         fun EffectDefinition.param(key: String) = params.get(key)?.asString?.let(ResourceLocation::tryParse)
-        val match = when (parts[0]) {
-            "effect" -> data.effects.values.firstOrNull { it.type == EffectTypes.MOB_EFFECT && !it.curse && it.param("effect") == target }
-            "attribute" -> data.effects.values.firstOrNull { it.type == EffectTypes.ATTRIBUTE && !it.curse && it.param("attribute") == target }
+        val match = when (parts[0].lowercase()) {
+            "effect" -> data.effects.values.sortedBy { it.id.toString() }.firstOrNull {
+                it.type == EffectTypes.MOB_EFFECT &&
+                    !it.curse &&
+                    it.param("effect") == target
+            }
+            "attribute" -> data.effects.values.sortedBy { it.id.toString() }.firstOrNull {
+                it.type == EffectTypes.ATTRIBUTE &&
+                    !it.curse &&
+                    it.param("attribute") == target
+            }
             else -> null
         }
         return match?.id

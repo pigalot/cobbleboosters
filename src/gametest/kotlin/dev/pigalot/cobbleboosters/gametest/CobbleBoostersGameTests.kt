@@ -1036,32 +1036,39 @@ class CobbleBoostersGameTests : FabricGameTest {
             )
         }
         old.set(DataComponents.CUSTOM_DATA, CustomData.of(CompoundTag().also { it.put("cardsplus", buffs) }))
-        val extra = mutableListOf<ItemStack>()
-        val card = convert.convert(old, player, extra)!!
+        val gains = LegacyConverter.Gains()
+        val card = convert.convert(old, gains)!!
         val data = card.get(ModComponents.CARD)
         val status = CardStatus.of(card)
 
-        // A leather binder with two old cards; a pouch of dust; a Cards Plus fire pack; something with no mapping.
+        // A leather binder with two old cards (one named as Cards stored it) and one that can't convert; a pouch of
+        // dust; a Cards Plus fire pack; two old cards in one stack; something with no mapping.
         val binder = legacyStack("leather_binder").also {
             it.set(
                 LegacyItems.binderContents!!,
                 listOf(
                     oldCard("""{"pokemon_id": "pikachu", "is_shiny": false, "rarity": "common", "stat": "luck", "stat_value": 0.1, "grade": 0}"""),
-                    oldCard("""{"pokemon_id": "mr_mime", "is_shiny": false, "rarity": "rare", "stat": "armor", "stat_value": 0.1, "grade": 0}""")
-                )
+                    oldCard("""{"pokemon_id": "mr. mime", "is_shiny": false, "rarity": "rare", "stat": "armor", "stat_value": 0.1, "grade": 0}"""),
+                    oldCard("""{"pokemon_id": "missingno", "is_shiny": false, "rarity": "rare", "stat": "armor", "stat_value": 0.0, "grade": 0}"""),
+                ),
             )
         }
-        val newBinder = convert.convert(binder, player, extra)!!
+        val binderGains = LegacyConverter.Gains()
+        val newBinder = convert.convert(binder, binderGains)!!
         val inBinder = BinderMenu.contents(newBinder).mapNotNull { it.get(ModComponents.CARD)?.species?.path }
-        val wallet = CollectionStore.get(helper.level.server).wallet(player.uuid)
-        val dustBefore = wallet.dust
-        val pouch = convert.convert(legacyStack("card_dust_pouch").also { it.count = 2 }, player, extra)
-        val dustGained = wallet.dust - dustBefore
+        val keptOld = binderGains.items.count { convert.isLegacy(it) }
+        val pouchGains = LegacyConverter.Gains()
+        val pouch = convert.convert(legacyStack("card_dust_pouch").also { it.count = 2 }, pouchGains)
         val pack = legacyStack("card_pack", "cobblecards_plus").also {
             it.set(DataComponents.CUSTOM_DATA, CustomData.of(CompoundTag().also { t -> t.putString("cardsplus_pack", "fire_pack") }))
         }
-        val booster = convert.convert(pack, player, extra)
-        val unmapped = convert.convert(legacyStack("champion_ribbon"), player, extra)
+        val booster = convert.convert(pack, gains)
+        val pairGains = LegacyConverter.Gains()
+        val pair = convert.convert(
+            oldCard("""{"pokemon_id": "eevee", "is_shiny": false, "rarity": "common", "stat": "luck", "stat_value": 0.1, "grade": 0}""").copyWithCount(2),
+            pairGains
+        )
+        val unmapped = convert.convert(legacyStack("champion_ribbon"), gains)
 
         // In the inventory, conversion happens by itself.
         player.inventory.setItem(
@@ -1080,7 +1087,11 @@ class CobbleBoostersGameTests : FabricGameTest {
         ) { "converted effects: ${data.effects}" }
         helper.check(status.shiny && status.grade == 3 && status.foil == "cobbleboosters:holo") { "converted status: $status" }
         helper.check(inBinder == listOf("pikachu", "mrmime")) { "binder cards: $inBinder" }
-        helper.check(pouch != null && pouch.isEmpty && dustGained == 18L) { "2 pouches gave $dustGained dust" }
+        helper.check(keptOld == 1) { "an old card that can't convert should be kept, not lost: $keptOld kept" }
+        helper.check(pouch != null && pouch.isEmpty && pouchGains.dust == 18L) { "2 pouches gave ${pouchGains.dust} dust" }
+        helper.check(pair?.get(ModComponents.CARD) != null && pairGains.items.size == 1) {
+            "a stack of 2 old cards gave ${pair?.count} + ${pairGains.items.size}"
+        }
         helper.check(booster?.get(ModComponents.BOOSTER) == parseId("type_fire")) { "Cards Plus fire pack became ${booster?.get(ModComponents.BOOSTER)}" }
         helper.check(unmapped == null) { "an unmapped item was converted" }
         helper.check(inInventory == "eevee") { "a card in the inventory wasn't converted: $inInventory" }

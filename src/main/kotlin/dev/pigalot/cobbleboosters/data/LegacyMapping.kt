@@ -58,6 +58,8 @@ data class LegacyMapping(
             effectIds: Set<ResourceLocation>,
             boosterIds: Set<ResourceLocation>,
             errors: MutableList<String>,
+            itemExists: (ResourceLocation) -> Boolean = { true },
+            binderTiers: Set<String>? = null,
         ): LegacyMapping {
             val items = linkedMapOf<ResourceLocation, Target>()
             val rarities = linkedMapOf<String, ResourceLocation>()
@@ -69,42 +71,57 @@ data class LegacyMapping(
             var holo: ResourceLocation? = null
             var fill = true
             for ((file, o) in files) {
-                fun bad(what: String) {
-                    errors += "legacy $file: $what"
-                }
-                fun checked(key: String, id: String, known: Set<ResourceLocation>): ResourceLocation? =
-                    parseId(id).takeIf { it in known } ?: null.also { bad("$key: unknown $id") }
-
-                o.getAsJsonObject("items")?.entrySet()?.forEach { (k, v) ->
-                    val old = ResourceLocation.tryParse(k) ?: return@forEach bad("items: bad id $k")
-                    try {
-                        val t = v.asJsonObject
-                        items[old] = when {
-                            t.has("booster") -> Target.Booster(checked("items.$k", t.get("booster").asString, boosterIds) ?: return@forEach)
-                            t.has("pack") -> Target.Pack(t.get("pack").takeIf { !it.isJsonNull }?.asString?.let { checked("items.$k", it, boosterIds) })
-                            t.has("meta_card") -> Target.MetaCard(parseId(t.get("meta_card").asString))
-                            t.has("binder") -> Target.Binder(t.get("binder").asString)
-                            t.has("dust") -> Target.Dust(t.get("dust").asInt.coerceAtLeast(0))
-                            t.has("card") -> Target.Card
-                            t.has("item") -> Target.Item(parseId(t.get("item").asString), (t.get("count")?.asInt ?: 1).coerceIn(1, 64))
-                            else -> return@forEach bad("items.$k: needs one of item, booster, pack, meta_card, binder, dust, card")
-                        }
-                    } catch (e: Exception) {
-                        bad("items.$k: ${e.message}")
+                try {
+                    fun bad(what: String) {
+                        errors += "legacy $file: $what"
                     }
+                    fun checked(key: String, id: String, known: Set<ResourceLocation>): ResourceLocation? =
+                        parseId(id).takeIf { it in known } ?: null.also { bad("$key: unknown $id") }
+
+                    o.getAsJsonObject("items")?.entrySet()?.forEach { (k, v) ->
+                        val old = ResourceLocation.tryParse(k) ?: return@forEach bad("items: bad id $k")
+                        try {
+                            val t = v.asJsonObject
+                            items[old] = when {
+                                t.has("booster") -> Target.Booster(checked("items.$k", t.get("booster").asString, boosterIds) ?: return@forEach)
+                                t.has("pack") -> Target.Pack(t.get("pack").takeIf { !it.isJsonNull }?.asString?.let { checked("items.$k", it, boosterIds) })
+                                t.has("meta_card") -> Target.MetaCard(parseId(t.get("meta_card").asString))
+                                t.has("binder") -> Target.Binder(
+                                    t.get("binder").asString.also { tier ->
+                                        if (binderTiers != null &&
+                                            tier !in binderTiers
+                                        ) {
+                                            return@forEach bad("items.$k: unknown binder tier $tier")
+                                        }
+                                    },
+                                )
+                                t.has("dust") -> Target.Dust(t.get("dust").asInt.coerceAtLeast(0))
+                                t.has("card") -> Target.Card
+                                t.has("item") -> Target.Item(
+                                    parseId(t.get("item").asString).also { item -> if (!itemExists(item)) return@forEach bad("items.$k: unknown item $item") },
+                                    (t.get("count")?.asInt ?: 1).coerceIn(1, 64),
+                                )
+                                else -> return@forEach bad("items.$k: needs one of item, booster, pack, meta_card, binder, dust, card")
+                            }
+                        } catch (e: Exception) {
+                            bad("items.$k: ${e.message}")
+                        }
+                    }
+                    o.getAsJsonObject("rarities")?.entrySet()?.forEach { (k, v) -> checked("rarities.$k", v.asString, rarityIds)?.let { rarities[k] = it } }
+                    o.getAsJsonObject("stats")?.entrySet()?.forEach { (k, v) ->
+                        if (v.isJsonNull) stats[k] = null else checked("stats.$k", v.asString, effectIds)?.let { stats[k] = it }
+                    }
+                    o.getAsJsonObject("buffs")?.entrySet()?.forEach { (k, v) ->
+                        if (v.isJsonNull) buffs[k] = null else checked("buffs.$k", v.asString, effectIds)?.let { buffs[k] = it }
+                    }
+                    o.getAsJsonObject("packs")?.entrySet()?.forEach { (k, v) -> checked("packs.$k", v.asString, boosterIds)?.let { packs[k] = it } }
+                    o.getAsJsonObject("custom_cards")?.entrySet()?.forEach { (k, v) -> customCards[k] = parseId(v.asString) }
+                    o.getAsJsonObject("forms")?.entrySet()?.forEach { (k, v) -> forms[k] = v.asString }
+                    if (o.has("holo_finish")) holo = o.get("holo_finish").takeIf { !it.isJsonNull }?.asString?.let(::parseId)
+                    if (o.has("fill_effects")) fill = o.get("fill_effects").asBoolean
+                } catch (e: Exception) {
+                    errors += "legacy $file: ${e.message}"
                 }
-                o.getAsJsonObject("rarities")?.entrySet()?.forEach { (k, v) -> checked("rarities.$k", v.asString, rarityIds)?.let { rarities[k] = it } }
-                o.getAsJsonObject("stats")?.entrySet()?.forEach { (k, v) ->
-                    if (v.isJsonNull) stats[k] = null else checked("stats.$k", v.asString, effectIds)?.let { stats[k] = it }
-                }
-                o.getAsJsonObject("buffs")?.entrySet()?.forEach { (k, v) ->
-                    if (v.isJsonNull) buffs[k] = null else checked("buffs.$k", v.asString, effectIds)?.let { buffs[k] = it }
-                }
-                o.getAsJsonObject("packs")?.entrySet()?.forEach { (k, v) -> checked("packs.$k", v.asString, boosterIds)?.let { packs[k] = it } }
-                o.getAsJsonObject("custom_cards")?.entrySet()?.forEach { (k, v) -> customCards[k] = parseId(v.asString) }
-                o.getAsJsonObject("forms")?.entrySet()?.forEach { (k, v) -> forms[k] = v.asString }
-                if (o.has("holo_finish")) holo = o.get("holo_finish").takeIf { !it.isJsonNull }?.asString?.let(::parseId)
-                if (o.has("fill_effects")) fill = o.get("fill_effects").asBoolean
             }
             return LegacyMapping(items, rarities, stats, buffs, packs, customCards, forms, holo, fill)
         }

@@ -5,7 +5,6 @@ import dev.pigalot.cobbleboosters.data.Remap
 import dev.pigalot.cobbleboosters.data.parseId
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /** Remap files: retired ids and what they became. */
@@ -41,8 +40,10 @@ class RemapTest {
             errors = errors,
         )
         assertEquals(parseId("card_drop_luck"), r.effect(parseId("x")))
-        assertTrue(r.effect(parseId("loop1")) in setOf(parseId("loop1"), parseId("loop2")))
-        assertEquals(3, errors.size, errors.toString())
+        // A loop is dropped: both its ids stay as they are.
+        assertEquals(parseId("loop1"), r.effect(parseId("loop1")))
+        assertEquals(parseId("loop2"), r.effect(parseId("loop2")))
+        assertEquals(5, errors.size, errors.toString())
         assertEquals(parseId("typo"), r.effect(parseId("typo")))
     }
 }

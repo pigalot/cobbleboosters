@@ -39,8 +39,20 @@ data class Remap(
     companion object {
         val EMPTY = Remap()
 
+        /** Whether following [map] from [id] comes back round. */
+        private fun loops(map: Map<ResourceLocation, ResourceLocation?>, id: ResourceLocation): Boolean {
+            val seen = mutableSetOf(id)
+            var current = map[id] ?: return false
+            while (current in map) {
+                if (!seen.add(current)) return true
+                current = map[current] ?: return false
+            }
+            return false
+        }
+
         /** Follows [map] from [id] until an id with no entry; a loop stops where it would repeat. */
         private fun follow(map: Map<ResourceLocation, ResourceLocation?>, id: ResourceLocation): ResourceLocation? {
+            if (id !in map) return id
             var current: ResourceLocation = id
             val seen = mutableSetOf(id)
             while (current in map) {
@@ -66,26 +78,36 @@ data class Remap(
             val from = mutableMapOf<Pair<String, ResourceLocation>, ResourceLocation>()
             for ((file, o) in files) {
                 for ((key, into) in raw) {
-                    o.getAsJsonObject(key)?.entrySet()?.forEach { (k, v) ->
-                        val source = parseId(k)
-                        if (v.isJsonNull && key != "effects") {
-                            errors += "remap $file: $key.$k can't be null"
-                            return@forEach
+                    try {
+                        o.getAsJsonObject(key)?.entrySet()?.forEach { (k, v) ->
+                            val source = parseId(k)
+                            if (v.isJsonNull && key != "effects") {
+                                errors += "remap $file: $key.$k can't be null"
+                                return@forEach
+                            }
+                            into[source] = if (v.isJsonNull) null else parseId(v.asString)
+                            from[key to source] = file
                         }
-                        into[source] = if (v.isJsonNull) null else parseId(v.asString)
-                        from[key to source] = file
+                    } catch (e: Exception) {
+                        errors += "remap $file: $key: ${e.message}"
                     }
                 }
             }
-            // A target must exist, or be retired itself (a chain).
+            // A target must exist, or be retired itself (a chain); a chain must end. Repeated until nothing changes, as
+            // dropping one entry can break a chain through it.
             val known = mapOf("effects" to effectIds, "cards" to cardIds, "boosters" to boosterIds)
             for ((key, map) in raw) {
-                val ids = known[key] ?: continue
-                map.entries.removeIf { (source, target) ->
-                    (target != null && target !in ids && target !in map).also { bad ->
-                        if (bad) errors += "remap ${from[key to source]}: $key.${source.path}: unknown $target"
+                val ids = known[key]
+                do {
+                    val bad = map.entries.firstOrNull { (source, target) ->
+                        (target != null && ids != null && target !in ids && target !in map) || loops(map, source)
                     }
-                }
+                    if (bad != null) {
+                        val why = if (loops(map, bad.key)) "goes round in a loop" else "unknown ${bad.value}"
+                        errors += "remap ${from[key to bad.key]}: $key.${bad.key}: $why"
+                        map.remove(bad.key)
+                    }
+                } while (bad != null)
             }
             @Suppress("UNCHECKED_CAST")
             val boosters = raw.getValue("boosters").filterValues { it != null } as Map<ResourceLocation, ResourceLocation>

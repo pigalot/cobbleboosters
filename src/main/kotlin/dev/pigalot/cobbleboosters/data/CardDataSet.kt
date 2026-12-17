@@ -261,6 +261,8 @@ class CardDataSet(
             itemExists: (ResourceLocation) -> Boolean = { true },
             remapJson: Map<ResourceLocation, JsonElement> = emptyMap(),
             legacyJson: Map<ResourceLocation, JsonElement> = emptyMap(),
+            /** Binder tier ids (legacy binders); null: not checked. */
+            binderTiers: Set<String>? = null,
         ): CardDataSet {
             val skipped = mutableListOf<String>()
             // Ids left out for a missing mod, by kind: things that use them are left out quietly too.
@@ -391,7 +393,7 @@ class CardDataSet(
             val legacyFiles = legacyJson.mapNotNull { (id, json) ->
                 if (json.isJsonObject && requirementsMet(json.asJsonObject, modLoaded)) id to json.asJsonObject else null
             }.toMap()
-            val legacy = LegacyMapping.build(legacyFiles, rarityIds, effects.keys, boosters.keys, errors)
+            val legacy = LegacyMapping.build(legacyFiles, rarityIds, effects.keys, boosters.keys, errors, itemExists, binderTiers)
 
             return CardDataSet(
                 rarities, effects, pools, rules, boosters, cardDrops, trainerCards, itemCards, perks, skipped, boosterSources, traderOffers, remap, legacy,
