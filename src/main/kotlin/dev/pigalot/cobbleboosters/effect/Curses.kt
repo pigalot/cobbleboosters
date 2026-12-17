@@ -6,12 +6,9 @@ import dev.pigalot.cobbleboosters.card.CustomCardKind
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents
-import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.entity.EntityType
-import net.minecraft.world.entity.MobSpawnType
 import net.minecraft.world.item.ItemStack
-import net.minecraft.world.level.levelgen.Heightmap
 import kotlin.random.Random
 
 /**
@@ -20,6 +17,9 @@ import kotlin.random.Random
  * `attribute` effects with `"curse": true`.)
  */
 object Curses {
+    /** A vanilla lightning bolt's damage. */
+    private const val LIGHTNING_DAMAGE = 5f
+
     fun register() {
         // Weak arms: a thrown Poké Ball flies slower and so not as far. Checked as the ball is added to the world.
         ServerEntityEvents.ENTITY_LOAD.register { entity, _ ->
@@ -44,21 +44,22 @@ object Curses {
         if (player.isCreative || player.isSpectator) return
         val level = player.serverLevel()
         val rain = ActiveCardEffects.sum(player, EffectTypes.RAIN_DAMAGE)
-        if (rain > 0 && level.isRainingAt(player.blockPosition().above())) {
+        if (rain > 0 && (level.isRainingAt(player.blockPosition()) || level.isRainingAt(player.blockPosition().above()))) {
             player.hurt(level.damageSources().magic(), (rain * seconds).toFloat())
         }
-        // Lightning: the total is the chance per minute during a thunderstorm, near (not on) the player.
+        // Lightning: the total is the chance per minute during a thunderstorm where the player stands. The bolt is only
+        // for show, so it can't set fires or hurt anyone else; the cursed player takes a bolt's damage.
         val storm = ActiveCardEffects.sum(player, EffectTypes.STORM_LIGHTNING)
-        if (storm > 0 && level.isThundering && random.nextDouble() < storm * seconds / 60.0) {
-            val x = player.blockX + random.nextInt(-4, 5)
-            val z = player.blockZ + random.nextInt(-4, 5)
-            val at = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, BlockPos(x, 0, z))
-            if (level.canSeeSky(at)) {
-                try {
-                    EntityType.LIGHTNING_BOLT.spawn(level, at, MobSpawnType.EVENT)
-                } catch (e: Exception) {
-                    CobbleBoosters.LOGGER.warn("Storm lightning curse failed: {}", e.toString())
+        if (storm > 0 && level.isThundering && level.isRainingAt(player.blockPosition()) && random.nextDouble() < storm * seconds / 60.0) {
+            try {
+                EntityType.LIGHTNING_BOLT.create(level)?.let { bolt ->
+                    bolt.moveTo(player.position())
+                    bolt.setVisualOnly(true)
+                    level.addFreshEntity(bolt)
                 }
+                player.hurt(level.damageSources().lightningBolt(), LIGHTNING_DAMAGE)
+            } catch (e: Exception) {
+                CobbleBoosters.LOGGER.warn("Storm lightning curse failed: {}", e.toString())
             }
         }
     }

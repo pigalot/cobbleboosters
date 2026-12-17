@@ -52,7 +52,7 @@ An effect file says what an effect does. Pools and cards then refer to it by id.
 | `step` | Optional rounding step. Default 0.0025 (0.25%) for `percent`, 0.05 for `flat`. |
 | `cap` | The most all of a binder's cards together can give, by absolute value. Negative totals are capped too. |
 | `stacking` | Optional `{ "max_cards": 5, "falloff": 0.85 }`. Overrides the server's `stacking` setting for this effect (see [server.md](server.md#stacking)). |
-| `elemental_type` | Optional, for every player effect type except `attribute`, `mob_effect`, `fishing_lure` and `gear_repair`: only counts for Pokémon of that type (the one caught, spawned, defeated or gaining EXP). |
+| `elemental_type` | Optional, for every player effect type except `attribute`, `mob_effect`, `fishing_lure`, `gear_repair` and the curse types (`binder_lock`, `throw_power`, `rain_damage`, `storm_lightning`): only counts for Pokémon of that type (the one caught, spawned, defeated or gaining EXP). |
 | `curse` | Optional, default false. Marks the effect as a curse: the card shows it in red. Curses are meant to be bad, so give them negative values where that applies. |
 
 The text on the card is the lang key `cobbleboosters.effect.<namespace>.<name>`, with `%s` where the value goes, for example `"%s Fire Catch Rate"`.
@@ -64,7 +64,7 @@ These come from Pokémon cards and trainer cards in the worn binder.
 | Type | Extra fields | Effect of the total |
 |---|---|---|
 | `cobbleboosters:attribute` | `attribute` (any attribute id), `operation` (`add_value`, `add_multiplied_base`, `add_multiplied_total`) | An attribute modifier on the player. |
-| `cobbleboosters:mob_effect` | `effect` (a mob effect id) | A potion effect while the binder is worn. The total, rounded down, is the level: 1.0 is level I, 2.0 is level II. If the effect goes away early (milk, a totem, `/effect clear`, Absorption hearts used up) it comes back after a minute; switching potions off and on again doesn't skip that wait, or give a fresh Absorption. |
+| `cobbleboosters:mob_effect` | `effect` (a mob effect id) | A potion effect while the binder is worn. The total, rounded down, is the level: 1.0 is level I, 2.0 is level II. If the effect goes away early (milk, a totem, `/effect clear`) it comes back after a minute. Absorption is given once and not topped up: when its hearts are used up it comes back after a minute; switching potions off and on again doesn't skip that wait, or give a fresh Absorption. |
 | `cobbleboosters:catch_rate` | | Catch rate × (1 + total) for the Pokémon being caught. |
 | `cobbleboosters:shiny_chance` | | Shiny odds × (1 + total) for Pokémon that Cobblemon spawns for the player. |
 | `cobbleboosters:experience` | | EXP gained by the player's Pokémon × (1 + total). |
@@ -72,23 +72,23 @@ These come from Pokémon cards and trainer cards in the worn binder.
 | `cobbleboosters:card_drop_chance` | optional `trigger` | Card drop chance × (1 + total); see [card drops](#card-drops-card_dropnamejson). |
 | `cobbleboosters:card_drop_luck` | optional `trigger` | Pushes dropped cards towards higher rarities: each rarity's weight × (1 + total) per rank above the lowest. |
 | `cobbleboosters:wild_size` | `scale` (required, e.g. 1.5) | Chance that a wild Pokémon spawned for the player is that size. All size effects share one roll, split by their chances. Alpha Pokémon, and Pokémon a spawn already sized on purpose, keep their size. Ships as Giant (1.5) and Tiny (0.75, the smallest size Cobblemon still lets you ride). |
-| `cobbleboosters:wild_level` | | Levels added to a wild Pokémon spawned for the player (negative: taken away), between 1 and Cobblemon's max level. It shifts the level Cobblemon chose before the Pokémon is made, so its moves are those of the new level. Spawns whose data sets a level, moves or a moveset builder are left alone, and habitat blocks don't get it. Ships as Humongo (+) and Teensy (-), as Cobblemon Cards Plus had them, each capped at 10 levels. |
+| `cobbleboosters:wild_level` | | Levels added to a wild Pokémon spawned for the player (negative: taken away), between 1 and Cobblemon's max level. It shifts the level range the spawn picks from before the Pokémon is made, so its moves are those of its level. Spawns whose data sets a single level, moves or a moveset builder are left alone. Ships as Humongo (+) and Teensy (-), as Cobblemon Cards Plus had them, each capped at 10 levels. |
 | `cobbleboosters:lure_rarity` | | Makes the player's lure spawns rarer: Cobblemon's spawn buckets above common get their weight × (1 + total) per step (uncommon 1, rare 2, ultra-rare 3). Only lure spawns; natural spawning is never changed. With `elemental_type`, counts when a lure of that type fires. Untyped and typed together are capped at 1. Ships as Rare Lure (Plus called it Atypical). |
 | `cobbleboosters:hidden_ability` | | Chance that a wild Pokémon spawned for the player has its hidden ability. |
 | `cobbleboosters:perfect_ivs` | optional `count` (default 1) | Chance that a wild Pokémon spawned for the player gets 31 IVs in `count` random stats. |
 | `cobbleboosters:wild_drops` | | Extra rolls of a defeated wild Pokémon's drops: 0.3 is a 30% chance of one more roll, 1.3 one more plus a 30% chance of another. Counts for battles the player wins and Pokémon they kill directly (Cobblemon credits no player for arrow or pet kills). |
 | `cobbleboosters:fishing_lure` | | Added to a Poké Rod's lure level on each cast, so bites come sooner (a fraction is a chance of one more level). Each level is strong: +1 roughly halves the wait. |
 | `cobbleboosters:gear_repair` | | Durability points a minute restored to worn armour, the off hand (when not in use) and hotbar items other than the one in hand, the most damaged first. The item in hand is left alone so mining isn't interrupted. |
-| `cobbleboosters:binder_lock` | | Curse: a card with this effect (value above 0) can't be taken out of a binder once it is in one. |
+| `cobbleboosters:binder_lock` | | Curse: a card with this effect (value above 0) can't be taken out of a binder once it is in one. It binds the card to its binder, not the curse to the player: taking the binder off ends the card's effects. Only works as a card effect, not in a perk. |
 | `cobbleboosters:throw_power` | | Speed of the player's thrown Poké Balls × (1 + total), between 0.1 and 3. Negative for a curse. |
 | `cobbleboosters:rain_damage` | | Curse: damage a second while the player stands in rain. |
-| `cobbleboosters:storm_lightning` | | Curse: chance a minute, during a thunderstorm, of lightning striking near the player. |
+| `cobbleboosters:storm_lightning` | | Curse: chance a minute, while a thunderstorm rains on the player, of lightning striking them. The bolt is only for show (no fire, nobody else hurt); the player takes a bolt's damage. |
 
 "Spawned for the player" means Pokémon the player's lure spawns, and Cobblemon's natural spawns around the player and Poké Rod spawns from their bobber unless the server turns natural spawns off (`wild_effects` in the server config). The mod never changes what Cobblemon spawns naturally, only the Pokémon after it is chosen. Like catch rate, these take an optional `elemental_type` (the wild Pokémon's type); the mod ships a type shiny chance for each type as a foil effect in the type pools.
 
 #### Curses
 
-The mod ships some curses, in the spirit of Cobblemon Cards Plus: `curse_of_binder`, `curse_of_hate` (catch rate), `curse_of_weak_arms` (throw power), `curse_hurt_by_rain`, `curse_storm_lightning`, `curse_hunger`, `curse_slowness`, `curse_mining_fatigue`, `curse_unluck`, `curse_weakness`, `curse_levitation`, `curse_less_armor`, `curse_less_health`, `curse_fall_damage` and `curse_heavy`. None of them is in a shipped effect pool, so they never appear on cards unless a datapack adds them to a pool, a trainer card or a perk.
+The mod ships some curses, in the spirit of Cobblemon Cards Plus: `curse_of_binder`, `curse_of_hate` (catch rate), `curse_of_weak_arms` (throw power), `curse_hurt_by_rain`, `curse_storm_lightning`, `curse_hunger`, `curse_slowness`, `curse_mining_fatigue`, `curse_unluck`, `curse_weakness`, `curse_levitation`, `curse_less_armor`, `curse_less_health`, `curse_fall_damage` and `curse_heavy`. None of them is in a shipped effect pool, so they never appear on cards unless a datapack adds them to a pool, a trainer card or a perk. Curses always count: the player's Potion effects switch doesn't turn off a curse's potion, and a curse on a card counts even when a better card of the same Pokémon or trainer is in the binder. `curse_levitation` is very harsh (the player never lands); it is there for packs that want it.
 
 ### Party effects
 

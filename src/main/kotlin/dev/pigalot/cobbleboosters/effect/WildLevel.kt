@@ -21,15 +21,14 @@ import kotlin.math.roundToInt
 /**
  * The `wild_level` effect (Humongo, Teensy): shifts the level of a wild Pokémon spawned for the player.
  *
- * It is a spawning influence, so it acts on the spawn action before the Pokémon is made: Cobblemon then gives it the
- * moves of its new level itself. It runs after Cobblemon's own player level influence and shifts the level that chose.
- * Spawns whose data sets a level, moves or a moveset builder on purpose are left alone.
+ * It is a spawning influence, so it acts on the spawn action before the Pokémon is made: it shifts the level range
+ * the level is picked from, and Cobblemon then gives the Pokémon the moves of its level itself. Spawns whose data sets
+ * a single level, moves or a moveset builder are left alone.
  *
- * It is added to players' natural spawners, Poké Rod (fishing) spawns, Poké Snacks and the mod's lures. Habitat
- * blocks and spawns by other mods' spawners don't get it.
+ * It is added to players' natural spawners (habitat blocks included), Poké Rod (fishing) spawns, Poké Snacks and the
+ * mod's lures. Spawns by other mods' spawners don't get it.
  */
 object WildLevel : SpawningInfluence {
-    @Volatile
     private var fishingInstalled = false
 
     fun register() {
@@ -38,11 +37,14 @@ object WildLevel : SpawningInfluence {
         // The shared fishing spawner is made when the server starts (after mods register), so add to it on the first tick.
         ServerTickEvents.START_SERVER_TICK.register {
             if (fishingInstalled) return@register
-            fishingInstalled = true
             try {
                 val influences = BestSpawner.fishingSpawner.influences
                 if (WildLevel !in influences) influences += WildLevel
+                fishingInstalled = true
+            } catch (e: UninitializedPropertyAccessException) {
+                // Not made yet: try again next tick.
             } catch (e: Exception) {
+                fishingInstalled = true
                 CobbleBoosters.LOGGER.warn("Couldn't add card level effects to fishing spawns: {}", e.toString())
             }
         }
@@ -55,9 +57,12 @@ object WildLevel : SpawningInfluence {
         val player = position.cause.entity as? ServerPlayer ?: return
         if (!SpawnLure.isLureSpawner(position.spawner) && !ModConfig.current.wildEffects.naturalSpawns) return
         if (PlayerToggle.isOff(player, PlayerToggle.WILD_CHANGES)) return
-        // A level, moves or moveset builder set by the spawn's data is on purpose.
+        // Moves or a moveset builder set by the spawn's data, or a single level, are on purpose. (The detail's own
+        // properties are shared by every spawn of it, and Cobblemon's player influence writes a level into them, so
+        // their level says nothing.)
         val wanted = (action.detail as? PokemonSpawnDetail)?.pokemon
-        if (wanted != null && (wanted.level != null || wanted.moves != null || wanted.movesetBuilders != null)) return
+        if (wanted != null && (wanted.moves != null || wanted.movesetBuilders != null)) return
+        if (action.levelRange.first >= action.levelRange.last) return
         try {
             val levels = ActiveCardEffects.sum(player, EffectTypes.WILD_LEVEL, ActiveCardEffects.typeFilter(typesOf(action.props))).roundToInt()
             if (levels != 0) shift(action, levels)
@@ -66,16 +71,14 @@ object WildLevel : SpawningInfluence {
         }
     }
 
-    /** Moves the action's level (or level range, if none is chosen yet) by [levels], within 1 and Cobblemon's max level. */
+    /**
+     * Moves the action's level range by [levels], within 1 and Cobblemon's max level. Cobblemon picks the level from
+     * this range when it makes the Pokémon (it ignores a level in the action's properties).
+     */
     fun shift(action: PokemonSpawnAction, levels: Int) {
         val max = Cobblemon.config.maxPokemonLevel
-        val chosen = action.props.level
-        if (chosen != null) {
-            action.props.level = (chosen + levels).coerceIn(1, max)
-        } else {
-            val range = action.levelRange
-            action.levelRange = (range.first + levels).coerceIn(1, max)..(range.last + levels).coerceIn(1, max)
-        }
+        val range = action.levelRange
+        action.updateLevelRange((range.first + levels).coerceIn(1, max)..(range.last + levels).coerceIn(1, max))
     }
 
     /** The elemental types of the Pokémon [props] describe (its form's if it names one), or none if unknown. */

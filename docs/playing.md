@@ -32,7 +32,7 @@ Craft a binder from a book, leather and string. Use it to open it, and put cards
 
 The cards only count while the binder is worn in the **Card Binder** accessory slot. To put it on, open the Accessories screen and place the binder in that slot. Right-clicking a binder always opens it; it never puts it on.
 
-At the foot of the **Equipped** list are three switches for your worn cards: **Card spawns** (Pokémon your lure cards bring), **Potion effects**, and **Wild Pokémon changes** (sizes, levels, hidden abilities and IVs of wild Pokémon near you). Turn one off to stop it without taking the cards out.
+At the foot of the **Equipped** list are three switches for your worn cards: **Card spawns** (Pokémon your lure cards bring), **Potion effects**, and **Wild Pokémon changes** (sizes, levels, hidden abilities and IVs of wild Pokémon near you). Turn one off to stop it without taking the cards out. Curses can't be switched off.
 
 To open the binder you are wearing, use the **Open Card Binder** key. It has no key by default: set one in Options, Controls, Key Binds, under CobbleBoosters. Changes you make take effect straight away. The **Equipped** list on the left of the binder screen shows the perks and totals the binder gives.
 

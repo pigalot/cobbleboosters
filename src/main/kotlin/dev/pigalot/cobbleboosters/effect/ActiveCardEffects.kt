@@ -24,6 +24,7 @@ import net.minecraft.world.entity.ai.attributes.Attribute
 import net.minecraft.world.entity.ai.attributes.AttributeModifier
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.ItemStack
+import java.util.UUID
 import java.util.WeakHashMap
 import kotlin.math.abs
 import kotlin.math.pow
@@ -156,7 +157,8 @@ object ActiveCardEffects {
                     modifiers += binding.attribute to modifierId
                 }
                 EffectTypes.MOB_EFFECT -> {
-                    if (potionsOff) continue
+                    // The switch is for the player's comfort; curses stay on.
+                    if (potionsOff && !def.curse) continue
                     val effect = runCatching { EffectTypes.mobEffect(def) }.getOrNull() ?: continue
                     val level = Perks.level(value)
                     if (level >= 1) mobEffects.merge(effect, level - 1, ::maxOf)
@@ -180,7 +182,15 @@ object ActiveCardEffects {
     /** When each player was last given each of our potion effects, and effects waiting after being used up. */
     private class Applied(val at: MutableMap<Holder<MobEffect>, Int> = HashMap(), val waitUntil: MutableMap<Holder<MobEffect>, Int> = HashMap())
 
-    private val applied = WeakHashMap<ServerPlayer, Applied>()
+    /** By UUID, so logging out and back in doesn't skip a wait. */
+    private val applied = HashMap<UUID, Applied>()
+
+    /**
+     * Effects that do their work when given (vanilla runs `onEffectStarted` on every re-apply, so re-applying Absorption
+     * fills its hearts). These are given once, for good, and not refreshed; if they go away (the hearts are used up)
+     * they wait [REAPPLY_AFTER_GONE] ticks.
+     */
+    private fun givenOnce(effect: Holder<MobEffect>) = effect == MobEffects.ABSORPTION
 
     /**
      * (Re)applies our potion effects unless the player has a stronger or longer one of their own. An effect of ours
@@ -189,13 +199,14 @@ object ActiveCardEffects {
      */
     private fun refreshMobEffects(player: ServerPlayer, effects: Map<Holder<MobEffect>, Int>) {
         val now = player.server.tickCount
-        val track = applied.getOrPut(player) { Applied() }
+        val track = applied.getOrPut(player.uuid) { Applied() }
         for ((effect, amplifier) in effects) {
             val existing = player.getEffect(effect)
+            val once = givenOnce(effect)
             if (existing == null) {
                 if ((track.waitUntil[effect] ?: Int.MIN_VALUE) > now) continue
                 val last = track.at[effect]
-                if (last != null && now - last < EFFECT_DURATION) {
+                if (last != null && (once || now - last < EFFECT_DURATION)) {
                     track.waitUntil[effect] = now + REAPPLY_AFTER_GONE
                     track.at.remove(effect)
                     continue
@@ -203,8 +214,9 @@ object ActiveCardEffects {
             }
             val ours = existing == null || isOurs(existing, amplifier)
             if (existing != null && !ours) continue
-            if (existing != null && existing.duration > EFFECT_REFRESH_BELOW) continue
-            player.addEffect(MobEffectInstance(effect, EFFECT_DURATION, amplifier, true, false, true))
+            if (existing != null && (once || existing.duration > EFFECT_REFRESH_BELOW)) continue
+            val duration = if (once) MobEffectInstance.INFINITE_DURATION else EFFECT_DURATION
+            player.addEffect(MobEffectInstance(effect, duration, amplifier, true, false, true))
             track.at[effect] = now
         }
     }
@@ -212,12 +224,12 @@ object ActiveCardEffects {
     private fun removeOurEffect(player: ServerPlayer, effect: Holder<MobEffect>, amplifier: Int) {
         // Removed by us, not used up: no wait before it can be given again, unless one is already running (switching
         // potions off and on doesn't skip it). Absorption is the exception: taking it off and on would be a fresh shield.
-        val track = applied[player]
+        val track = applied[player.uuid]
         track?.at?.remove(effect)
         val existing = player.getEffect(effect) ?: return
         if (isOurs(existing, amplifier) && existing.duration <= EFFECT_DURATION) {
             player.removeEffect(effect)
-            if (effect == MobEffects.ABSORPTION && track != null) {
+            if (givenOnce(effect) && track != null) {
                 track.waitUntil.merge(effect, player.server.tickCount + REAPPLY_AFTER_GONE, ::maxOf)
             }
         }
@@ -266,9 +278,15 @@ object ActiveCardEffects {
                 }, { it.effects.filter { e -> e.effect !in data.perks }.sumOf { e -> abs(e.value) } })
             )
         }
+        // Curses on the other cards count too, so a better copy of the same Pokémon or trainer can't hide one.
+        val otherCurses = (
+            cards.filter { c -> best.none { it === c } }.flatMap { it.effects } +
+                trainers.filter { t -> bestTrainers.none { it === t } }.flatMap { it.effects }
+            )
+            .filter { data.effects[it.effect]?.curse == true }
         val values = linkedMapOf<ResourceLocation, MutableList<Double>>()
         val perkLevels = linkedMapOf<ResourceLocation, MutableList<Int>>()
-        for (effect in best.flatMap { it.effects } + bestTrainers.flatMap { it.effects }) {
+        for (effect in best.flatMap { it.effects } + bestTrainers.flatMap { it.effects } + otherCurses) {
             when (effect.effect) {
                 in data.perks -> perkLevels.getOrPut(effect.effect) { mutableListOf() } += Perks.level(effect.value)
                 in data.effects -> values.getOrPut(effect.effect) { mutableListOf() } += effect.value

@@ -15,6 +15,7 @@ import com.cobblemon.mod.common.api.spawning.BestSpawner
 import com.cobblemon.mod.common.api.spawning.SpawnCause
 import com.cobblemon.mod.common.api.spawning.detail.PokemonSpawnAction
 import com.cobblemon.mod.common.api.spawning.detail.PokemonSpawnDetail
+import com.cobblemon.mod.common.api.spawning.influence.PlayerLevelRangeInfluence
 import com.cobblemon.mod.common.api.spawning.position.BasicSpawnablePosition
 import com.cobblemon.mod.common.api.types.ElementalTypes
 import com.cobblemon.mod.common.battles.BattleBuilder
@@ -243,17 +244,22 @@ class EffectCoverageGameTests : FabricGameTest {
         helper.succeed()
     }
 
-    /** A spawn action for a charmander, as Cobblemon makes it, after [WildLevel] has had its say. */
-    private fun levelAfterInfluence(helper: GameTestHelper, player: ServerPlayer, wanted: String = "charmander", chosen: Int? = 20): Pair<Int?, IntRange> {
+    /**
+     * The level a charmander spawn gets, made as Cobblemon makes it: the action shares the detail's properties, and
+     * Cobblemon's player level influence runs first (it writes a level into them, which Cobblemon then ignores).
+     */
+    private fun spawnedLevel(helper: GameTestHelper, player: ServerPlayer, wanted: String = "charmander", range: IntRange = 10..15): Int {
         val cause = SpawnCause(BestSpawner.fishingSpawner, player)
         val position = BasicSpawnablePosition(cause, helper.level, BlockPos.containing(player.position()), 15, 15, true, mutableListOf())
         val detail = PokemonSpawnDetail().apply {
             pokemon = PokemonProperties.parse(wanted)
+            levelRange = range
         }
-        val props = PokemonProperties.parse("charmander").also { it.level = chosen }
-        val action = PokemonSpawnAction(position, "common", detail, props, null, null, 10..15)
+        val action = PokemonSpawnAction(position, "common", detail, detail.pokemon, null, null, range)
+        PlayerLevelRangeInfluence(player, 5).affectAction(action)
         WildLevel.affectAction(action)
-        return action.props.level to action.levelRange
+        val entity = action.createEntity()
+        return entity.pokemon.level.also { entity.discard() }
     }
 
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
@@ -261,28 +267,28 @@ class EffectCoverageGameTests : FabricGameTest {
         val player = helper.player()
         Cobblemon.storage.getParty(player).clearParty()
         wear(player, binder(listOf(pokemonCard(0, parseId("humongo"), 10.0))))
-        val up = levelAfterInfluence(helper, player).first
-        val range = levelAfterInfluence(helper, player, chosen = null).second
-        // A spawn whose data sets the level, or the moves, keeps it.
-        val forcedLevel = levelAfterInfluence(helper, player, "charmander level=20").first
-        val forcedMoves = levelAfterInfluence(helper, player, "charmander moves=tackle").first
+        // Twice from one detail: the first spawn must not stop the second being changed.
+        val up = listOf(spawnedLevel(helper, player), spawnedLevel(helper, player))
+        // A spawn whose data sets one level, or the moves, keeps it.
+        val fixed = spawnedLevel(helper, player, range = 20..20)
+        val forcedMoves = spawnedLevel(helper, player, "charmander moves=tackle")
         wear(player, binder(listOf(pokemonCard(0, parseId("teensy"), -30.0))))
-        val down = levelAfterInfluence(helper, player).first
-        val floor = levelAfterInfluence(helper, player, chosen = 5).first
+        val down = spawnedLevel(helper, player, range = 20..25)
+        val floor = spawnedLevel(helper, player, range = 3..5)
         // Natural spawns can be left out by the server: then only lure spawns are changed.
         ModConfig.current.wildEffects.naturalSpawns = false
         val natural = try {
-            levelAfterInfluence(helper, player).first
+            spawnedLevel(helper, player, range = 20..25)
         } finally {
             ModConfig.current.wildEffects.naturalSpawns = true
         }
         wear(player, null)
-        helper.check(up == 30) { "Humongo +10 on a level 20: $up" }
-        helper.check(range == 20..25) { "Humongo +10 on a 10-15 range: $range" }
-        helper.check(forcedLevel == 20 && forcedMoves == 20) { "a spawn with a set level or moves was changed: $forcedLevel, $forcedMoves" }
-        helper.check(down == 10) { "Teensy (capped at -10) on a level 20: $down" }
-        helper.check(floor == 1) { "Teensy on a level 5 stops at 1: $floor" }
-        helper.check(natural == 20) { "with natural spawns off, a natural spawn was changed: $natural" }
+        helper.check(up.all { it in 20..25 }) { "Humongo +10 on a 10-15 spawn: $up" }
+        helper.check(fixed == 20) { "a spawn set to level 20 was changed: $fixed" }
+        helper.check(forcedMoves in 10..15) { "a spawn with set moves was changed: $forcedMoves" }
+        helper.check(down in 10..15) { "Teensy (capped at -10) on a 20-25 spawn: $down" }
+        helper.check(floor == 1) { "Teensy on a 3-5 spawn stops at 1: $floor" }
+        helper.check(natural in 20..25) { "with natural spawns off, a natural spawn was changed: $natural" }
         helper.succeed()
     }
 
@@ -292,6 +298,10 @@ class EffectCoverageGameTests : FabricGameTest {
         val wallet = CollectionStore.get(helper.level.server).wallet(player.uuid)
         wear(player, binder(listOf(pokemonCard(0, parseId("potion_absorption"), 1.0))))
         val given = player.hasEffect(MobEffects.ABSORPTION)
+        // Hearts used, then the effects refreshed: no hearts come back while the effect is on.
+        player.absorptionAmount = 1f
+        repeat(3) { ActiveCardEffects.update(player) }
+        val afterRefresh = player.absorptionAmount
         wallet.disabled = PlayerToggle.POTIONS.bit
         ActiveCardEffects.update(player)
         wallet.disabled = 0
@@ -299,7 +309,26 @@ class EffectCoverageGameTests : FabricGameTest {
         val back = player.hasEffect(MobEffects.ABSORPTION)
         wear(player, null)
         helper.check(given) { "the absorption card gave no Absorption" }
+        helper.check(afterRefresh == 1f) { "refreshing the effects refilled Absorption hearts to $afterRefresh" }
         helper.check(!back) { "switching potions off and on gave a fresh Absorption at once" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun cursesCantBeSwitchedOffOrHidden(helper: GameTestHelper) {
+        val player = helper.player()
+        val wallet = CollectionStore.get(helper.level.server).wallet(player.uuid)
+        // The cursed charmander is not the best charmander card, and potions are switched off: it still counts.
+        val best = pokemonCard(0, parseId("luck"), 0.4).also {
+            it.set(ModComponents.CARD, it.get(ModComponents.CARD)!!.copy(rarity = parseId("rare")))
+        }
+        val cursed = pokemonCard(0, parseId("curse_slowness"), 1.0)
+        wallet.disabled = PlayerToggle.POTIONS.bit
+        wear(player, binder(listOf(best, cursed)))
+        val slowed = player.hasEffect(MobEffects.MOVEMENT_SLOWDOWN)
+        wallet.disabled = 0
+        wear(player, null)
+        helper.check(slowed) { "a curse was hidden by a better card of the same Pokémon, or switched off" }
         helper.succeed()
     }
 
@@ -322,7 +351,7 @@ class EffectCoverageGameTests : FabricGameTest {
         wallet.disabled = PlayerToggle.POTIONS.bit or PlayerToggle.WILD_CHANGES.bit or PlayerToggle.CARD_SPAWNS.bit
         ActiveCardEffects.update(player)
         val potionGone = !player.hasEffect(speed)
-        val level = levelAfterInfluence(helper, player).first
+        val level = spawnedLevel(helper, player, range = 20..21)
         val lureOff = PlayerToggle.isOff(player, PlayerToggle.CARD_SPAWNS)
 
         wallet.disabled = 0
@@ -330,7 +359,7 @@ class EffectCoverageGameTests : FabricGameTest {
         val potionBack = player.hasEffect(speed)
         wear(player, null)
         helper.check(potionGone) { "potion effects switched off, but Speed stayed" }
-        helper.check(level == 20) { "wild changes switched off, but the level changed to $level" }
+        helper.check(level in 20..21) { "wild changes switched off, but the level changed to $level" }
         helper.check(lureOff) { "card spawns switch not read back" }
         helper.check(potionBack) { "Speed didn't come back when potion effects were switched on" }
         helper.succeed()
