@@ -307,6 +307,29 @@ Rules for Pokémon dropping their own card.
 
 Every matching rule rolls separately. The defaults are capture 3% (×5 shiny, ×3 legendary or mythical), defeat 1.5% (×5 shiny) and kill 1%. To turn one off, override its file with `"chance": 0`.
 
+## Booster sources: `booster_source/<name>.json`
+
+Where boosters drop, besides commands, quest rewards and shops. Two kinds:
+
+```json
+{ "tables": ["*:chests/*"], "exclude": ["minecraft:chests/spawn_bonus_chest"], "chance": 0.02,
+  "boosters": { "standard": 10, "generation_*": 3 } }
+```
+
+```json
+{ "trigger": "npc_battle_win", "chance": 0.05, "boosters": { "standard": 10, "generation_*": 3 } }
+```
+
+| Field | Meaning |
+|---|---|
+| `tables` | Loot tables that can drop a booster: ids, or patterns where `*` matches anything (`"*:chests/*"` is every mod's chests). Each time one is rolled (a chest is opened, a capsule is opened) there is a `chance` of one booster. A pattern without a namespace means `minecraft:`. |
+| `exclude` | Tables left out, same patterns. |
+| `trigger` | `loot` (the default, with `tables`) or `npc_battle_win`: each player who wins a battle against an NPC trainer, from any trainer mod, has a `chance` of a booster. |
+| `chance` | 0 to 1. |
+| `boosters` | Booster id to weight. A key with `*` gives the weight to every booster it matches (`"generation_*"`, `"type_*"`). |
+
+The mod ships the sources Cobblemon Cards had: chests (2%), CobbledGacha capsules (1% to 5% by capsule, only when CobbledGacha is installed) and NPC battle wins (5%). To turn one off, put a file at the same path in a datapack with `"chance": 0`.
+
 ## Selectors
 
 Pools, rules, boosters and drops pick species with a selector.

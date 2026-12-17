@@ -1,0 +1,12 @@
+{
+  "_comment": "Chest loot: a 2% chance of a booster in any chest, as Cobblemon Cards had.",
+  "tables": [
+    "*:chests/*"
+  ],
+  "exclude": [],
+  "chance": 0.02,
+  "boosters": {
+    "standard": 10,
+    "generation_*": 3
+  }
+}

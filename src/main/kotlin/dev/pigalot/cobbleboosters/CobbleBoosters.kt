@@ -3,6 +3,7 @@ package dev.pigalot.cobbleboosters
 import dev.pigalot.cobbleboosters.binder.BinderAccessory
 import dev.pigalot.cobbleboosters.binder.OpenBinderPayload
 import dev.pigalot.cobbleboosters.booster.BoosterRevealPayload
+import dev.pigalot.cobbleboosters.booster.BoosterSources
 import dev.pigalot.cobbleboosters.booster.SpeciesCatalog
 import dev.pigalot.cobbleboosters.card.CardDrops
 import dev.pigalot.cobbleboosters.collection.CollectionService
@@ -81,6 +82,7 @@ object CobbleBoosters : ModInitializer {
         WildHooks.register()
         SpawnLure.register()
         CardDrops.register()
+        BoosterSources.register()
         ItemCardBattles.register()
         ItemCardHooks.register()
         CommandRegistrationCallback.EVENT.register { dispatcher, _, _ -> CardCommands.register(dispatcher) }

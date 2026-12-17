@@ -1,0 +1,9 @@
+{
+  "_comment": "Beating an NPC trainer in battle (RCT and other trainer mods included): 5% chance of a booster per winning player.",
+  "trigger": "npc_battle_win",
+  "chance": 0.05,
+  "boosters": {
+    "standard": 10,
+    "generation_*": 3
+  }
+}

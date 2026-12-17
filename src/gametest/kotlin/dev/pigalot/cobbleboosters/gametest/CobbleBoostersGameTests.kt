@@ -59,9 +59,11 @@ import io.wispforest.accessories.api.AccessoriesCapability
 import io.wispforest.accessories.impl.PlayerEquipControl
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest
 import net.minecraft.core.registries.BuiltInRegistries
+import net.minecraft.core.registries.Registries
 import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
 import net.minecraft.network.RegistryFriendlyByteBuf
+import net.minecraft.resources.ResourceKey
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.InteractionHand
@@ -75,6 +77,9 @@ import net.minecraft.world.item.Items
 import net.minecraft.world.item.component.ItemContainerContents
 import net.minecraft.world.item.crafting.CraftingInput
 import net.minecraft.world.level.GameType
+import net.minecraft.world.level.storage.loot.LootParams
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import java.util.UUID
@@ -516,6 +521,24 @@ class CobbleBoostersGameTests : FabricGameTest {
     }
 
     private fun species(card: CardData) = PokemonSpecies.getByIdentifier(card.species)!!
+
+    // Chests give a booster 2% of the time (default booster_source/chests), through the loot pool every table gets.
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun chestLootGivesBoosters(helper: GameTestHelper) {
+        val key = ResourceKey.create(Registries.LOOT_TABLE, ResourceLocation.parse("minecraft:chests/simple_dungeon"))
+        val table = helper.level.server.reloadableRegistries().getLootTable(key)
+        val params = LootParams.Builder(helper.level)
+            .withParameter(LootContextParams.ORIGIN, helper.absoluteVec(Vec3(1.0, 2.0, 1.0)))
+            .create(LootContextParamSets.CHEST)
+        val rolls = 3000
+        val boosters = (1..rolls).sumOf { table.getRandomItems(params).count { it.`is`(ModItems.BOOSTER_PACK) } }
+        // 2% of 3000 = 60.
+        helper.check(boosters in 25..110) { "$boosters boosters in $rolls dungeon chests, expected about 60" }
+        helper.check(CardDataManager.data.boosterSourcesFor(ResourceLocation.parse("minecraft:entities/zombie")).isEmpty()) {
+            "zombie loot should have no booster source"
+        }
+        helper.succeed()
+    }
 
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
     fun defaultBoostersLoad(helper: GameTestHelper) {

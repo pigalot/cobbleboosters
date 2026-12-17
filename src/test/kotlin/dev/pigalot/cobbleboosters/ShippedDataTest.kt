@@ -46,6 +46,10 @@ class ShippedDataTest {
             ruleJson = read("species_rule"),
             errors = errors,
             perkJson = read("perk"),
+            boosterJson = read("booster"),
+            generatorJson = read("booster_generator"),
+            eggGroups = listOf("monster", "field", "water1"),
+            boosterSourceJson = read("booster_source"),
             modLoaded = { false },
         )
         assertEquals(emptyList<String>(), errors)
@@ -53,7 +57,8 @@ class ShippedDataTest {
         assertTrue(needsMods.isNotEmpty())
         assertTrue(needsMods.none { it in set.effects }, "pack effects loaded without their mods")
         assertTrue(set.pools.flatMap { it.entries }.none { it.effect in needsMods }, "pools still use pack effects")
-        assertEquals(needsMods.size, set.skipped.size)
+        val sourcesNeedingMods = read("booster_source").filterValues { it.asJsonObject.has("requires") }.keys
+        assertEquals(needsMods.size + sourcesNeedingMods.size, set.skipped.size)
     }
 
     @Test
@@ -72,8 +77,10 @@ class ShippedDataTest {
             trainerJson = read("trainer_card"),
             itemCardJson = read("item_card"),
             perkJson = read("perk"),
+            boosterSourceJson = read("booster_source"),
         )
         assertEquals(read("perk").size, set.perks.size)
+        assertEquals(read("booster_source").size, set.boosterSources.size)
         assertTrue(read("booster").keys.all { it in set.boosters }, "a shipped booster didn't load")
         val economy = EconomyData.build(
             settings = read("economy")[parseId("default")],

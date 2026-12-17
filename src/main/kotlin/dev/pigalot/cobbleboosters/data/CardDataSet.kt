@@ -6,6 +6,7 @@ import dev.pigalot.cobbleboosters.CobbleBoosters
 import dev.pigalot.cobbleboosters.data.SpeciesSelector.Companion.selector
 import dev.pigalot.cobbleboosters.effect.EffectTypes
 import net.minecraft.resources.ResourceLocation
+import java.util.concurrent.ConcurrentHashMap
 
 /** Parses an id; a bare name gets the `cobbleboosters` namespace. */
 fun parseId(s: String): ResourceLocation =
@@ -182,6 +183,7 @@ class CardDataSet(
     val perks: Map<ResourceLocation, PerkDefinition> = emptyMap(),
     /** Files left out because a mod they need (`requires`) isn't installed, as "kind id". Not errors. */
     val skipped: List<String> = emptyList(),
+    val boosterSources: List<BoosterSource> = emptyList(),
 ) {
     val rarities: List<Rarity> = rarities.sortedBy { it.order }
     val raritiesById: Map<ResourceLocation, Rarity> = this.rarities.associateBy { it.id }
@@ -195,6 +197,13 @@ class CardDataSet(
         perks[effect]?.let { p -> return perkLevel(p, r).takeIf { it >= 1 }?.toDouble() }
         val def = effects[effect] ?: return null
         return def.valueAt(r)
+    }
+
+    private val sourcesByTable = ConcurrentHashMap<ResourceLocation, List<BoosterSource>>()
+
+    /** Loot booster sources for loot table [table] (worked out once per table; loot is rolled often). */
+    fun boosterSourcesFor(table: ResourceLocation): List<BoosterSource> = sourcesByTable.getOrPut(table) {
+        boosterSources.filter { it.trigger == BoosterSource.Trigger.LOOT && it.matchesTable(table) }
     }
 
     /** A perk's level on a card of [rarity] (0: the perk doesn't come at that rarity). */
@@ -213,7 +222,7 @@ class CardDataSet(
         if (bad.isEmpty()) return this
         bad.forEach { (id, meta) -> errors += "booster $id: unknown meta card $meta" }
         val kept = boosters - bad.map { it.first }.toSet()
-        return CardDataSet(rarities, effects, pools, rules, kept, cardDrops, trainerCards, itemCards, perks, skipped)
+        return CardDataSet(rarities, effects, pools, rules, kept, cardDrops, trainerCards, itemCards, perks, skipped, boosterSources)
     }
 
     companion object {
@@ -234,6 +243,7 @@ class CardDataSet(
             generatorJson: Map<ResourceLocation, JsonElement> = emptyMap(),
             eggGroups: List<String> = emptyList(),
             cardDropJson: Map<ResourceLocation, JsonElement> = emptyMap(),
+            boosterSourceJson: Map<ResourceLocation, JsonElement> = emptyMap(),
             trainerJson: Map<ResourceLocation, JsonElement> = emptyMap(),
             itemCardJson: Map<ResourceLocation, JsonElement> = emptyMap(),
             perkJson: Map<ResourceLocation, JsonElement> = emptyMap(),
@@ -339,12 +349,12 @@ class CardDataSet(
             }.associateBy { it.id }
 
             // Generated boosters first, so a hand-written booster with the same id replaces a generated one.
-            val boosterSources = linkedMapOf<ResourceLocation, JsonObject>()
+            val boosterFiles = linkedMapOf<ResourceLocation, JsonObject>()
             each("booster_generator", generatorJson) { id, o ->
-                BoosterGenerator.expand(id, o, eggGroups).forEach { (bid, json) -> boosterSources[bid] = json }
+                BoosterGenerator.expand(id, o, eggGroups).forEach { (bid, json) -> boosterFiles[bid] = json }
             }
             boosterJson.forEach { (id, json) ->
-                if (json.isJsonObject) boosterSources[id] = json.asJsonObject else errors += "booster $id: not an object"
+                if (json.isJsonObject) boosterFiles[id] = json.asJsonObject else errors += "booster $id: not an object"
             }
             // Meta card ids in boosters are checked once the economy is loaded (checkMetaSlots).
             val cardIds = mapOf(BoosterSlot.Kind.TRAINER to trainerCards.keys, BoosterSlot.Kind.ITEM to itemCards.keys)
@@ -352,12 +362,13 @@ class CardDataSet(
                 BoosterSlot.Kind.TRAINER to skippedByKind["trainer_card"].orEmpty(),
                 BoosterSlot.Kind.ITEM to skippedByKind["item_card"].orEmpty(),
             )
-            val boosters = each("booster", boosterSources) { id, o -> BoosterDefinition.parse(id, o, rarityIds, cardIds, skippedCards) }
+            val boosters = each("booster", boosterFiles) { id, o -> BoosterDefinition.parse(id, o, rarityIds, cardIds, skippedCards) }
                 .associateBy { it.id }
 
             val cardDrops = each("card_drop", cardDropJson) { id, o -> CardDropRule.parse(id, o, rarityIds) }
+            val boosterSources = each("booster_source", boosterSourceJson) { id, o -> BoosterSource.parse(id, o, boosters.keys) }
 
-            return CardDataSet(rarities, effects, pools, rules, boosters, cardDrops, trainerCards, itemCards, perks, skipped)
+            return CardDataSet(rarities, effects, pools, rules, boosters, cardDrops, trainerCards, itemCards, perks, skipped, boosterSources)
         }
 
         /**

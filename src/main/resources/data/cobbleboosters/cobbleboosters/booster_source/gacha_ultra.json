@@ -1,0 +1,13 @@
+{
+  "requires": [
+    "cobbledgacha"
+  ],
+  "tables": [
+    "cobbledgacha:gacha_capsules/capsule_a3"
+  ],
+  "chance": 0.03,
+  "boosters": {
+    "generation_*": 3,
+    "type_*": 1
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "requires": [
+    "cobbledgacha"
+  ],
+  "tables": [
+    "cobbledgacha:gacha_capsules/capsule_a1"
+  ],
+  "chance": 0.01,
+  "boosters": {
+    "standard": 10
+  }
+}

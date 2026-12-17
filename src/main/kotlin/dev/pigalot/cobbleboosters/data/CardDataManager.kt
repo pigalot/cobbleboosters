@@ -77,6 +77,7 @@ object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(
             generatorJson = read("booster_generator"),
             eggGroups = EggGroup.entries.map { it.name.lowercase() },
             cardDropJson = read("card_drop"),
+            boosterSourceJson = read("booster_source"),
             trainerJson = read("trainer_card"),
             itemCardJson = read("item_card"),
             perkJson = read("perk"),
