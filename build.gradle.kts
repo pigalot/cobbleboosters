@@ -106,6 +106,9 @@ repositories {
     maven("https://maven.architectury.dev/") {
         content { includeGroup("dev.architectury") }
     }
+    maven("https://maven.terraformersmc.com/releases/") {
+        content { includeGroup("com.terraformersmc") }
+    }
 }
 
 val serverRunIcu: Configuration = configurations.create("serverRunIcu") {
@@ -130,6 +133,8 @@ dependencies {
     // (collection/TeamLookup.kt) so the jar has no dependency on it. It is on the compile classpath only so game
     // tests can create real party teams, and in dev runs so those tests run against the real mod. Versions match
     // the pack. Nothing here ends up in the mod jar.
+    // Optional: the settings screen's entry in Mod Menu.
+    modCompileOnly("com.terraformersmc:modmenu:${property("modmenu_version")}") { isTransitive = false }
     modCompileOnly("dev.ftb.mods:ftb-teams-fabric:${property("ftb_teams_version")}") { isTransitive = false }
     modCompileOnly("dev.ftb.mods:ftb-library-fabric:${property("ftb_library_version")}") { isTransitive = false }
     modLocalRuntime("dev.ftb.mods:ftb-teams-fabric:${property("ftb_teams_version")}") { isTransitive = false }

@@ -97,6 +97,8 @@ The collection, dust balances and pity counters are saved with the world in `dat
 
 ## Client config: `config/cobbleboosters-client.json`
 
+Players can change these in game: **Mod Menu → CobbleBoosters → Config** (when Mod Menu is installed). Without Mod Menu, edit the file.
+
 Each player's own file, read when the game starts.
 
 ```json

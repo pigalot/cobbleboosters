@@ -3,6 +3,7 @@ package dev.pigalot.cobbleboosters.clienttest
 import com.cobblemon.mod.common.Cobblemon
 import com.cobblemon.mod.common.api.pokemon.PokemonProperties
 import com.cobblemon.mod.common.api.pokemon.PokemonSpecies
+import com.cobblemon.mod.common.entity.pokemon.PokemonEntity
 import dev.pigalot.cobbleboosters.binder.BinderMenu
 import dev.pigalot.cobbleboosters.booster.BoosterPackItem
 import dev.pigalot.cobbleboosters.card.CardData
@@ -16,6 +17,7 @@ import dev.pigalot.cobbleboosters.client.BinderScreen
 import dev.pigalot.cobbleboosters.client.BoosterRevealScreen
 import dev.pigalot.cobbleboosters.client.ClientCollection
 import dev.pigalot.cobbleboosters.client.ClientConfig
+import dev.pigalot.cobbleboosters.client.SettingsScreen
 import dev.pigalot.cobbleboosters.client.WorkbenchScreen
 import dev.pigalot.cobbleboosters.collection.CollectionService
 import dev.pigalot.cobbleboosters.collection.TeamLookup
@@ -28,6 +30,7 @@ import dev.pigalot.cobbleboosters.economy.WorkbenchMenu
 import dev.pigalot.cobbleboosters.economy.WorkbenchOpenData
 import dev.pigalot.cobbleboosters.economy.Workbenches
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
+import dev.pigalot.cobbleboosters.effect.SpawnLure
 import dev.pigalot.cobbleboosters.registry.ModBlocks
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModItems
@@ -285,6 +288,33 @@ object ClientTestHarness : ClientModInitializer {
         step("hotbar in world", 40) { mc ->
             mc.toasts.clear()
             shot(mc, "01_world")
+            true
+        }
+
+        // A wild Pokémon that cards drew in, in front of the player: its name tag shows the card icon.
+        step("spawn lured pokemon", 40) { mc ->
+            onServer(mc) { player ->
+                val pokemon = PokemonProperties.parse("eevee level=10").create()
+                pokemon.forcedAspects = pokemon.forcedAspects + SpawnLure.ASPECT
+                val entity = PokemonEntity(player.serverLevel(), pokemon)
+                val look = player.lookAngle
+                entity.moveTo(player.x + look.x * 3, player.y, player.z + look.z * 3, player.yRot + 180f, 0f)
+                entity.setNoAi(true)
+                player.serverLevel().addFreshEntity(entity)
+            }
+            true
+        }
+        step("shot lured name tag", 5) { mc ->
+            shot(mc, "01b_lured_name_tag")
+            true
+        }
+        step("open settings", 10) { mc ->
+            mc.setScreen(SettingsScreen(null))
+            true
+        }
+        step("shot settings", 5) { mc ->
+            shot(mc, "01c_settings")
+            mc.setScreen(null)
             true
         }
 

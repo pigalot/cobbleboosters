@@ -14,6 +14,9 @@
     "client": [
       { "adapter": "kotlin", "value": "dev.pigalot.cobbleboosters.client.CobbleBoostersClient" }
     ],
+    "modmenu": [
+      "dev.pigalot.cobbleboosters.client.ModMenuEntry"
+    ],
     "jei_mod_plugin": [
       { "adapter": "kotlin", "value": "dev.pigalot.cobbleboosters.client.jei.CobbleBoostersJeiPlugin" }
     ]

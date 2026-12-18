@@ -34,7 +34,7 @@ The cards only count while the binder is worn in the **Card Binder** accessory s
 
 At the foot of the **Equipped** list are three switches for your worn cards: **Card spawns** (Pokémon your lure cards bring), **Potion effects**, and **Wild Pokémon changes** (sizes, levels, hidden abilities and IVs of wild Pokémon near you). Turn one off to stop it without taking the cards out. Curses can't be switched off.
 
-Wild Pokémon that cards drew in have a small card icon after their name until they are caught (you can hide it with `lured_icon` in `config/cobbleboosters-client.json`). Potion effects from cards don't show icons at the top of the screen by default; the Equipped list shows what your cards give.
+Wild Pokémon that cards drew in have a small card icon after their name until they are caught (you can hide it in the settings: Mod Menu → CobbleBoosters → Config). Potion effects from cards don't show icons at the top of the screen by default; the Equipped list shows what your cards give.
 
 To open the binder you are wearing, use the **Open Card Binder** key. It has no key by default: set one in Options, Controls, Key Binds, under CobbleBoosters. Changes you make take effect straight away. The **Equipped** list on the left of the binder screen shows the perks and totals the binder gives.
 

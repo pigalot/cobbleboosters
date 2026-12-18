@@ -50,8 +50,20 @@ class ClientConfig {
             Preview.NEVER -> false
         }
 
+        private val path get() = FabricLoader.getInstance().configDir.resolve("${CobbleBoosters.MOD_ID}-client.json")
+
+        /** Uses [config] from now on and writes it to the file (the settings screen). */
+        fun save(config: ClientConfig) {
+            current = config
+            runCatching { Files.writeString(path, GSON.toJson(config)) }
+                .onFailure { CobbleBoosters.LOGGER.warn("Could not write {}: {}", path, it.message) }
+        }
+
+        /** A copy to edit (the settings screen edits a copy and saves it on Done). */
+        fun copy(): ClientConfig = GSON.fromJson(GSON.toJson(current), ClientConfig::class.java)
+
         fun load() {
-            val path = FabricLoader.getInstance().configDir.resolve("${CobbleBoosters.MOD_ID}-client.json")
+            val path = path
             current = try {
                 if (Files.exists(path)) {
                     Files.newBufferedReader(path).use { GSON.fromJson(it, ClientConfig::class.java) } ?: ClientConfig()
