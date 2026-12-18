@@ -212,6 +212,12 @@ object SpawnLure {
         }
     }
 
+    /**
+     * Types of each spawn entry, worked out once: a typed lure asks for every entry at every spot it searches. Entries
+     * are fixed objects of the loaded spawn pool (weak keys: a reload's new entries replace them).
+     */
+    private val detailTypes = java.util.WeakHashMap<SpawnDetail, List<String>>()
+
     /** Keeps lured spawns to single (non-herd) Pokémon of the lure's type, not right on top of the player. */
     private class LureInfluence(private val type: String?, private val center: BlockPos, minDistance: Int, private val rarity: Double) : SpawningInfluence {
         private val minDistanceSq = minDistance.toDouble() * minDistance
@@ -221,7 +227,7 @@ object SpawnLure {
         override fun affectSpawnable(detail: SpawnDetail, spawnablePosition: SpawnablePosition): Boolean {
             // Herd spawns are their own SpawnDetail type, so this also rules them out.
             if (detail !is PokemonSpawnDetail) return false
-            return type == null || type in WildLevel.typesOf(detail.pokemon)
+            return type == null || type in detailTypes.getOrPut(detail) { WildLevel.typesOf(detail.pokemon) }
         }
 
         override fun isAllowedPosition(world: ServerLevel, pos: BlockPos, spawnablePositionCalculator: SpawnablePositionCalculator<*, *>): Boolean =
