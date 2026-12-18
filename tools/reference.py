@@ -52,6 +52,7 @@ def detail(o):
         "mob_effect": ("effect",),
         "battle": ("stat",),
         "ride_stat": ("stat", "mode"),
+        "bait": ("bait", "subcategory", "card_value", "amount"),
         "wild_size": ("scale",),
         "perfect_ivs": ("count",),
         "cosmetic": ("kind", "particle", "aspect"),

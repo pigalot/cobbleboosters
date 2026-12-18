@@ -1,5 +1,7 @@
 package dev.pigalot.cobbleboosters.effect
 
+import com.cobblemon.mod.common.api.pokemon.egg.EggGroup
+import com.cobblemon.mod.common.api.types.ElementalTypes
 import dev.pigalot.cobbleboosters.data.EffectDefinition
 import dev.pigalot.cobbleboosters.data.parseId
 import net.minecraft.core.Holder
@@ -107,10 +109,57 @@ object EffectTypes {
      * value; or `value`: the card's value is the effect's value, `chance` its chance). See SpawnLure.
      */
     val BAIT: ResourceLocation = parseId("bait")
+
+    /**
+     * Cobblemon bait effects that act on a spawn. Not here: `rarity_bucket` (Cobblemon handles it apart from the bait
+     * code; the `lure_rarity` effect does that job), `bite_time` and `pokemon_chance` (Poké Rods only).
+     */
     val BAIT_EFFECTS = setOf(
-        "nature", "iv", "ev", "bite_time", "gender_chance", "level_raise", "typing", "egg_group", "shiny_reroll", "mark_chance",
-        "drops_reroll", "ha_chance", "alpha_chance", "pokemon_chance", "friendship", "rarity_bucket", "size",
+        "nature", "iv", "ev", "gender_chance", "level_raise", "typing", "egg_group", "shiny_reroll", "mark_chance",
+        "drops_reroll", "ha_chance", "alpha_chance", "friendship", "size",
     ).map { ResourceLocation.fromNamespaceAndPath("cobblemon", it) }.toSet()
+    private val BAIT_STATS = setOf("hp", "atk", "def", "spa", "spd", "spe")
+
+    /** Checks a bait effect's `subcategory` the way Cobblemon reads it; a typo there would silently stop lure spawns. */
+    private fun baitSubcategory(bait: String, sub: ResourceLocation?, cardValue: String, amount: Double?): String? {
+        fun need() = "bait $bait needs a \"subcategory\""
+        return when (bait) {
+            "ev", "iv" -> if (sub == null) {
+                need()
+            } else if (sub.path !in BAIT_STATS) {
+                "bait $bait subcategory must be one of $BAIT_STATS"
+            } else {
+                null
+            }
+            "nature" -> if (sub == null) {
+                need()
+            } else if (sub.path !in BAIT_STATS - "hp") {
+                "bait nature subcategory must be one of ${BAIT_STATS - "hp"}"
+            } else {
+                null
+            }
+            "gender_chance" -> if (sub?.toString() !in
+                setOf("cobblemon:female", "cobblemon:male")
+            ) {
+                "bait gender_chance subcategory must be cobblemon:female or cobblemon:male"
+            } else {
+                null
+            }
+            "egg_group" -> when {
+                sub == null -> need()
+                EggGroup.fromIdentifier(sub.path) == null -> "unknown egg group ${sub.path}"
+                cardValue == "chance" && (amount ?: 0.0) <= 0.0 -> "bait egg_group needs an \"amount\" above 0 (the weight multiplier)"
+                else -> null
+            }
+            "typing" -> when {
+                sub == null -> need()
+                ElementalTypes.get(sub.path) == null -> "unknown type ${sub.path}"
+                cardValue == "chance" && (amount ?: 0.0) <= 0.0 -> "bait typing needs an \"amount\" above 0 (the weight multiplier)"
+                else -> null
+            }
+            else -> null
+        }
+    }
 
     // ---- Pokémon effects: only on item cards, they act on the Pokémon in the card's party slot --------------------
 
@@ -210,8 +259,15 @@ object EffectTypes {
                 val cardValue = def.params.get("card_value")?.asString ?: "chance"
                 when {
                     bait == null -> "bait effect needs \"bait\": a Cobblemon bait effect such as cobblemon:ev"
-                    bait.namespace == "cobblemon" && bait !in BAIT_EFFECTS -> "unknown Cobblemon bait effect $bait"
+                    bait.namespace == "cobblemon" && bait !in BAIT_EFFECTS ->
+                        "Cobblemon bait effect $bait doesn't work on lure spawns (allowed: ${BAIT_EFFECTS.joinToString { it.path }})"
                     cardValue !in setOf("chance", "value") -> "bait \"card_value\" must be chance or value"
+                    bait.namespace == "cobblemon" -> baitSubcategory(
+                        bait.path,
+                        def.params.get("subcategory")?.asString?.let(ResourceLocation::tryParse),
+                        cardValue,
+                        def.params.get("amount")?.asDouble,
+                    )
                     else -> null
                 }
             }

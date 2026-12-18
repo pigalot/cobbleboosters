@@ -6,7 +6,7 @@
 - Client settings screen in Mod Menu (card preview, preview size, 3D models on card icons, lured icon).
 - Potion effects from cards and curses no longer show icons at the top of the screen (server `potion_effects` settings turn them back on).
 - `ride_stat` item card effects: faster, quicker, better jumping mounts, as a bonus past Aprijuice (capped by server `riding.max_bonus`) or as temporary boost points; the Swift Saddle item card.
-- `bait` effects: any Cobblemon Poké Snack effect on lure spawns, done by Cobblemon's own bait code. Ships EV-yield lures (only Pokémon that give a chosen EV), egg group lures, natures, IVs, gender, alpha, mark and friendship effects (not in the shipped pools).
+- `bait` effects: Cobblemon Poké Snack effects on lure spawns, done by Cobblemon's own bait code. Ships EV-yield lures (only Pokémon that give a chosen EV), egg group lures, natures, IVs, gender, alpha and friendship effects (not in the shipped pools).
 - `magnet` trainer card effect: nearby items and experience drift to you (sneak to pause); the Magnet Collector trainer card.
 
 ## 0.2.0

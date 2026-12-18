@@ -21,6 +21,7 @@ import com.cobblemon.mod.common.entity.pokemon.PokemonEntity
 import dev.pigalot.cobbleboosters.CobbleBoosters
 import dev.pigalot.cobbleboosters.config.ModConfig
 import dev.pigalot.cobbleboosters.data.CardDataManager
+import dev.pigalot.cobbleboosters.data.EffectDefinition
 import dev.pigalot.cobbleboosters.data.Weighted
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
 import net.minecraft.core.BlockPos
@@ -172,11 +173,14 @@ object SpawnLure {
         spawner.influences += LureInfluence(type, player.blockPosition(), config.minDistance, rarity)
         spawner.influences += WildLevel
         // Poké Snack effects from cards, done by Cobblemon's own bait code (an EV bait only spawns Pokémon giving that EV).
-        baitEffects(player).takeIf { it.isNotEmpty() }?.let { spawner.influences += SpawnBaitInfluence(it) }
+        val bait = baitEffects(player)
+        if (bait.isNotEmpty()) spawner.influences += SpawnBaitInfluence(bait)
         spawner.influences += CobblemonSpawnRules.rules.values.filter(SpawnRule::enabled).flatMap(SpawnRule::components)
 
         val cause = SpawnCause(spawner = spawner, entity = player)
-        val action = spawner.calculateSpawnActionsForArea(spawner.getZoneInput(cause), 1).firstOrNull() ?: return null
+        // Filters (an EV lure) can leave a search with nothing to spawn: try a few spots before giving up.
+        val tries = if (bait.isEmpty()) 1 else 3
+        val action = (1..tries).firstNotNullOfOrNull { spawner.calculateSpawnActionsForArea(spawner.getZoneInput(cause), 1).firstOrNull() } ?: return null
         val result = action.complete() as? EntitySpawnResult ?: return null
         val entity = result.entities.firstOrNull() as? PokemonEntity ?: return null
         entity.addTag(TAG)
@@ -188,9 +192,16 @@ object SpawnLure {
 
     /** The player's `bait` card effects as Cobblemon bait effects, the card's value as their chance or value. */
     fun baitEffects(player: ServerPlayer): List<SpawnBait.Effect> {
+        // Cobblemon's bait code uses only the first EV and the first typing effect: keep the strongest of each, so which
+        // one counts doesn't depend on map order.
         val entries = ActiveCardEffects.byType(player, EffectTypes.BAIT)
+            .filter { it.second > 0.0 }
+            .sortedWith(compareByDescending<Pair<EffectDefinition, Double>> { it.second }.thenBy { it.first.id.toString() })
+        val single = setOf("ev", "typing")
+        val taken = mutableSetOf<String>()
         return entries.mapNotNull { (def, value) ->
-            if (value == 0.0) return@mapNotNull null
+            val kind = def.params.get("bait")?.asString?.substringAfter(':') ?: return@mapNotNull null
+            if (kind in single && !taken.add(kind)) return@mapNotNull null
             val bait = def.params.get("bait")?.asString?.let(ResourceLocation::tryParse) ?: return@mapNotNull null
             val sub = def.params.get("subcategory")?.asString?.let(ResourceLocation::tryParse)
             if (def.params.get("card_value")?.asString == "value") {

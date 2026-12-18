@@ -446,6 +446,34 @@ class EffectCoverageGameTests : FabricGameTest {
         helper.check(effects.any { it.type.path == "ev" && it.subcategory?.path == "spe" }) { "no EV bait effect: $effects" }
         helper.check(effects.any { it.type.path == "alpha_chance" && abs(it.chance - 0.05) < 1e-9 }) { "alpha chance not carried over: $effects" }
         helper.check(pidgey > 0f && geodude == 0f) { "Speed EV lure: pidgey weight $pidgey, geodude weight $geodude (should be filtered out)" }
+
+        // An egg group lure triples the weight of that group (Geodude is Mineral) and leaves others alone.
+        wear(player, binder(listOf(pokemonCard(0, parseId("lure_egg_mineral"), 1.0))))
+        val eggInfluence = SpawnBaitInfluence(SpawnLure.baitEffects(player))
+        fun eggWeight(species: String) = eggInfluence.affectWeight(
+            PokemonSpawnDetail().apply { pokemon = PokemonProperties.parse(species) },
+            position,
+            10f,
+        )
+        val geodudeEgg = eggWeight("geodude")
+        val pidgeyEgg = eggWeight("pidgey")
+        wear(player, null)
+        helper.check(abs(geodudeEgg - 30f) < 1e-4 && abs(pidgeyEgg - 10f) < 1e-4) {
+            "Mineral egg lure: geodude $geodudeEgg (want 30), pidgey $pidgeyEgg (want 10)"
+        }
+
+        // Typos that would silently stop lure spawns are load errors.
+        fun error(json: String) = EffectTypes.validate(
+            EffectDefinition.parse(parseId("probe"), com.google.gson.JsonParser.parseString(json).asJsonObject),
+        )
+        helper.check(error("""{"type":"cobbleboosters:bait","bait":"cobblemon:ev","subcategory":"speed"}""") != null) { "an EV typo loaded" }
+        helper.check(error("""{"type":"cobbleboosters:bait","bait":"cobblemon:typing","subcategory":"fire"}""") != null) {
+            "a typing lure with no amount loaded"
+        }
+        helper.check(error("""{"type":"cobbleboosters:bait","bait":"cobblemon:rarity_bucket"}""") != null) {
+            "rarity_bucket loaded though it does nothing here"
+        }
+        helper.check(error("""{"type":"cobbleboosters:bait","bait":"cobblemon:ev","subcategory":"spe"}""") == null) { "a good EV lure was refused" }
         helper.succeed()
     }
 
