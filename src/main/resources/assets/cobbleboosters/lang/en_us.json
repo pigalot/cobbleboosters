@@ -228,6 +228,7 @@
   "screen.cobbleboosters.settings.preview.shift": "Hold Shift",
   "screen.cobbleboosters.settings.preview.never": "Never",
   "screen.cobbleboosters.settings.preview.tooltip": "Show the large card picture when you hover over a card.",
+  "screen.cobbleboosters.settings.save_failed": "Couldn't save the settings file; they apply until you restart.",
   "screen.cobbleboosters.settings.scale": "Card preview size: %sx",
   "screen.cobbleboosters.settings.models": "3D Pokémon on card icons",
   "screen.cobbleboosters.settings.models.tooltip": "Turn off if screens with many cards are slow.",

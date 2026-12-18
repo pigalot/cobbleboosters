@@ -53,10 +53,12 @@ class ClientConfig {
         private val path get() = FabricLoader.getInstance().configDir.resolve("${CobbleBoosters.MOD_ID}-client.json")
 
         /** Uses [config] from now on and writes it to the file (the settings screen). */
-        fun save(config: ClientConfig) {
+        /** Uses [config] from now on and writes it to the file; false if the file couldn't be written. */
+        fun save(config: ClientConfig): Boolean {
             current = config
-            runCatching { Files.writeString(path, GSON.toJson(config)) }
+            return runCatching { Files.writeString(path, GSON.toJson(config)) }
                 .onFailure { CobbleBoosters.LOGGER.warn("Could not write {}: {}", path, it.message) }
+                .isSuccess
         }
 
         /** A copy to edit (the settings screen edits a copy and saves it on Done). */
@@ -74,6 +76,9 @@ class ClientConfig {
                 CobbleBoosters.LOGGER.error("Could not read {}, using defaults: {}", path, e.message)
                 ClientConfig()
             }
+            // A value the file can't express (a typo in card_preview) comes back null from Gson: use the default.
+            @Suppress("SENSELESS_COMPARISON")
+            if (current.cardPreview == null) current.cardPreview = Preview.SHIFT
             runCatching { Files.writeString(path, GSON.toJson(current)) }
                 .onFailure { CobbleBoosters.LOGGER.warn("Could not write {}: {}", path, it.message) }
         }

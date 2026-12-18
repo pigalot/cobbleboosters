@@ -180,6 +180,7 @@ class ModConfig {
         if (wildEffects == null) wildEffects = defaults.wildEffects.also { fix("wild_effects", "is missing") }
         if (potionEffects == null) potionEffects = defaults.potionEffects.also { fix("potion_effects", "is missing") }
         if (riding == null) riding = defaults.riding.also { fix("riding", "is missing") }
+        if (!riding.maxBonus.isFinite() || riding.maxBonus < 0) riding.maxBonus = defaults.riding.maxBonus.also { fix("riding.max_bonus", "must be 0 or more") }
         if (binderTiers == null || binderTiers.values.all { it == null }) {
             binderTiers = defaults.binderTiers.also { fix("binder_tiers", "is missing or empty") }
         }

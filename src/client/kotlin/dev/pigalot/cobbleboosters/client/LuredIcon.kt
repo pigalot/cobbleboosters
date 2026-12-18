@@ -14,12 +14,14 @@ import net.minecraft.resources.ResourceLocation
  */
 object LuredIcon {
     private val FONT = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "icons")
-    private const val GLYPH = ""
+    private const val GLYPH = "\uE000"
 
     @JvmStatic
     fun decorate(label: MutableComponent, entity: PokemonEntity): MutableComponent {
-        if (!ClientConfig.current.luredIcon || SpawnLure.ASPECT !in entity.aspects) return label
+        // Owned Pokémon never show it, whatever their aspects say (the aspect is only taken off on a normal capture).
+        if (!ClientConfig.current.luredIcon || entity.ownerUUID != null || SpawnLure.ASPECT !in entity.aspects) return label
         val icon = Component.literal(GLYPH).withStyle(Style.EMPTY.withFont(FONT).withColor(0xFFFFFF).withBold(false).withItalic(false))
-        return if (label.string.isEmpty()) icon else label.append(Component.literal(" ")).append(icon)
+        // With the name label off, Cobblemon may still add the level after this: keep a space before it.
+        return if (label.string.isEmpty()) icon.append(Component.literal(" ").withStyle(Style.EMPTY)) else label.append(Component.literal(" ")).append(icon)
     }
 }

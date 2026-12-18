@@ -206,11 +206,11 @@ Every id in the mod's own data, for datapacks that change or add to it. Generate
 | `potion_sustenance` | N Sustenance level | mob_effect | effect=farm_and_charm:sustenance | 0.3 | 1 |  | farm_and_charm | type_bug, type_grass |
 | `potion_warmhearted` | N Warmhearted level | mob_effect | effect=frostiful:warmhearted | 0.3 | 1 |  | frostiful | type_fire, type_ice |
 | `potion_water_breathing` | N Water Breathing level | mob_effect | effect=minecraft:water_breathing | 0.3 | 1 |  |  | type_water |
-| `ride_acceleration` | N Ride Acceleration | ride_stat |  |  | 0.25 |  |  |  |
-| `ride_jump` | N Ride Jump | ride_stat |  |  | 0.25 |  |  |  |
-| `ride_skill` | N Ride Skill | ride_stat |  |  | 0.25 |  |  |  |
-| `ride_speed` | N Ride Speed | ride_stat |  |  | 0.25 |  |  |  |
-| `ride_stamina` | N Ride Stamina | ride_stat |  |  | 0.25 |  |  |  |
+| `ride_acceleration` | N Ride Acceleration | ride_stat | stat=acceleration, mode=multiply |  | 0.25 |  |  |  |
+| `ride_jump` | N Ride Jump | ride_stat | stat=jump, mode=multiply |  | 0.25 |  |  |  |
+| `ride_skill` | N Ride Skill | ride_stat | stat=skill, mode=multiply |  | 0.25 |  |  |  |
+| `ride_speed` | N Ride Speed | ride_stat | stat=speed, mode=multiply |  | 0.25 |  |  |  |
+| `ride_stamina` | N Ride Stamina | ride_stat | stat=stamina, mode=multiply |  | 0.25 |  |  |  |
 | `safe_fall_distance` | N Safe Fall Distance | attribute | attribute=minecraft:generic.safe_fall_distance, operation=add_value | 0.75 | 6 |  |  | type_flying |
 | `scale` | N Size | attribute | attribute=minecraft:generic.scale, operation=add_multiplied_base | 0.025 | 0.1 |  |  | type_fairy |
 | `shiny_chance` | N Shiny Chance | shiny_chance |  | 0.035 | 1.0 |  |  | general (foil), legendary |

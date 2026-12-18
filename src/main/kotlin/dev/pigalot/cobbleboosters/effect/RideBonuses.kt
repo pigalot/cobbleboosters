@@ -18,6 +18,7 @@ import net.minecraft.network.codec.ByteBufCodecs
 import net.minecraft.network.codec.StreamCodec
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload
 import net.minecraft.server.level.ServerPlayer
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -53,7 +54,7 @@ object RideBonuses {
 
     /** Called by the mixin: the factor for the finished stat. */
     @JvmStatic
-    fun multiplier(entity: PokemonEntity, stat: RidingStat): Double = 1.0 + (forEntity(entity).multiply[stat.ordinal] ?: 0f)
+    fun multiplier(entity: PokemonEntity, stat: RidingStat): Double = (1.0 + (forEntity(entity).multiply[stat.ordinal] ?: 0f)).coerceAtLeast(0.1)
 
     fun register() {
         ServerTickEvents.END_SERVER_TICK.register { srv ->
@@ -73,11 +74,18 @@ object RideBonuses {
         }
         // Entity ids are reused: forget a Pokémon when it leaves the world (recalled, unloaded).
         ServerEntityEvents.ENTITY_UNLOAD.register { entity, _ -> server.remove(entity.id) }
-        ServerLifecycleEvents.SERVER_STOPPED.register { server.clear() }
+        ServerLifecycleEvents.SERVER_STOPPED.register {
+            server.clear()
+            byPlayer.clear()
+        }
     }
+
+    /** Entities given a bonus, by owner: one that leaves the party loses it on the next update. */
+    private val byPlayer = ConcurrentHashMap<UUID, Set<Int>>()
 
     /** Works out the bonus of each of [player]'s sent-out party Pokémon and sends any change. */
     fun update(player: ServerPlayer) {
+        val seen = mutableSetOf<Int>()
         val party = Cobblemon.storage.getParty(player)
         val effects = PartyCardEffects.forPlayer(player)
         val defs = CardDataManager.data.effects
@@ -93,8 +101,15 @@ object RideBonuses {
                 into.merge(stat.ordinal, value.toFloat(), Float::plus)
             }
             multiply.replaceAll { _, v -> v.coerceIn(-cap, cap) }
-            set(entity, Bonus(multiply.filterValues { it != 0f }, boost.filterValues { it != 0f }))
+            val bonus = Bonus(multiply.filterValues { it != 0f }, boost.filterValues { it != 0f })
+            set(entity, bonus)
+            if (!bonus.isEmpty) seen += entity.id
         }
+        // No longer in the party, or no longer has a card: clear it.
+        for (id in byPlayer[player.uuid].orEmpty() - seen) {
+            (player.serverLevel().getEntity(id) as? PokemonEntity)?.let { set(it, NONE) } ?: server.remove(id)
+        }
+        if (seen.isEmpty()) byPlayer.remove(player.uuid) else byPlayer[player.uuid] = seen
     }
 
     /** Stores [bonus] for [entity] and tells the players who can see it, if it changed. */

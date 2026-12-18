@@ -51,6 +51,7 @@ def detail(o):
         "attribute": ("attribute", "operation"),
         "mob_effect": ("effect",),
         "battle": ("stat",),
+        "ride_stat": ("stat", "mode"),
         "wild_size": ("scale",),
         "perfect_ivs": ("count",),
         "cosmetic": ("kind", "particle", "aspect"),

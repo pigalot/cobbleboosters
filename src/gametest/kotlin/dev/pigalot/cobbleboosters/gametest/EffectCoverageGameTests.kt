@@ -393,6 +393,12 @@ class EffectCoverageGameTests : FabricGameTest {
         wear(player, binder(items = listOf(itemCard(listOf(parseId("ride_speed") to 0.15)))))
         RideBonuses.update(player)
         val faster = ride()
+        // A stat a riding style measures as a time (max below min, as horse acceleration): better is shorter.
+        val accel = RidingStat.ACCELERATION
+        val accelBase = entity.getRideStat(accel, land, 12.0, 0.1)
+        wear(player, binder(items = listOf(itemCard(listOf(parseId("ride_speed") to 0.15, parseId("ride_acceleration") to 0.15)))))
+        RideBonuses.update(player)
+        val accelFaster = entity.getRideStat(accel, land, 12.0, 0.1)
         // Over the server cap (+25% by default): capped.
         wear(player, binder(items = listOf(itemCard(listOf(parseId("ride_speed") to 0.9)))))
         RideBonuses.update(player)
@@ -411,9 +417,35 @@ class EffectCoverageGameTests : FabricGameTest {
 
         helper.check(base > 0) { "Arcanine has no land speed to test with" }
         helper.check(abs(faster / base - 1.15) < 1e-6) { "ride speed x${faster / base}, expected x1.15" }
+        helper.check(abs(accelBase / accelFaster - 1.15) < 1e-6) { "time-like acceleration $accelBase -> $accelFaster, expected 1.15x shorter" }
         helper.check(abs(capped / base - 1.25) < 1e-6) { "ride speed x${capped / base} over the cap, expected x1.25" }
         helper.check(boosted > base && boosted <= 1.0 + 1e-9) { "boost mode: $base -> $boosted (raw $raw), should rise but stay within the species' range" }
         helper.check(abs(after - base) < 1e-9) { "bonus stayed after the card came out: $after vs $base" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun twoMagnetsPullToTheNearer(helper: GameTestHelper) {
+        val near = helper.player()
+        val far = helper.player()
+        near.moveTo(helper.absoluteVec(Vec3(1.5, 2.0, 1.5)))
+        far.moveTo(helper.absoluteVec(Vec3(9.5, 2.0, 1.5)))
+        wear(near, binder(listOf(pokemonCard(0, parseId("magnet"), 8.0))))
+        wear(far, binder(listOf(pokemonCard(0, parseId("magnet"), 8.0))))
+        // 2 blocks from the near player, 6 from the far one.
+        val item = ItemEntity(helper.level, near.x + 2, near.y, near.z, ItemStack(Items.DIAMOND))
+        item.setNoPickUpDelay()
+        item.deltaMovement = Vec3.ZERO
+        helper.level.addFreshEntity(item)
+        val magnets = listOf(near to Magnet.radius(near), far to Magnet.radius(far))
+        // The far player is handled last, as if later in the player list: it must not take the item.
+        Magnet.pull(near, magnets[0].second, magnets)
+        Magnet.pull(far, magnets[1].second, magnets)
+        val dx = item.deltaMovement.x
+        item.discard()
+        wear(near, null)
+        wear(far, null)
+        helper.check(dx < -0.1) { "the item went to the farther magnet player: dx $dx" }
         helper.succeed()
     }
 

@@ -5,6 +5,7 @@ import net.minecraft.client.gui.components.AbstractSliderButton
 import net.minecraft.client.gui.components.Button
 import net.minecraft.client.gui.components.CycleButton
 import net.minecraft.client.gui.components.Tooltip
+import net.minecraft.client.gui.components.toasts.SystemToast
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.CommonComponents
 import net.minecraft.network.chat.Component
@@ -48,7 +49,17 @@ class SettingsScreen(private val parent: Screen?) : Screen(Component.translatabl
         val bottom = height - 28
         addRenderableWidget(
             Button.builder(CommonComponents.GUI_DONE) {
-                ClientConfig.save(edit)
+                if (!ClientConfig.save(edit)) {
+                    // Applied for this session, but not saved: say so.
+                    minecraft?.toasts?.addToast(
+                        SystemToast.multiline(
+                            minecraft!!,
+                            SystemToast.SystemToastId.PERIODIC_NOTIFICATION,
+                            title,
+                            Component.translatable("screen.cobbleboosters.settings.save_failed"),
+                        ),
+                    )
+                }
                 onClose()
             }.bounds(width / 2 - 154, bottom, 150, 20).build()
         )

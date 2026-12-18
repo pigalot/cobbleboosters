@@ -35,6 +35,7 @@
   },
   "suggests": {
     "ftbteams": "*",
+    "modmenu": "*",
     "jei": "*"
   }
 }

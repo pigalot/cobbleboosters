@@ -55,6 +55,8 @@ Overrides for every perk at once, for balancing without editing each perk file (
 - `show_icons`: whether potion effects from cards show their icon at the top of the screen (default `false`; the binder's Equipped list shows what cards give). The inventory screen lists every active effect either way.
 - `show_curse_icons`: the same for potion effects from curses (default `false`).
 
+A change applies as effects refresh, within a few seconds; an Absorption from cards keeps its icon setting until it is given again.
+
 ### `riding`
 
 - `max_bonus`: the most item cards can raise (or lower) a mount's riding stat in the `multiply` mode of `ride_stat` effects: `0.25` is +25%, past what Aprijuice allows. Keep it modest: very fast mounts can outrun chunk loading or clip through blocks. `boost` mode effects aren't limited by it; they stop at the species' maximum.
