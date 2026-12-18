@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1
 
 **Compatibility:** client and server must run the same version (ride bonuses, player cards and the lured icon add network data).
 
