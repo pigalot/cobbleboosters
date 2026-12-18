@@ -3,7 +3,12 @@ package dev.pigalot.cobbleboosters.clienttest
 import com.cobblemon.mod.common.Cobblemon
 import com.cobblemon.mod.common.api.pokemon.PokemonProperties
 import com.cobblemon.mod.common.api.pokemon.PokemonSpecies
+import com.cobblemon.mod.common.api.riding.RidingStyle
+import com.cobblemon.mod.common.api.riding.stats.RidingStat
+import com.cobblemon.mod.common.api.storage.party.PartyPosition
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity
+import com.cobblemon.mod.common.pokemon.Pokemon
+import com.cobblemon.mod.common.pokemon.activestate.SentOutState
 import dev.pigalot.cobbleboosters.binder.BinderMenu
 import dev.pigalot.cobbleboosters.booster.BoosterPackItem
 import dev.pigalot.cobbleboosters.card.CardData
@@ -30,6 +35,7 @@ import dev.pigalot.cobbleboosters.economy.WorkbenchMenu
 import dev.pigalot.cobbleboosters.economy.WorkbenchOpenData
 import dev.pigalot.cobbleboosters.economy.Workbenches
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
+import dev.pigalot.cobbleboosters.effect.RideBonuses
 import dev.pigalot.cobbleboosters.effect.SpawnLure
 import dev.pigalot.cobbleboosters.registry.ModBlocks
 import dev.pigalot.cobbleboosters.registry.ModComponents
@@ -78,6 +84,12 @@ object ClientTestHarness : ClientModInitializer {
     private val steps = ArrayDeque<Step>()
     private var waitTicks = 0
     private var stepTicks = 0
+
+    // Riding check: the mount and its stat before the card.
+    private var rideEntityId = -1
+    private var rideBase = 0.0
+    private var rideSavedBinder: ItemStack = ItemStack.EMPTY
+    private var rideSavedFirst: Pokemon? = null
     private const val STEP_TIMEOUT = 20 * 120
     private val results = mutableListOf<String>()
 
@@ -321,6 +333,84 @@ object ClientTestHarness : ClientModInitializer {
         step("shot settings", 5) { mc ->
             shot(mc, "01c_settings")
             mc.setScreen(null)
+            true
+        }
+
+        // Riding: a Swift Saddle (+15% ride speed) on the first party Pokémon must reach this client, and riding works.
+        step("ride: send out arcanine", 20) { mc ->
+            onServer(mc) { player ->
+                val pokemon = PokemonProperties.parse("arcanine level=50").create()
+                val party = Cobblemon.storage.getParty(player)
+                // First in the party (the binder's first item card slot); whoever was there comes back afterwards.
+                val first = PartyPosition(0)
+                rideSavedFirst = party.get(0)
+                party.set(first, pokemon)
+                val entity = PokemonEntity(player.serverLevel(), pokemon)
+                val look = player.lookAngle
+                entity.moveTo(player.x + look.x * 4, player.y, player.z + look.z * 4, player.yRot + 180f, 0f)
+                player.serverLevel().addFreshEntity(entity)
+                pokemon.state = SentOutState(entity)
+                rideEntityId = entity.id
+            }
+            true
+        }
+        step("ride: stat before the card", 0) { mc ->
+            val entity = mc.level?.getEntity(rideEntityId) as? PokemonEntity ?: return@step false
+            rideBase = entity.getRideStat(RidingStat.SPEED, RidingStyle.LAND, 0.0, 1.0)
+            rideBase > 0
+        }
+        step("ride: wear the saddle", 5) { mc ->
+            onServer(mc) { player ->
+                val slot = AccessoriesCapability.get(player)!!.containers[ActiveCardEffects.SLOT]!!.accessories
+                rideSavedBinder = slot.getItem(0).copy()
+                val binder = rideSavedBinder.copy()
+                val contents = BinderMenu.contents(binder)
+                contents[BinderMenu.ITEM_START] =
+                    TrainerCardItem.create(
+                        dev.pigalot.cobbleboosters.data.parseId("swift_saddle"),
+                        CustomCardKind.ITEM,
+                    )!!
+                binder.set(ModComponents.BINDER_CONTENTS, ItemContainerContents.fromItems(contents))
+                slot.setItem(0, binder)
+                ActiveCardEffects.update(player)
+                RideBonuses.update(player)
+            }
+            true
+        }
+        // Waits until the bonus arrives (a step that never finishes fails the run after 2 minutes).
+        step("ride: bonus reached the client", 0) { mc ->
+            val entity = mc.level?.getEntity(rideEntityId) as? PokemonEntity ?: return@step false
+            val now = entity.getRideStat(RidingStat.SPEED, RidingStyle.LAND, 0.0, 1.0)
+            val ratio = now / rideBase
+            if (kotlin.math.abs(ratio - 1.15) < 1e-6) {
+                results += "ride bonus on the client: speed x" + String.format(java.util.Locale.ROOT, "%.4f", ratio)
+                true
+            } else {
+                false
+            }
+        }
+        step("ride: mount", 20) { mc ->
+            onServer(mc) { player ->
+                val entity = player.serverLevel().getEntity(rideEntityId) ?: return@onServer
+                results += "mounted: " + player.startRiding(entity, true)
+            }
+            true
+        }
+        step("ride: shot", 5) { mc ->
+            shot(mc, "01d_riding")
+            true
+        }
+        step("ride: clean up", 10) { mc ->
+            onServer(mc) { player ->
+                player.stopRiding()
+                val entity = player.serverLevel().getEntity(rideEntityId) as? PokemonEntity
+                val party = Cobblemon.storage.getParty(player)
+                entity?.let { party.remove(it.pokemon) }
+                rideSavedFirst?.let { party.set(PartyPosition(0), it) }
+                entity?.discard()
+                AccessoriesCapability.get(player)!!.containers[ActiveCardEffects.SLOT]!!.accessories.setItem(0, rideSavedBinder)
+                ActiveCardEffects.update(player)
+            }
             true
         }
 
