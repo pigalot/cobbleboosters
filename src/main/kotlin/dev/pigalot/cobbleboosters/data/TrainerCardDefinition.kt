@@ -1,5 +1,6 @@
 package dev.pigalot.cobbleboosters.data
 
+import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import net.minecraft.resources.ResourceLocation
 import java.util.UUID
@@ -42,6 +43,9 @@ data class TrainerCardDefinition(
 
         /** Minutes before the same loser and winner can drop the same card again (stops two friends farming it). */
         const val DEFAULT_DROP_COOLDOWN = 60
+
+        /** A year: long enough for any use, and far from overflowing. */
+        const val MAX_DROP_COOLDOWN = 525_600
 
         fun parse(
             id: ResourceLocation,
@@ -89,12 +93,18 @@ data class TrainerCardDefinition(
                     require(o.has("player")) { "defeat_drop needs \"player\": the player whose defeat drops the card" }
                     val obj = if (d.isJsonObject) d.asJsonObject else null
                     require(obj == null || obj.has("chance")) { "defeat_drop needs \"chance\"" }
-                    require(obj != null || d.isJsonPrimitive) { "defeat_drop must be a chance or {\"chance\": ..., \"cooldown_minutes\": ...}" }
-                    val chance = obj?.get("chance")?.asDouble ?: d.asDouble
+                    fun number(e: JsonElement?, name: String): Double? {
+                        if (e == null) return null
+                        require(e.isJsonPrimitive && e.asJsonPrimitive.isNumber) { "defeat_drop $name must be a number" }
+                        return e.asDouble
+                    }
+                    val chance = if (obj != null) number(obj.get("chance"), "chance")!! else number(d, "chance")!!
                     require(chance in 0.0..1.0) { "defeat_drop chance must be between 0 and 1" }
-                    val cooldown = obj?.get("cooldown_minutes")?.asInt ?: DEFAULT_DROP_COOLDOWN
-                    require(cooldown >= 0) { "defeat_drop cooldown_minutes must be 0 or more" }
-                    DefeatDrop(chance, cooldown)
+                    val cooldown = number(obj?.get("cooldown_minutes"), "cooldown_minutes") ?: DEFAULT_DROP_COOLDOWN.toDouble()
+                    require(cooldown in 0.0..MAX_DROP_COOLDOWN.toDouble() && cooldown == Math.floor(cooldown)) {
+                        "defeat_drop cooldown_minutes must be a whole number from 0 to $MAX_DROP_COOLDOWN"
+                    }
+                    DefeatDrop(chance, cooldown.toInt())
                 },
                 playerHead = when (val art = o.get("player_art")?.asString ?: "body") {
                     "body" -> false

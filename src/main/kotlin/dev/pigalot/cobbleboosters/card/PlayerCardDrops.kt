@@ -25,7 +25,6 @@ object PlayerCardDrops {
 
     /** When each loser, winner and card was last tried (wall clock; forgotten when the server stops). */
     private val lastTry = HashMap<DropKey, Long>()
-    private var longestCooldown = 0L
 
     fun register() {
         ServerLifecycleEvents.SERVER_STOPPED.register { lastTry.clear() }
@@ -65,7 +64,6 @@ object PlayerCardDrops {
                     if (last != null && now - last < cooldown) continue
                     // The cooldown starts on every try, so the chance really limits how often the card drops.
                     lastTry[key] = now
-                    longestCooldown = maxOf(longestCooldown, cooldown)
                     if (random.nextDouble() >= drop.chance) continue
                     val stack = TrainerCardItem.create(card.id) ?: continue
                     winner.giveOrDrop(stack)
@@ -74,8 +72,10 @@ object PlayerCardDrops {
                 }
             }
         }
-        // Old tries can't matter any more.
-        lastTry.values.removeIf { now - it > longestCooldown }
+        // Tries older than every card's cooldown can't matter any more (worked out from the cards now, so a reload that
+        // lengthens a cooldown keeps them).
+        val longest = droppable.maxOf { it.defeatDrop!!.cooldownMinutes } * 60_000L
+        lastTry.values.removeIf { now - it > longest }
         return given
     }
 

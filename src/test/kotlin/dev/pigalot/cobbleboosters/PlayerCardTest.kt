@@ -37,6 +37,18 @@ class PlayerCardTest {
         assertNull(card("""{"player": "pigalot"}""").defeatDrop)
         assertThrows(IllegalArgumentException::class.java) { card("""{"defeat_drop": 0.5}""") }
         assertThrows(IllegalArgumentException::class.java) { card("""{"player": "pigalot", "defeat_drop": 2}""") }
+        // Mistakes are named rather than half-read: no chance, not a number, a broken cooldown.
+        for (bad in listOf(
+            """{"cooldown_minutes": 5}""",
+            """{"chance": null}""",
+            """{"chance": [0.5]}""",
+            "\"0.5\"",
+            "[0.5]",
+            """{"chance": 0.5, "cooldown_minutes": 1.5}""",
+            """{"chance": 0.5, "cooldown_minutes": 1e12}""",
+        )) {
+            assertThrows(IllegalArgumentException::class.java, { card("""{"player": "pigalot", "defeat_drop": $bad}""") }, bad)
+        }
     }
 
     @Test
