@@ -298,14 +298,20 @@ object ClientTestHarness : ClientModInitializer {
                 pokemon.forcedAspects = pokemon.forcedAspects + SpawnLure.ASPECT
                 val entity = PokemonEntity(player.serverLevel(), pokemon)
                 val look = player.lookAngle
-                entity.moveTo(player.x + look.x * 3, player.y, player.z + look.z * 3, player.yRot + 180f, 0f)
+                entity.moveTo(player.x + look.x * 4, player.y, player.z + look.z * 4, player.yRot + 180f, 0f)
                 entity.setNoAi(true)
                 player.serverLevel().addFreshEntity(entity)
             }
             true
         }
+        // Look down at it: Cobblemon draws a wild Pokémon's name tag while you look at it.
+        step("look at lured pokemon", 20) { mc ->
+            mc.player!!.xRot = 22f
+            true
+        }
         step("shot lured name tag", 5) { mc ->
             shot(mc, "01b_lured_name_tag")
+            mc.player!!.xRot = 0f
             true
         }
         step("open settings", 10) { mc ->
