@@ -227,9 +227,14 @@ object CardRenderer {
         if (image != null) {
             quad(pose, buffers, image, rect.x, rect.y, rect.w, rect.h, Z_ART, 0xFFFFFF, light)
         } else {
-            kind.display(card.trainer)?.iconId?.let(ModelArtBaker::itemArt)?.let { baked ->
-                quad(pose, buffers, baked, rect.x, rect.y, rect.w, rect.h, Z_ART, 0xFFFFFF, light, flipV = true)
+            val display = kind.display(card.trainer)
+            // A card about a player shows their skin; otherwise the icon item.
+            val baked = if (!display?.player.isNullOrEmpty()) {
+                ModelArtBaker.playerArt(display.player, display.playerHead)
+            } else {
+                display?.iconId?.let(ModelArtBaker::itemArt)
             }
+            baked?.let { quad(pose, buffers, it, rect.x, rect.y, rect.w, rect.h, Z_ART, 0xFFFFFF, light, flipV = true) }
         }
     }
 

@@ -132,6 +132,10 @@ data class TrainerDisplay(
     val icon: String,
     val rarity: ResourceLocation,
     val effects: List<CardEffect>,
+    /** A player (name or UUID) whose skin is the art, or empty for the icon item. */
+    val player: String = "",
+    /** Just the player's head rather than the whole figure. */
+    val playerHead: Boolean = false,
 ) {
     val iconId: ResourceLocation? get() = icon.takeIf { it.isNotEmpty() }?.let(ResourceLocation::parse)
 
@@ -145,14 +149,27 @@ data class TrainerDisplay(
             { it.third },
             ::Triple,
         )
+
+        /** The art: icon item, player, head only. */
+        private val ART: StreamCodec<ByteBuf, Triple<String, String, Boolean>> = StreamCodec.composite(
+            ByteBufCodecs.STRING_UTF8,
+            { it.first },
+            ByteBufCodecs.STRING_UTF8,
+            { it.second },
+            ByteBufCodecs.BOOL,
+            { it.third },
+            ::Triple,
+        )
         val STREAM_CODEC: StreamCodec<ByteBuf, TrainerDisplay> = StreamCodec.composite(
             ResourceLocation.STREAM_CODEC, TrainerDisplay::id,
             TEXT, { Triple(it.name, it.category, it.description) },
             ByteBufCodecs.INT, TrainerDisplay::color,
-            ByteBufCodecs.STRING_UTF8, TrainerDisplay::icon,
+            ART, { Triple(it.icon, it.player, it.playerHead) },
             ResourceLocation.STREAM_CODEC, TrainerDisplay::rarity,
             CardEffect.STREAM_CODEC.apply(ByteBufCodecs.list()), TrainerDisplay::effects,
-        ) { id, text, color, icon, rarity, effects -> TrainerDisplay(id, text.first, text.second, text.third, color, icon, rarity, effects) }
+        ) { id, text, color, art, rarity, effects ->
+            TrainerDisplay(id, text.first, text.second, text.third, color, art.first, rarity, effects, art.second, art.third)
+        }
     }
 }
 
@@ -264,6 +281,8 @@ object CardDisplayRegistry {
         t.icon?.toString() ?: "",
         t.rarity,
         t.effects.map { e -> CardEffect(e.effect, e.value) },
+        t.player ?: "",
+        t.playerHead,
     )
 
     fun update(payload: CardDisplaySyncPayload) {

@@ -14,13 +14,18 @@ import dev.pigalot.cobbleboosters.CobbleBoosters
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.minecraft.Util
 import net.minecraft.client.Minecraft
+import net.minecraft.client.model.PlayerModel
+import net.minecraft.client.model.geom.ModelLayers
 import net.minecraft.client.renderer.LightTexture
 import net.minecraft.client.renderer.MultiBufferSource
+import net.minecraft.client.renderer.RenderType
 import net.minecraft.client.renderer.texture.AbstractTexture
 import net.minecraft.client.renderer.texture.OverlayTexture
+import net.minecraft.client.resources.PlayerSkin
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.packs.resources.ResourceManager
+import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.item.ItemDisplayContext
 import net.minecraft.world.item.ItemStack
 import org.joml.Matrix4f
@@ -39,8 +44,19 @@ object ModelArtBaker {
     private const val MAX_CACHED = 256
     private const val BAKES_PER_TICK = 6
 
-    /** [item] true: [species] is an item id drawn as a flat icon (trainer card art) instead of a Pokémon. */
-    private data class Key(val species: ResourceLocation, val view: ModelView, val w: Int, val h: Int, val item: Boolean = false)
+    /**
+     * [item] true: [species] is an item id drawn as a flat icon (trainer card art) instead of a Pokémon. [player]: a
+     * player's skin instead ([head]: just the head).
+     */
+    private data class Key(
+        val species: ResourceLocation,
+        val view: ModelView,
+        val w: Int,
+        val h: Int,
+        val item: Boolean = false,
+        val player: String? = null,
+        val head: Boolean = false,
+    )
 
     private class Baked(val id: ResourceLocation, val target: TextureTarget)
 
@@ -103,7 +119,64 @@ object ModelArtBaker {
         return lookup(key)
     }
 
+    /** The baked figure (or head) of [player]'s skin, for trainer cards about a player; null while it is coming. */
+    fun playerArt(player: String, head: Boolean): ResourceLocation? {
+        // Not queued until the skin is known, so a slow lookup isn't counted as a failed bake.
+        PlayerSkins.get(player) ?: return null
+        val art = CardStyle.art
+        val id = ResourceLocation.fromNamespaceAndPath(
+            CobbleBoosters.MOD_ID,
+            "player/" + player.lowercase().filter { it.isLetterOrDigit() || it == '_' || it == '-' }
+        )
+        val key = Key(id, ModelView(), (art.w * PIXELS_PER_CARD_PIXEL).toInt(), (art.h * PIXELS_PER_CARD_PIXEL).toInt(), player = player, head = head)
+        return lookup(key)
+    }
+
+    private val playerModels = HashMap<Boolean, PlayerModel<LivingEntity>>()
+
+    /** Players are drawn at 15/16 of their model's size, as the game's player renderer does. */
+    private const val PLAYER_SCALE = 0.9375f
+
+    private fun playerModel(slim: Boolean): PlayerModel<LivingEntity> = playerModels.getOrPut(slim) {
+        // Models start as babies (big head, small body); the player renderer sets this for each player.
+        PlayerModel<LivingEntity>(Minecraft.getInstance().entityModels.bakeLayer(if (slim) ModelLayers.PLAYER_SLIM else ModelLayers.PLAYER), slim).also {
+            it.young = false
+        }
+    }
+
+    /**
+     * Draws [skin] as a standing figure filling the art window's height, turned a little (or just the head, larger),
+     * the way the inventory screen draws the player.
+     */
+    private fun renderPlayer(skin: PlayerSkin, head: Boolean, w: Int, h: Int) {
+        val model = playerModel(skin.model() == PlayerSkin.Model.SLIM)
+        val pose = PoseStack()
+        // Blocks to pixels: the whole figure (about 1.9 blocks) or the head (half a block) fills most of the height.
+        val scale = if (head) h * 0.6f / (0.5f * PLAYER_SCALE) else h * 0.92f / (2f * PLAYER_SCALE)
+        // Feet at the bottom; for a head, its middle (a quarter block above the neck) at the middle.
+        val feetY = if (head) h / 2f + (1.501f + 0.25f) * PLAYER_SCALE * scale else h * 0.98f
+        pose.translate(w / 2f, feetY, 50f)
+        pose.scale(scale, scale, -scale)
+        pose.mulPose(Axis.ZP.rotationDegrees(180f))
+        // As the inventory screen turns the player: facing the camera, a little to one side.
+        pose.mulPose(Axis.YP.rotationDegrees(-25f))
+        pose.scale(-1f, -1f, 1f)
+        pose.scale(PLAYER_SCALE, PLAYER_SCALE, PLAYER_SCALE)
+        pose.translate(0f, -1.501f, 0f)
+        Lighting.setupForEntityInInventory()
+        val buffer = buffers.getBuffer(RenderType.entityTranslucent(skin.texture()))
+        if (head) {
+            model.head.render(pose, buffer, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY)
+            model.hat.render(pose, buffer, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY)
+        } else {
+            model.renderToBuffer(pose, buffer, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY)
+        }
+        buffers.endBatch()
+        Lighting.setupFor3DItems()
+    }
+
     fun clear() {
+        PlayerSkins.clear()
         RenderSystem.recordRenderCall {
             cache.values.forEach(::release)
             cache.clear()
@@ -143,7 +216,8 @@ object ModelArtBaker {
     }
 
     private fun bake(key: Key): Baked? {
-        val species = if (key.item) null else PokemonSpecies.getByIdentifier(key.species) ?: return null
+        val skin = key.player?.let { PlayerSkins.get(it) ?: return null }
+        val species = if (key.item || skin != null) null else PokemonSpecies.getByIdentifier(key.species) ?: return null
         val itemStack = if (key.item) {
             val item = BuiltInRegistries.ITEM.getOptional(key.species).orElse(null) ?: return null
             ItemStack(item)
@@ -168,7 +242,9 @@ object ModelArtBaker {
 
         var ok = false
         try {
-            if (itemStack != null) {
+            if (skin != null) {
+                renderPlayer(skin, key.head, w, h)
+            } else if (itemStack != null) {
                 // Flat item icon, centred, filling most of the window height (same as GuiGraphics.renderItem).
                 val size = h * 0.8f
                 val pose = PoseStack()

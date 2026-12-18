@@ -307,6 +307,8 @@ Hand-made cards with fixed effects. They go in the binder's trainer slots and gi
 | `weight` | How often it is picked for booster slots (default 10). `0` means never. |
 | `color` | Tint of the default background. |
 | `icon` | Item drawn as the art when there is no art image. |
+| `player` | Optional: a player's name or UUID. The card's art is that player's skin as a 3D figure, looked up the way player heads are (so it follows skin changes). A name that can't be found shows a default skin. |
+| `player_art` | With `player`: `body` (the default, the whole figure) or `head` (just the head, larger). |
 
 ## Item cards: `item_card/<name>.json`
 

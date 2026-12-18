@@ -657,6 +657,33 @@ object ClientTestHarness : ClientModInitializer {
             mc.player!!.closeContainer()
             true
         }
+        // Trainer cards about a player: their skin as a figure, or just their head (looked up like a player head).
+        step("player cards", 5) { mc ->
+            onServer(mc) { player ->
+                player.inventory.setItem(3, TrainerCardItem.create(dev.pigalot.cobbleboosters.data.parseId("cbclient:player_body"))!!)
+                player.inventory.setItem(4, TrainerCardItem.create(dev.pigalot.cobbleboosters.data.parseId("cbclient:player_head"))!!)
+            }
+            mc.setScreen(InventoryScreen(mc.player!!))
+            true
+        }
+        // Skins come from Mojang's servers: give them time.
+        step("hover player figure card", 100) { mc ->
+            hover(mc, mc.screen as AbstractContainerScreen<*>, 36 + 3)
+            true
+        }
+        step("shot player figure card", 20) { mc ->
+            shot(mc, "16b_player_figure_card")
+            true
+        }
+        step("hover player head card", 5) { mc ->
+            hover(mc, mc.screen as AbstractContainerScreen<*>, 36 + 4)
+            true
+        }
+        step("shot player head card", 20) { mc ->
+            shot(mc, "16c_player_head_card")
+            mc.setScreen(null)
+            true
+        }
         step("open trainer booster", 10) { mc ->
             onServer(mc) { player ->
                 player.inventory.selected = 2

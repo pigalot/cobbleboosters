@@ -1,0 +1,9 @@
+{
+  "name": "Notch",
+  "category": "Supporter",
+  "rarity": "rare",
+  "color": "#8A6B4A",
+  "player": "Notch",
+  "player_art": "head",
+  "effects": [{ "effect": "luck", "value": 0.3 }]
+}

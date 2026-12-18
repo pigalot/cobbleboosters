@@ -14,6 +14,8 @@ data class TrainerEffect(val effect: ResourceLocation, val value: Double)
  * @property description lines shown on the card and tooltip (plain text, or lang keys if they exist).
  * @property weight how likely it is to be picked for a trainer slot in boosters.
  * @property icon item drawn as the card's art when no art image is provided.
+ * @property player a player (name or UUID) whose skin is the card's art instead, as a 3D figure, or just the head
+ *   with [playerHead].
  */
 data class TrainerCardDefinition(
     val id: ResourceLocation,
@@ -25,8 +27,12 @@ data class TrainerCardDefinition(
     val weight: Int,
     val color: Int,
     val icon: ResourceLocation?,
+    val player: String? = null,
+    val playerHead: Boolean = false,
 ) {
     companion object {
+        private val PLAYER_NAME = Regex("[A-Za-z0-9_]{1,16}")
+
         fun parse(
             id: ResourceLocation,
             o: JsonObject,
@@ -64,6 +70,16 @@ data class TrainerCardDefinition(
                 weight = o.get("weight")?.asInt ?: 10,
                 color = o.get("color")?.asString?.let(::parseColor) ?: 0x8FA3B8,
                 icon = o.get("icon")?.asString?.let(ResourceLocation::parse),
+                player = o.get("player")?.asString?.trim()?.also {
+                    require(PLAYER_NAME.matches(it) || runCatching { java.util.UUID.fromString(it) }.isSuccess) {
+                        "player must be a Minecraft name (3-16 letters, digits or _) or a UUID, not \"$it\""
+                    }
+                },
+                playerHead = when (val art = o.get("player_art")?.asString ?: "body") {
+                    "body" -> false
+                    "head" -> true
+                    else -> throw IllegalArgumentException("player_art must be body or head, not \"$art\"")
+                },
             )
         }
     }

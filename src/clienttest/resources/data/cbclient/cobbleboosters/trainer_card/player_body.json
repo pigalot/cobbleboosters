@@ -1,0 +1,9 @@
+{
+  "name": "Pigalot",
+  "category": "Supporter",
+  "rarity": "ultra_rare",
+  "color": "#5B8FD9",
+  "player": "pigalot",
+  "description": ["The one who made the cards."],
+  "effects": [{ "effect": "luck", "value": 0.5 }]
+}

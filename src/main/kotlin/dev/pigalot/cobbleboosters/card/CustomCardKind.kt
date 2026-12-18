@@ -46,7 +46,18 @@ enum class CustomCardKind(val id: String, val defaultCategory: String) {
         ITEM -> CardDisplayRegistry.itemCard(id)
         // Meta cards come with the economy data, which clients receive too.
         META -> CardDataManager.economy.metaCards[id]?.card?.let { t ->
-            TrainerDisplay(t.id, t.name ?: "", t.category, t.description, t.color, t.icon?.toString() ?: "", t.rarity, emptyList())
+            TrainerDisplay(
+                t.id,
+                t.name ?: "",
+                t.category,
+                t.description,
+                t.color,
+                t.icon?.toString() ?: "",
+                t.rarity,
+                emptyList(),
+                t.player ?: "",
+                t.playerHead,
+            )
         }
     }
 
