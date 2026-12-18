@@ -88,6 +88,8 @@ data class TrainerCardDefinition(
                 defeatDrop = o.get("defeat_drop")?.let { d ->
                     require(o.has("player")) { "defeat_drop needs \"player\": the player whose defeat drops the card" }
                     val obj = if (d.isJsonObject) d.asJsonObject else null
+                    require(obj == null || obj.has("chance")) { "defeat_drop needs \"chance\"" }
+                    require(obj != null || d.isJsonPrimitive) { "defeat_drop must be a chance or {\"chance\": ..., \"cooldown_minutes\": ...}" }
                     val chance = obj?.get("chance")?.asDouble ?: d.asDouble
                     require(chance in 0.0..1.0) { "defeat_drop chance must be between 0 and 1" }
                     val cooldown = obj?.get("cooldown_minutes")?.asInt ?: DEFAULT_DROP_COOLDOWN

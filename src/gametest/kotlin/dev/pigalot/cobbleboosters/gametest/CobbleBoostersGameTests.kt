@@ -449,12 +449,18 @@ class CobbleBoostersGameTests : FabricGameTest {
         // Someone else's card doesn't drop from this loser.
         val other = card.copy(player = winner.uuid.toString())
         val wrong = drops.handle(listOf(winner), listOf(loser), listOf(other), now = 5_000_000L)
+        // A miss starts the cooldown too, so rebattling until the roll hits doesn't work.
+        val rival = helper.player()
+        val miss = drops.handle(listOf(rival), listOf(loser), listOf(card.copy(defeatDrop = TrainerCardDefinition.DefeatDrop(0.0, 60))), now = 6_000_000L)
+        val retry = drops.handle(listOf(rival), listOf(loser), listOf(card), now = 6_000_000L + 10 * 60_000L)
+        rival.inventory.clearContent()
         val inInventory = (0 until winner.inventory.containerSize).count { winner.inventory.getItem(it).has(ModComponents.TRAINER_CARD) }
         winner.inventory.clearContent()
         helper.check(first.size == 1 && first[0].first === winner) { "the winner didn't get the loser's card: $first" }
         helper.check(again.isEmpty()) { "the card dropped again inside the cooldown" }
         helper.check(later.size == 1) { "the card didn't drop after the cooldown" }
         helper.check(wrong.isEmpty()) { "a card about someone else dropped" }
+        helper.check(miss.isEmpty() && retry.isEmpty()) { "a missed roll didn't start the cooldown: $miss $retry" }
         helper.check(inInventory == 2) { "$inInventory cards in the winner's inventory, expected 2" }
         helper.succeed()
     }

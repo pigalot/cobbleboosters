@@ -360,7 +360,10 @@ class CardDataSet(
             }.associateBy { it.id }
             val itemCards = each("item_card", itemCardJson) { id, o ->
                 if (usesSkippedEffect(o)) throw Skipped()
-                TrainerCardDefinition.parse(id, o, rarityIds, effects.keys, perks, defaultCategory = "Held Item").also { checkPerks(it, pokemon = true) }
+                TrainerCardDefinition.parse(id, o, rarityIds, effects.keys, perks, defaultCategory = "Held Item").also {
+                    checkPerks(it, pokemon = true)
+                    require(it.defeatDrop == null) { "defeat_drop is only for trainer cards" }
+                }
             }.associateBy { it.id }
 
             // Generated boosters first, so a hand-written booster with the same id replaces a generated one.

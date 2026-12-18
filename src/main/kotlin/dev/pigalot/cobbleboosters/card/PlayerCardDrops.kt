@@ -7,6 +7,7 @@ import dev.pigalot.cobbleboosters.CobbleBoosters
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.TrainerCardDefinition
 import dev.pigalot.cobbleboosters.giveOrDrop
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.level.ServerPlayer
@@ -14,17 +15,23 @@ import java.util.UUID
 import kotlin.random.Random
 
 /**
- * Cards about a player with `defeat_drop`: when that player loses a battle against other players, each winning player
- * has the card's chance of getting it. The same loser, winner and card wait `cooldown_minutes` before it can drop again.
+ * Trainer cards about a player with `defeat_drop`: when that player loses a battle against other players, each winning
+ * player has the card's chance of getting it. A forfeit doesn't count. Every try (hit or miss) starts a cooldown for that
+ * loser, winner and card, so rebattling until the roll hits doesn't work. Cooldowns are kept in memory and reset when the
+ * server restarts.
  */
 object PlayerCardDrops {
     private data class DropKey(val loser: UUID, val winner: UUID, val card: ResourceLocation)
 
-    /** When each loser, winner and card last dropped (server uptime; forgotten on restart). */
-    private val lastDrop = HashMap<DropKey, Long>()
+    /** When each loser, winner and card was last tried (wall clock; forgotten when the server stops). */
+    private val lastTry = HashMap<DropKey, Long>()
+    private var longestCooldown = 0L
 
     fun register() {
+        ServerLifecycleEvents.SERVER_STOPPED.register { lastTry.clear() }
         CobblemonEvents.BATTLE_VICTORY.subscribe(Priority.NORMAL) { event ->
+            // Giving up isn't being beaten: otherwise two players could trade cards with turn-one forfeits.
+            if (event.battle.forfeitedBy != null) return@subscribe
             val winners = event.winners.filterIsInstance<PlayerBattleActor>().mapNotNull { it.entity }
             val losers = event.losers.filterIsInstance<PlayerBattleActor>().mapNotNull { it.entity }
             if (winners.isEmpty() || losers.isEmpty()) return@subscribe
@@ -52,19 +59,23 @@ object PlayerCardDrops {
             for (card in theirs) {
                 val drop = card.defeatDrop!!
                 for (winner in winners) {
-                    if (winner.uuid == loser.uuid) continue
                     val key = DropKey(loser.uuid, winner.uuid, card.id)
-                    val last = lastDrop[key]
-                    if (last != null && now - last < drop.cooldownMinutes * 60_000L) continue
+                    val cooldown = drop.cooldownMinutes * 60_000L
+                    val last = lastTry[key]
+                    if (last != null && now - last < cooldown) continue
+                    // The cooldown starts on every try, so the chance really limits how often the card drops.
+                    lastTry[key] = now
+                    longestCooldown = maxOf(longestCooldown, cooldown)
                     if (random.nextDouble() >= drop.chance) continue
                     val stack = TrainerCardItem.create(card.id) ?: continue
-                    lastDrop[key] = now
                     winner.giveOrDrop(stack)
-                    winner.displayClientMessage(Component.translatable("message.cobbleboosters.player_card_drop", loser.displayName, stack.hoverName), true)
+                    winner.sendSystemMessage(Component.translatable("message.cobbleboosters.player_card_drop", loser.displayName, stack.hoverName))
                     given += winner to card
                 }
             }
         }
+        // Old tries can't matter any more.
+        lastTry.values.removeIf { now - it > longestCooldown }
         return given
     }
 
