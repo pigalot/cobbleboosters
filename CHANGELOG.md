@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Typed lures no longer recalculate every spawn entry's types at every spot (the 0.2.1 lure was about twice as costly on busy servers).
+- Player cards can drop for the winner when their player loses a battle against other players (`defeat_drop`: a chance, with a cooldown per loser and winner).
+
 ## 0.2.1
 
 **Compatibility:** client and server must run the same version (ride bonuses, player cards and the lured icon add network data).

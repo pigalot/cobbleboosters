@@ -2,6 +2,7 @@ package dev.pigalot.cobbleboosters.data
 
 import com.google.gson.JsonObject
 import net.minecraft.resources.ResourceLocation
+import java.util.UUID
 
 /** One effect on a trainer or item card, at a fixed value. */
 data class TrainerEffect(val effect: ResourceLocation, val value: Double)
@@ -16,6 +17,8 @@ data class TrainerEffect(val effect: ResourceLocation, val value: Double)
  * @property icon item drawn as the card's art when no art image is provided.
  * @property player a player (name or UUID) whose skin is the card's art instead, as a 3D figure, or just the head
  *   with [playerHead].
+ * @property defeatDrop for a card about a player: when that player loses a battle to other players, each winner gets
+ *   this card with this chance (see PlayerCardDrops).
  */
 data class TrainerCardDefinition(
     val id: ResourceLocation,
@@ -29,9 +32,16 @@ data class TrainerCardDefinition(
     val icon: ResourceLocation?,
     val player: String? = null,
     val playerHead: Boolean = false,
+    val defeatDrop: DefeatDrop? = null,
 ) {
+    /** [chance] per winner; the same loser and winner can't drop this card again for [cooldownMinutes]. */
+    data class DefeatDrop(val chance: Double, val cooldownMinutes: Int)
+
     companion object {
         private val PLAYER_NAME = Regex("[A-Za-z0-9_]{1,16}")
+
+        /** Minutes before the same loser and winner can drop the same card again (stops two friends farming it). */
+        const val DEFAULT_DROP_COOLDOWN = 60
 
         fun parse(
             id: ResourceLocation,
@@ -71,9 +81,18 @@ data class TrainerCardDefinition(
                 color = o.get("color")?.asString?.let(::parseColor) ?: 0x8FA3B8,
                 icon = o.get("icon")?.asString?.let(ResourceLocation::parse),
                 player = o.get("player")?.asString?.trim()?.also {
-                    require(PLAYER_NAME.matches(it) || runCatching { java.util.UUID.fromString(it) }.isSuccess) {
+                    require(PLAYER_NAME.matches(it) || runCatching { UUID.fromString(it) }.isSuccess) {
                         "player must be a Minecraft name (up to 16 letters, digits or _) or a UUID, not \"$it\""
                     }
+                },
+                defeatDrop = o.get("defeat_drop")?.let { d ->
+                    require(o.has("player")) { "defeat_drop needs \"player\": the player whose defeat drops the card" }
+                    val obj = if (d.isJsonObject) d.asJsonObject else null
+                    val chance = obj?.get("chance")?.asDouble ?: d.asDouble
+                    require(chance in 0.0..1.0) { "defeat_drop chance must be between 0 and 1" }
+                    val cooldown = obj?.get("cooldown_minutes")?.asInt ?: DEFAULT_DROP_COOLDOWN
+                    require(cooldown >= 0) { "defeat_drop cooldown_minutes must be 0 or more" }
+                    DefeatDrop(chance, cooldown)
                 },
                 playerHead = when (val art = o.get("player_art")?.asString ?: "body") {
                     "body" -> false

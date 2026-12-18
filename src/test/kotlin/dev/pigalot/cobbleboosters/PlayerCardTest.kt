@@ -21,10 +21,22 @@ class PlayerCardTest {
         val figure = card("""{"name": "Pigalot", "player": "pigalot"}""")
         assertEquals("pigalot", figure.player)
         assertFalse(figure.playerHead)
-        val head = card("""{"player": "069a79f4-44e9-4726-a5be-fca90e38aaf5", "player_art": "head"}""")
-        assertEquals("069a79f4-44e9-4726-a5be-fca90e38aaf5", head.player)
+        val head = card("""{"player": "853c80ef-3c37-49fd-aa49-938b674adae6", "player_art": "head"}""")
+        assertEquals("853c80ef-3c37-49fd-aa49-938b674adae6", head.player)
         assertTrue(head.playerHead)
         assertNull(card("""{"name": "Plain"}""").player)
+    }
+
+    @Test
+    fun `a player card can drop when its player is beaten`() {
+        assertEquals(TrainerCardDefinition.DefeatDrop(0.25, 60), card("""{"player": "pigalot", "defeat_drop": 0.25}""").defeatDrop)
+        assertEquals(
+            TrainerCardDefinition.DefeatDrop(1.0, 5),
+            card("""{"player": "pigalot", "defeat_drop": {"chance": 1, "cooldown_minutes": 5}}""").defeatDrop
+        )
+        assertNull(card("""{"player": "pigalot"}""").defeatDrop)
+        assertThrows(IllegalArgumentException::class.java) { card("""{"defeat_drop": 0.5}""") }
+        assertThrows(IllegalArgumentException::class.java) { card("""{"player": "pigalot", "defeat_drop": 2}""") }
     }
 
     @Test

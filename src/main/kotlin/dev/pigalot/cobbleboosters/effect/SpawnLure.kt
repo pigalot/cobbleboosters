@@ -216,7 +216,7 @@ object SpawnLure {
      * Types of each spawn entry, worked out once: a typed lure asks for every entry at every spot it searches. Entries
      * are fixed objects of the loaded spawn pool (weak keys: a reload's new entries replace them).
      */
-    private val detailTypes = java.util.WeakHashMap<SpawnDetail, List<String>>()
+    private val detailTypes = WeakHashMap<SpawnDetail, List<String>>()
 
     /** Keeps lured spawns to single (non-herd) Pokémon of the lure's type, not right on top of the player. */
     private class LureInfluence(private val type: String?, private val center: BlockPos, minDistance: Int, private val rarity: Double) : SpawningInfluence {

@@ -6,6 +6,7 @@ import dev.pigalot.cobbleboosters.booster.BoosterRevealPayload
 import dev.pigalot.cobbleboosters.booster.BoosterSources
 import dev.pigalot.cobbleboosters.booster.SpeciesCatalog
 import dev.pigalot.cobbleboosters.card.CardDrops
+import dev.pigalot.cobbleboosters.card.PlayerCardDrops
 import dev.pigalot.cobbleboosters.collection.CollectionService
 import dev.pigalot.cobbleboosters.command.CardCommands
 import dev.pigalot.cobbleboosters.config.ModConfig
@@ -96,6 +97,7 @@ object CobbleBoosters : ModInitializer {
         Curses.register()
         RideBonuses.register()
         Magnet.register()
+        PlayerCardDrops.register()
         SpawnLure.register()
         CardDrops.register()
         BoosterSources.register()

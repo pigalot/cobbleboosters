@@ -38,6 +38,7 @@ import dev.pigalot.cobbleboosters.card.CardForms
 import dev.pigalot.cobbleboosters.card.CardStatus
 import dev.pigalot.cobbleboosters.card.CardValues
 import dev.pigalot.cobbleboosters.card.CustomCardKind
+import dev.pigalot.cobbleboosters.card.PlayerCardDrops
 import dev.pigalot.cobbleboosters.card.PokemonCardItem
 import dev.pigalot.cobbleboosters.card.TrainerCardData
 import dev.pigalot.cobbleboosters.card.TrainerCardItem
@@ -51,6 +52,7 @@ import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.data.CardDisplaySyncPayload
 import dev.pigalot.cobbleboosters.data.DropTrigger
+import dev.pigalot.cobbleboosters.data.TrainerCardDefinition
 import dev.pigalot.cobbleboosters.data.parseId
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
 import dev.pigalot.cobbleboosters.effect.EffectTypes
@@ -429,6 +431,31 @@ class CobbleBoostersGameTests : FabricGameTest {
         helper.check(unmarked.isEmpty()) { "${unmarked.size} of ${lured.size} lured Pokémon lack the name tag aspect" }
         helper.check(afterFirst <= 1) { "cooldown ignored: $afterFirst spawned on one tick" }
         helper.check(afterMany in 1..2) { "expected 1-2 lured Pokémon (max_active 2), got $afterMany" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun beatingAPlayerCanWinTheirCard(helper: GameTestHelper) {
+        val winner = helper.player()
+        val loser = helper.player()
+        winner.inventory.clearContent()
+        // A card about the loser that always drops, with an hour's cooldown.
+        val card = CardDataManager.data.trainerCards.getValue(parseId("ball_artisan"))
+            .copy(player = loser.uuid.toString(), defeatDrop = TrainerCardDefinition.DefeatDrop(1.0, 60))
+        val drops = PlayerCardDrops
+        val first = drops.handle(listOf(winner), listOf(loser), listOf(card), now = 1_000_000L)
+        val again = drops.handle(listOf(winner), listOf(loser), listOf(card), now = 1_000_000L + 10 * 60_000L)
+        val later = drops.handle(listOf(winner), listOf(loser), listOf(card), now = 1_000_000L + 61 * 60_000L)
+        // Someone else's card doesn't drop from this loser.
+        val other = card.copy(player = winner.uuid.toString())
+        val wrong = drops.handle(listOf(winner), listOf(loser), listOf(other), now = 5_000_000L)
+        val inInventory = (0 until winner.inventory.containerSize).count { winner.inventory.getItem(it).has(ModComponents.TRAINER_CARD) }
+        winner.inventory.clearContent()
+        helper.check(first.size == 1 && first[0].first === winner) { "the winner didn't get the loser's card: $first" }
+        helper.check(again.isEmpty()) { "the card dropped again inside the cooldown" }
+        helper.check(later.size == 1) { "the card didn't drop after the cooldown" }
+        helper.check(wrong.isEmpty()) { "a card about someone else dropped" }
+        helper.check(inInventory == 2) { "$inInventory cards in the winner's inventory, expected 2" }
         helper.succeed()
     }
 
