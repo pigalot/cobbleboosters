@@ -1,0 +1,11 @@
+{
+  "type": "cobbleboosters:bait",
+  "bait": "cobblemon:iv",
+  "subcategory": "cobblemon:spa",
+  "card_value": "value",
+  "chance": 1.0,
+  "format": "flat",
+  "step": 1,
+  "value": 3,
+  "cap": 15
+}

@@ -17,7 +17,7 @@ Every id in the mod's own data, for datapacks that change or add to it. Generate
 
 ## Effects
 
-263 effects. *Value* is for a card of a rarity with effect scale 1; *cap* is the most all cards together give. *In pools* lists the effect pools that roll it (`(foil)`: only as a finish's extra effect); effects in no pool only come from trainer cards, item cards, perks or datapacks.
+300 effects. *Value* is for a card of a rarity with effect scale 1; *cap* is the most all cards together give. *In pools* lists the effect pools that roll it (`(foil)`: only as a finish's extra effect); effects in no pool only come from trainer cards, item cards, perks or datapacks.
 
 ### Player effects (Pokémon cards and trainer cards)
 
@@ -141,6 +141,43 @@ Every id in the mod's own data, for datapacks that change or add to it. Generate
 | `jump_strength` | N Jump Strength | attribute | attribute=minecraft:generic.jump_strength, operation=add_multiplied_base | 0.03 | 0.25 |  |  | type_bug, type_flying |
 | `knockback_resistance` | N Knockback Resistance | attribute | attribute=minecraft:generic.knockback_resistance, operation=add_value | 0.04 | 0.5 |  |  | type_ice, type_rock |
 | `luck` | N Luck | attribute | attribute=minecraft:generic.luck, operation=add_value | 0.4 | 4 |  |  | type_fairy, type_normal |
+| `lure_alpha` | N chance lured Pokémon are Alphas | bait |  | 0.01 | 0.1 |  |  |  |
+| `lure_egg_amorphous` | Lure: Amorphous egg group Pokémon 3x as likely | bait |  | 1 | 1 |  |  |  |
+| `lure_egg_bug` | Lure: Bug egg group Pokémon 3x as likely | bait |  | 1 | 1 |  |  |  |
+| `lure_egg_ditto` | Lure: Ditto egg group Pokémon 3x as likely | bait |  | 1 | 1 |  |  |  |
+| `lure_egg_dragon` | Lure: Dragon egg group Pokémon 3x as likely | bait |  | 1 | 1 |  |  |  |
+| `lure_egg_fairy` | Lure: Fairy egg group Pokémon 3x as likely | bait |  | 1 | 1 |  |  |  |
+| `lure_egg_field` | Lure: Field egg group Pokémon 3x as likely | bait |  | 1 | 1 |  |  |  |
+| `lure_egg_flying` | Lure: Flying egg group Pokémon 3x as likely | bait |  | 1 | 1 |  |  |  |
+| `lure_egg_grass` | Lure: Grass egg group Pokémon 3x as likely | bait |  | 1 | 1 |  |  |  |
+| `lure_egg_human_like` | Lure: Human-Like egg group Pokémon 3x as likely | bait |  | 1 | 1 |  |  |  |
+| `lure_egg_mineral` | Lure: Mineral egg group Pokémon 3x as likely | bait |  | 1 | 1 |  |  |  |
+| `lure_egg_monster` | Lure: Monster egg group Pokémon 3x as likely | bait |  | 1 | 1 |  |  |  |
+| `lure_egg_undiscovered` | Lure: Undiscovered egg group Pokémon 3x as likely | bait |  | 1 | 1 |  |  |  |
+| `lure_egg_water_1` | Lure: Water 1 egg group Pokémon 3x as likely | bait |  | 1 | 1 |  |  |  |
+| `lure_egg_water_2` | Lure: Water 2 egg group Pokémon 3x as likely | bait |  | 1 | 1 |  |  |  |
+| `lure_egg_water_3` | Lure: Water 3 egg group Pokémon 3x as likely | bait |  | 1 | 1 |  |  |  |
+| `lure_ev_atk` | Lure: only Pokémon that give Attack EVs | bait |  | 1 | 1 |  |  |  |
+| `lure_ev_def` | Lure: only Pokémon that give Defense EVs | bait |  | 1 | 1 |  |  |  |
+| `lure_ev_hp` | Lure: only Pokémon that give HP EVs | bait |  | 1 | 1 |  |  |  |
+| `lure_ev_spa` | Lure: only Pokémon that give Sp. Atk EVs | bait |  | 1 | 1 |  |  |  |
+| `lure_ev_spd` | Lure: only Pokémon that give Sp. Def EVs | bait |  | 1 | 1 |  |  |  |
+| `lure_ev_spe` | Lure: only Pokémon that give Speed EVs | bait |  | 1 | 1 |  |  |  |
+| `lure_female` | N chance lured Pokémon are female | bait |  | 0.15 | 1.0 |  |  |  |
+| `lure_friendship` | N friendship on lured Pokémon | bait |  | 20 | 100 |  |  |  |
+| `lure_iv_atk` | N Attack IVs on lured Pokémon | bait |  | 3 | 15 |  |  |  |
+| `lure_iv_def` | N Defense IVs on lured Pokémon | bait |  | 3 | 15 |  |  |  |
+| `lure_iv_hp` | N HP IVs on lured Pokémon | bait |  | 3 | 15 |  |  |  |
+| `lure_iv_spa` | N Sp. Atk IVs on lured Pokémon | bait |  | 3 | 15 |  |  |  |
+| `lure_iv_spd` | N Sp. Def IVs on lured Pokémon | bait |  | 3 | 15 |  |  |  |
+| `lure_iv_spe` | N Speed IVs on lured Pokémon | bait |  | 3 | 15 |  |  |  |
+| `lure_male` | N chance lured Pokémon are male | bait |  | 0.15 | 1.0 |  |  |  |
+| `lure_mark` | N Mark chance on lured Pokémon | bait |  | 2 | 10 |  |  |  |
+| `lure_nature_atk` | N chance lured Pokémon have a nature raising Attack | bait |  | 0.15 | 1.0 |  |  |  |
+| `lure_nature_def` | N chance lured Pokémon have a nature raising Defense | bait |  | 0.15 | 1.0 |  |  |  |
+| `lure_nature_spa` | N chance lured Pokémon have a nature raising Sp. Atk | bait |  | 0.15 | 1.0 |  |  |  |
+| `lure_nature_spd` | N chance lured Pokémon have a nature raising Sp. Def | bait |  | 0.15 | 1.0 |  |  |  |
+| `lure_nature_spe` | N chance lured Pokémon have a nature raising Speed | bait |  | 0.15 | 1.0 |  |  |  |
 | `lure_rarity` | N Rare Lure | lure_rarity |  | 0.1 | 1.0 |  |  | general |
 | `lure_rarity_bug` | N Bug Rare Lure | lure_rarity | type=bug | 0.15 | 1.0 |  |  | type_bug |
 | `lure_rarity_dark` | N Dark Rare Lure | lure_rarity | type=dark | 0.15 | 1.0 |  |  | type_dark |

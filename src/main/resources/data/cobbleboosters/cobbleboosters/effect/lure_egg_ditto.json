@@ -1,0 +1,14 @@
+{
+  "type": "cobbleboosters:bait",
+  "bait": "cobblemon:egg_group",
+  "subcategory": "ditto",
+  "card_value": "chance",
+  "amount": 3,
+  "format": "flat",
+  "step": 1,
+  "value": 1,
+  "cap": 1,
+  "stacking": {
+    "max_cards": 1
+  }
+}

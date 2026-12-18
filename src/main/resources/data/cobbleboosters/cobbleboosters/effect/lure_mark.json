@@ -1,0 +1,10 @@
+{
+  "type": "cobbleboosters:bait",
+  "bait": "cobblemon:mark_chance",
+  "card_value": "value",
+  "chance": 1.0,
+  "format": "flat",
+  "step": 1,
+  "value": 2,
+  "cap": 10
+}

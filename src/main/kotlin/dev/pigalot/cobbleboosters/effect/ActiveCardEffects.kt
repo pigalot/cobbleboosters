@@ -102,6 +102,9 @@ object ActiveCardEffects {
         return entries.sumOf { (def, value) -> if (filter(def)) value else 0.0 }
     }
 
+    /** The player's effects of [type] with their totals. */
+    fun byType(player: ServerPlayer, type: ResourceLocation): List<Pair<EffectDefinition, Double>> = states[player]?.byType?.get(type).orEmpty()
+
     /** Matches effects with no `elemental_type`, or one of [types]. */
     fun typeFilter(types: Collection<String>): (EffectDefinition) -> Boolean = { def ->
         val t = def.elementalType

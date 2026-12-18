@@ -18,6 +18,7 @@ import com.cobblemon.mod.common.api.spawning.SpawnCause
 import com.cobblemon.mod.common.api.spawning.detail.PokemonSpawnAction
 import com.cobblemon.mod.common.api.spawning.detail.PokemonSpawnDetail
 import com.cobblemon.mod.common.api.spawning.influence.PlayerLevelRangeInfluence
+import com.cobblemon.mod.common.api.spawning.influence.SpawnBaitInfluence
 import com.cobblemon.mod.common.api.spawning.position.BasicSpawnablePosition
 import com.cobblemon.mod.common.api.types.ElementalTypes
 import com.cobblemon.mod.common.battles.BattleBuilder
@@ -421,6 +422,30 @@ class EffectCoverageGameTests : FabricGameTest {
         helper.check(abs(capped / base - 1.25) < 1e-6) { "ride speed x${capped / base} over the cap, expected x1.25" }
         helper.check(boosted > base && boosted <= 1.0 + 1e-9) { "boost mode: $base -> $boosted (raw $raw), should rise but stay within the species' range" }
         helper.check(abs(after - base) < 1e-9) { "bonus stayed after the card came out: $after vs $base" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun snackEffectsFilterLureSpawns(helper: GameTestHelper) {
+        val player = helper.player()
+        // A Speed EV lure and an Alpha chance card become Cobblemon bait effects.
+        wear(player, binder(listOf(pokemonCard(0, parseId("lure_ev_spe"), 1.0), pokemonCard(1, parseId("lure_alpha"), 0.05))))
+        val effects = SpawnLure.baitEffects(player)
+        val influence = SpawnBaitInfluence(effects)
+        val cause = SpawnCause(BestSpawner.fishingSpawner, player)
+        val position = BasicSpawnablePosition(cause, helper.level, BlockPos.containing(player.position()), 15, 15, true, mutableListOf())
+        fun weight(species: String) = influence.affectWeight(
+            PokemonSpawnDetail().apply { pokemon = PokemonProperties.parse(species) },
+            position,
+            10f,
+        )
+        // Pidgey gives Speed EVs; Geodude gives Defense.
+        val pidgey = weight("pidgey")
+        val geodude = weight("geodude")
+        wear(player, null)
+        helper.check(effects.any { it.type.path == "ev" && it.subcategory?.path == "spe" }) { "no EV bait effect: $effects" }
+        helper.check(effects.any { it.type.path == "alpha_chance" && abs(it.chance - 0.05) < 1e-9 }) { "alpha chance not carried over: $effects" }
+        helper.check(pidgey > 0f && geodude == 0f) { "Speed EV lure: pidgey weight $pidgey, geodude weight $geodude (should be filtered out)" }
         helper.succeed()
     }
 

@@ -100,6 +100,18 @@ object EffectTypes {
     /** Items and experience orbs within this many blocks drift to the player (paused while sneaking). */
     val MAGNET: ResourceLocation = parseId("magnet")
 
+    /**
+     * A Cobblemon Poké Snack (bait) effect on the player's lure spawns, applied by Cobblemon's own bait code. Params:
+     * `bait` (a Cobblemon bait effect id, e.g. `cobblemon:ev`), optional `subcategory` (e.g. `spd`, `water_1`,
+     * `cobblemon:female`), `card_value` (`chance`, the default: the card's value is the effect's chance, `amount` its
+     * value; or `value`: the card's value is the effect's value, `chance` its chance). See SpawnLure.
+     */
+    val BAIT: ResourceLocation = parseId("bait")
+    val BAIT_EFFECTS = setOf(
+        "nature", "iv", "ev", "bite_time", "gender_chance", "level_raise", "typing", "egg_group", "shiny_reroll", "mark_chance",
+        "drops_reroll", "ha_chance", "alpha_chance", "pokemon_chance", "friendship", "rarity_bucket", "size",
+    ).map { ResourceLocation.fromNamespaceAndPath("cobblemon", it) }.toSet()
+
     // ---- Pokémon effects: only on item cards, they act on the Pokémon in the card's party slot --------------------
 
     /**
@@ -163,6 +175,7 @@ object EffectTypes {
         FISHING_LURE,
         GEAR_REPAIR,
         MAGNET,
+        BAIT,
     ) + POKEMON_TYPES
 
     fun isPokemonEffect(type: ResourceLocation) = type in POKEMON_TYPES
@@ -191,6 +204,16 @@ object EffectTypes {
             WILD_SIZE -> {
                 val scale = def.params.get("scale")?.asFloat
                 if (scale != null && scale > 0) null else "wild_size effect needs \"scale\" above 0"
+            }
+            BAIT -> {
+                val bait = def.params.get("bait")?.asString?.let(ResourceLocation::tryParse)
+                val cardValue = def.params.get("card_value")?.asString ?: "chance"
+                when {
+                    bait == null -> "bait effect needs \"bait\": a Cobblemon bait effect such as cobblemon:ev"
+                    bait.namespace == "cobblemon" && bait !in BAIT_EFFECTS -> "unknown Cobblemon bait effect $bait"
+                    cardValue !in setOf("chance", "value") -> "bait \"card_value\" must be chance or value"
+                    else -> null
+                }
             }
             RIDE_STAT -> {
                 val stat = def.params.get("stat")?.asString

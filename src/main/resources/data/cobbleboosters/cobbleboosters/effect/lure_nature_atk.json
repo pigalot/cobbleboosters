@@ -1,0 +1,9 @@
+{
+  "type": "cobbleboosters:bait",
+  "bait": "cobblemon:nature",
+  "subcategory": "cobblemon:atk",
+  "card_value": "chance",
+  "format": "percent",
+  "value": 0.15,
+  "cap": 1.0
+}

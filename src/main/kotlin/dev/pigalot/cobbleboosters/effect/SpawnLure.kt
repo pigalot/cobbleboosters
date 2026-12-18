@@ -3,12 +3,14 @@ package dev.pigalot.cobbleboosters.effect
 import com.cobblemon.mod.common.Cobblemon
 import com.cobblemon.mod.common.api.Priority
 import com.cobblemon.mod.common.api.events.CobblemonEvents
+import com.cobblemon.mod.common.api.fishing.SpawnBait
 import com.cobblemon.mod.common.api.spawning.CobblemonSpawnPools
 import com.cobblemon.mod.common.api.spawning.CobblemonSpawnRules
 import com.cobblemon.mod.common.api.spawning.SpawnCause
 import com.cobblemon.mod.common.api.spawning.detail.EntitySpawnResult
 import com.cobblemon.mod.common.api.spawning.detail.PokemonSpawnDetail
 import com.cobblemon.mod.common.api.spawning.detail.SpawnDetail
+import com.cobblemon.mod.common.api.spawning.influence.SpawnBaitInfluence
 import com.cobblemon.mod.common.api.spawning.influence.SpawningInfluence
 import com.cobblemon.mod.common.api.spawning.position.SpawnablePosition
 import com.cobblemon.mod.common.api.spawning.position.calculators.SpawnablePositionCalculator
@@ -22,6 +24,7 @@ import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.Weighted
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
 import net.minecraft.core.BlockPos
+import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import java.util.UUID
@@ -168,6 +171,8 @@ object SpawnLure {
         )
         spawner.influences += LureInfluence(type, player.blockPosition(), config.minDistance, rarity)
         spawner.influences += WildLevel
+        // Poké Snack effects from cards, done by Cobblemon's own bait code (an EV bait only spawns Pokémon giving that EV).
+        baitEffects(player).takeIf { it.isNotEmpty() }?.let { spawner.influences += SpawnBaitInfluence(it) }
         spawner.influences += CobblemonSpawnRules.rules.values.filter(SpawnRule::enabled).flatMap(SpawnRule::components)
 
         val cause = SpawnCause(spawner = spawner, entity = player)
@@ -179,6 +184,21 @@ object SpawnLure {
         // An aspect, because Cobblemon syncs aspects to every client: their name tag shows a card icon.
         entity.pokemon.forcedAspects = entity.pokemon.forcedAspects + ASPECT
         return entity.uuid
+    }
+
+    /** The player's `bait` card effects as Cobblemon bait effects, the card's value as their chance or value. */
+    fun baitEffects(player: ServerPlayer): List<SpawnBait.Effect> {
+        val entries = ActiveCardEffects.byType(player, EffectTypes.BAIT)
+        return entries.mapNotNull { (def, value) ->
+            if (value == 0.0) return@mapNotNull null
+            val bait = def.params.get("bait")?.asString?.let(ResourceLocation::tryParse) ?: return@mapNotNull null
+            val sub = def.params.get("subcategory")?.asString?.let(ResourceLocation::tryParse)
+            if (def.params.get("card_value")?.asString == "value") {
+                SpawnBait.Effect(bait, sub, def.params.get("chance")?.asDouble ?: 1.0, value)
+            } else {
+                SpawnBait.Effect(bait, sub, value.coerceIn(0.0, 1.0), def.params.get("amount")?.asDouble ?: 0.0)
+            }
+        }
     }
 
     /** Keeps lured spawns to single (non-herd) Pokémon of the lure's type, not right on top of the player. */

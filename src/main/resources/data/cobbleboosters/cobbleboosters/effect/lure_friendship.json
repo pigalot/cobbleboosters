@@ -1,0 +1,10 @@
+{
+  "type": "cobbleboosters:bait",
+  "bait": "cobblemon:friendship",
+  "card_value": "value",
+  "chance": 1.0,
+  "format": "flat",
+  "step": 5,
+  "value": 20,
+  "cap": 100
+}
