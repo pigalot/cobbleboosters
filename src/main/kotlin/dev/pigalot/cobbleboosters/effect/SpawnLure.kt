@@ -1,6 +1,8 @@
 package dev.pigalot.cobbleboosters.effect
 
 import com.cobblemon.mod.common.Cobblemon
+import com.cobblemon.mod.common.api.Priority
+import com.cobblemon.mod.common.api.events.CobblemonEvents
 import com.cobblemon.mod.common.api.spawning.CobblemonSpawnPools
 import com.cobblemon.mod.common.api.spawning.CobblemonSpawnRules
 import com.cobblemon.mod.common.api.spawning.SpawnCause
@@ -54,6 +56,10 @@ object SpawnLure {
         private set
 
     fun register() {
+        // Caught: it is the player's Pokémon now, not a card spawn (the tag and UUID stay for other mods).
+        CobblemonEvents.POKEMON_CAPTURED.subscribe(Priority.NORMAL) { event ->
+            if (ASPECT in event.pokemon.forcedAspects) event.pokemon.forcedAspects = event.pokemon.forcedAspects - ASPECT
+        }
         ServerTickEvents.END_SERVER_TICK.register { server ->
             for (player in server.playerList.players) {
                 if (!TickSpread.isTurn(player, server.tickCount, 20)) continue
@@ -92,6 +98,9 @@ object SpawnLure {
 
     /** Key in the Pokémon's persistent data holding the UUID of the player whose lure spawned it. */
     const val LURED_FOR = "cobbleboosters_lured_for"
+
+    /** Aspect on a lured Pokémon until it is caught (clients see aspects; the name tag shows a card icon). */
+    const val ASPECT = "cobbleboosters_lured"
 
     /** Cobblemon's spawn buckets by how many steps above common they are. */
     private val RARER_BUCKETS = mapOf("uncommon" to 1, "rare" to 2, "ultra-rare" to 3, "ultra_rare" to 3)
@@ -167,6 +176,8 @@ object SpawnLure {
         val entity = result.entities.firstOrNull() as? PokemonEntity ?: return null
         entity.addTag(TAG)
         entity.pokemon.persistentData.putUUID(LURED_FOR, player.uuid)
+        // An aspect, because Cobblemon syncs aspects to every client: their name tag shows a card icon.
+        entity.pokemon.forcedAspects = entity.pokemon.forcedAspects + ASPECT
         return entity.uuid
     }
 

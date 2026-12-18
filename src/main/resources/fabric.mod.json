@@ -18,6 +18,9 @@
       { "adapter": "kotlin", "value": "dev.pigalot.cobbleboosters.client.jei.CobbleBoostersJeiPlugin" }
     ]
   },
+  "mixins": [
+    "cobbleboosters.mixins.json"
+  ],
   "depends": {
     "fabricloader": ">=${loader_version}",
     "minecraft": "1.21.1",

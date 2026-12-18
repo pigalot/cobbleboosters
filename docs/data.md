@@ -86,7 +86,7 @@ These come from Pokémon cards and trainer cards in the worn binder.
 | `cobbleboosters:catch_rate` | | Catch rate × (1 + total) for the Pokémon being caught. |
 | `cobbleboosters:shiny_chance` | | Shiny odds × (1 + total) for Pokémon that Cobblemon spawns for the player. |
 | `cobbleboosters:experience` | | EXP gained by the player's Pokémon × (1 + total). |
-| `cobbleboosters:spawn_lure` | | Chance per lure attempt to spawn a wild Pokémon nearby. Timing and limits are server config. Lured Pokémon carry the entity tag `cobbleboosters_lured`, and the luring player's UUID in their persistent data (`cobbleboosters_lured_for`), for commands and other mods. |
+| `cobbleboosters:spawn_lure` | | Chance per lure attempt to spawn a wild Pokémon nearby. Timing and limits are server config. Lured Pokémon carry the entity tag `cobbleboosters_lured`, and the luring player's UUID in their persistent data (`cobbleboosters_lured_for`), for commands and other mods. Until caught they also have the aspect `cobbleboosters_lured`, which shows a card icon on their name tag. |
 | `cobbleboosters:card_drop_chance` | optional `trigger` | Card drop chance × (1 + total); see [card drops](#card-drops-card_dropnamejson). |
 | `cobbleboosters:card_drop_luck` | optional `trigger` | Pushes dropped cards towards higher rarities: each rarity's weight × (1 + total) per rank above the lowest. |
 | `cobbleboosters:wild_size` | `scale` (required, e.g. 1.5) | Chance that a wild Pokémon spawned for the player is that size. All size effects share one roll, split by their chances. Alpha Pokémon, and Pokémon a spawn already sized on purpose, keep their size. Ships as Giant (1.5) and Tiny (0.75, the smallest size Cobblemon still lets you ride). |

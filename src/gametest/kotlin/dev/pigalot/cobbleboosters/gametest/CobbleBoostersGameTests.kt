@@ -6,6 +6,7 @@ import com.cobblemon.mod.common.api.events.CobblemonEvents
 import com.cobblemon.mod.common.api.events.pokeball.PokemonCatchRateEvent
 import com.cobblemon.mod.common.api.events.pokemon.ExperienceGainedEvent
 import com.cobblemon.mod.common.api.events.pokemon.FriendshipUpdatedEvent
+import com.cobblemon.mod.common.api.events.pokemon.PokemonCapturedEvent
 import com.cobblemon.mod.common.api.events.pokemon.ShinyChanceCalculationEvent
 import com.cobblemon.mod.common.api.pokemon.PokemonProperties
 import com.cobblemon.mod.common.api.pokemon.PokemonSpecies
@@ -420,9 +421,28 @@ class CobbleBoostersGameTests : FabricGameTest {
         val afterMany = SpawnLure.activeCount(player)
         config.maxActive = saved[0]
         config.cooldownSeconds = saved[1]
+        // Every lured Pokémon carries the aspect clients use for the name tag icon.
+        val lured = helper.level.getEntitiesOfClass(PokemonEntity::class.java, player.boundingBox.inflate(32.0))
+            .filter { SpawnLure.TAG in it.tags }
+        val unmarked = lured.filter { SpawnLure.ASPECT !in it.pokemon.aspects }
 
+        helper.check(unmarked.isEmpty()) { "${unmarked.size} of ${lured.size} lured Pokémon lack the name tag aspect" }
         helper.check(afterFirst <= 1) { "cooldown ignored: $afterFirst spawned on one tick" }
         helper.check(afterMany in 1..2) { "expected 1-2 lured Pokémon (max_active 2), got $afterMany" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun caughtLuredPokemonLosesTheLuredMark(helper: GameTestHelper) {
+        val player = helper.player()
+        val pokemon = PokemonProperties.parse("eevee").create()
+        pokemon.forcedAspects = pokemon.forcedAspects + SpawnLure.ASPECT
+        val ball = EmptyPokeBallEntity(helper.level)
+        CobblemonEvents.POKEMON_CAPTURED.post(
+            PokemonCapturedEvent(pokemon, player, ball),
+        )
+        ball.discard()
+        helper.check(SpawnLure.ASPECT !in pokemon.aspects) { "a caught Pokémon still shows as lured: ${pokemon.aspects}" }
         helper.succeed()
     }
 

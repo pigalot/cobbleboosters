@@ -13,6 +13,7 @@ Created with the defaults on first start. It is read again on server start and o
   "stacking": { "max_cards": 0, "falloff": 1.0 },
   "perks": { "stacking": "data", "max_level": 0, "strength": 1.0 },
   "wild_effects": { "natural_spawns": true },
+  "potion_effects": { "show_icons": false, "show_curse_icons": false },
   "spawn_lure": { "max_active": 3, "max_total": 60, "cooldown_seconds": 60, "radius": 8, "min_distance": 4 },
   "binder_tiers": {
     "leather":   { "name": "Leather Binder",   "color": "#8A5A34", "pages": 1, "trainer_slots": 1, "item_slots": 2 },
@@ -47,6 +48,11 @@ Overrides for every perk at once, for balancing without editing each perk file (
 ### `wild_effects`
 
 - `natural_spawns`: whether card effects on wild Pokémon (size, level, hidden ability, IVs) also apply to Cobblemon's natural spawns near a player (`true`, the default), or only to Pokémon the player's own lure effects spawn (`false`). "Natural" here means every spawn Cobblemon makes for the player: around them, from their Poké Rod, Poké Snacks and habitat blocks. Either way the mod never changes what spawns naturally, only the Pokémon that was chosen.
+
+### `potion_effects`
+
+- `show_icons`: whether potion effects from cards show their icon at the top of the screen (default `false`; the binder's Equipped list shows what cards give). The inventory screen lists every active effect either way.
+- `show_curse_icons`: the same for potion effects from curses (default `false`).
 
 ### `spawn_lure`
 
@@ -94,12 +100,13 @@ The collection, dust balances and pity counters are saved with the world in `dat
 Each player's own file, read when the game starts.
 
 ```json
-{ "card_preview": "shift", "card_preview_scale": 1.5, "models_in_inventory": true }
+{ "card_preview": "shift", "card_preview_scale": 1.5, "models_in_inventory": true, "lured_icon": true }
 ```
 
 - `card_preview`: when a card's tooltip shows the full card: `always`, `shift` or `never`.
 - `card_preview_scale`: how big that card is drawn.
 - `models_in_inventory`: set to `false` if screens with many cards are slow. Inventory icons then leave out the 3D Pokémon.
+- `lured_icon`: a small card icon after the name of wild Pokémon that cards drew in (default `true`).
 
 ## Commands
 

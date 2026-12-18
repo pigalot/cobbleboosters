@@ -17,6 +17,8 @@ class ModConfig {
 
     var wildEffects = WildEffects()
 
+    var potionEffects = PotionEffects()
+
     /** Server-wide overrides for perks, for balancing without editing every perk file. */
     var perks = Perks()
 
@@ -90,6 +92,14 @@ class ModConfig {
         var naturalSpawns = true
     }
 
+    class PotionEffects {
+        /** Whether potion effects from cards show their icon at the top of the screen. */
+        var showIcons = false
+
+        /** The same for potion effects from curses. */
+        var showCurseIcons = false
+    }
+
     class Perks {
         /**
          * How perk levels from several cards combine: "data" (each perk's own `stacking`), "sum" (levels add up to the
@@ -158,6 +168,7 @@ class ModConfig {
         if (collection.team.maxCards < 0) collection.team.maxCards = 0.also { fix("collection.team.max_cards", "is below 0") }
         if (itemCards == null) itemCards = defaults.itemCards.also { fix("item_cards", "is missing") }
         if (wildEffects == null) wildEffects = defaults.wildEffects.also { fix("wild_effects", "is missing") }
+        if (potionEffects == null) potionEffects = defaults.potionEffects.also { fix("potion_effects", "is missing") }
         if (binderTiers == null || binderTiers.values.all { it == null }) {
             binderTiers = defaults.binderTiers.also { fix("binder_tiers", "is missing or empty") }
         }

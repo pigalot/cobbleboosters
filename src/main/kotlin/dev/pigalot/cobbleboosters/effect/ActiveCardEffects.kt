@@ -61,6 +61,8 @@ object ActiveCardEffects {
         val stale: Boolean = false,
         /** Whether the player had potion effects switched off (PlayerToggle.POTIONS) when this was built. */
         val potionsOff: Boolean = false,
+        /** Potion effects that come from a curse (their icon follows `potion_effects.show_curse_icons`). */
+        val curses: Set<Holder<MobEffect>> = emptySet(),
     ) {
         /** [totals] grouped by effect type, built once, so hooks only look at the effects of their own type. */
         val byType: Map<ResourceLocation, List<Pair<EffectDefinition, Double>>> by lazy {
@@ -144,7 +146,7 @@ object ActiveCardEffects {
         val potionsOff = PlayerToggle.isOff(player, PlayerToggle.POTIONS)
         val old = states[player]
         if (old != null && !old.stale && old.totals == totals && old.potionsOff == potionsOff) {
-            refreshMobEffects(player, old.mobEffects)
+            refreshMobEffects(player, old.mobEffects, old.curses)
             return
         }
 
@@ -160,6 +162,7 @@ object ActiveCardEffects {
 
         val modifiers = mutableListOf<Pair<Holder<Attribute>, ResourceLocation>>()
         val mobEffects = mutableMapOf<Holder<MobEffect>, Int>()
+        val curses = mutableSetOf<Holder<MobEffect>>()
         for ((effectId, value) in totals) {
             val def = data.effects[effectId] ?: continue
             when (def.type) {
@@ -175,7 +178,10 @@ object ActiveCardEffects {
                     if (potionsOff && !def.curse) continue
                     val effect = runCatching { EffectTypes.mobEffect(def) }.getOrNull() ?: continue
                     val level = Perks.level(value)
-                    if (level >= 1) mobEffects.merge(effect, level - 1, ::maxOf)
+                    if (level >= 1) {
+                        mobEffects.merge(effect, level - 1, ::maxOf)
+                        if (def.curse) curses += effect
+                    }
                 }
             }
         }
@@ -183,9 +189,9 @@ object ActiveCardEffects {
         // isn't refreshed by swapping some other card).
         old?.mobEffects?.forEach { (effect, amplifier) -> if (mobEffects[effect] != amplifier) removeOurEffect(player, effect, amplifier) }
         stale.forEach { if (mobEffects[it.effect] != it.amplifier) removeOurEffect(player, it.effect, it.amplifier) }
-        refreshMobEffects(player, mobEffects)
+        refreshMobEffects(player, mobEffects, curses)
         if (player.health > player.maxHealth) player.health = player.maxHealth
-        states[player] = State(totals, modifiers, mobEffects, potionsOff = potionsOff)
+        states[player] = State(totals, modifiers, mobEffects, potionsOff = potionsOff, curses = curses)
     }
 
     /**
@@ -212,7 +218,8 @@ object ActiveCardEffects {
      * that went away before it ran out (Absorption whose hearts were used up, a bucket of milk) waits
      * [REAPPLY_AFTER_GONE] ticks before it comes back, so it can't be a fresh shield every second.
      */
-    private fun refreshMobEffects(player: ServerPlayer, effects: Map<Holder<MobEffect>, Int>) {
+    private fun refreshMobEffects(player: ServerPlayer, effects: Map<Holder<MobEffect>, Int>, curses: Set<Holder<MobEffect>>) {
+        val icons = ModConfig.current.potionEffects
         val now = player.server.tickCount
         val track = applied.getOrPut(player.uuid) { Applied() }
         for ((effect, amplifier) in effects) {
@@ -233,7 +240,9 @@ object ActiveCardEffects {
             if (existing != null && ours && once) track.at.putIfAbsent(effect, now)
             if (existing != null && (once || existing.duration > EFFECT_REFRESH_BELOW)) continue
             val duration = if (once) MobEffectInstance.INFINITE_DURATION else EFFECT_DURATION
-            player.addEffect(MobEffectInstance(effect, duration, amplifier, true, false, true))
+            // The icon at the top of the screen: off by default (the binder lists what cards give).
+            val icon = if (effect in curses) icons.showCurseIcons else icons.showIcons
+            player.addEffect(MobEffectInstance(effect, duration, amplifier, true, false, icon))
             track.at[effect] = now
         }
     }

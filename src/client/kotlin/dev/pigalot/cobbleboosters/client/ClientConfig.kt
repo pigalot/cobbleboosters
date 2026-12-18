@@ -32,6 +32,10 @@ class ClientConfig {
     @SerializedName("models_in_inventory")
     var modelsInInventory = true
 
+    /** Show a small card icon after the name of wild Pokémon that cards drew in (lure spawns). */
+    @SerializedName("lured_icon")
+    var luredIcon = true
+
     companion object {
         private val GSON = GsonBuilder().setPrettyPrinting().create()
 
