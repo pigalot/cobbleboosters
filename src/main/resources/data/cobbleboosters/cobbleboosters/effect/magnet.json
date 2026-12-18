@@ -1,0 +1,9 @@
+{
+  "type": "cobbleboosters:magnet",
+  "format": "flat",
+  "step": 1,
+  "cap": 10.0,
+  "stacking": {
+    "max_cards": 1
+  }
+}

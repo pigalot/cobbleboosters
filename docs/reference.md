@@ -17,7 +17,7 @@ Every id in the mod's own data, for datapacks that change or add to it. Generate
 
 ## Effects
 
-257 effects. *Value* is for a card of a rarity with effect scale 1; *cap* is the most all cards together give. *In pools* lists the effect pools that roll it (`(foil)`: only as a finish's extra effect); effects in no pool only come from trainer cards, item cards, perks or datapacks.
+263 effects. *Value* is for a card of a rarity with effect scale 1; *cap* is the most all cards together give. *In pools* lists the effect pools that roll it (`(foil)`: only as a finish's extra effect); effects in no pool only come from trainer cards, item cards, perks or datapacks.
 
 ### Player effects (Pokémon cards and trainer cards)
 
@@ -160,6 +160,7 @@ Every id in the mod's own data, for datapacks that change or add to it. Generate
 | `lure_rarity_rock` | N Rock Rare Lure | lure_rarity | type=rock | 0.15 | 1.0 |  |  | type_rock |
 | `lure_rarity_steel` | N Steel Rare Lure | lure_rarity | type=steel | 0.15 | 1.0 |  |  | type_steel |
 | `lure_rarity_water` | N Water Rare Lure | lure_rarity | type=water | 0.15 | 1.0 |  |  | type_water |
+| `magnet` | Item Magnet: N blocks | magnet |  |  | 10.0 |  |  |  |
 | `max_health` | N Max Health | attribute | attribute=minecraft:generic.max_health, operation=add_value | 0.75 | 10 |  |  | type_dragon, type_fairy, type_grass, type_normal |
 | `mining_speed` | N Mining Speed | attribute | attribute=minecraft:player.block_break_speed, operation=add_multiplied_base | 0.045 | 0.4 |  |  | type_ground |
 | `mob_experience` | N Mob EXP | attribute | attribute=artifacts:player.entity_experience, operation=add_value | 0.25 | 2.5 |  | artifacts | type_fairy |
@@ -205,6 +206,11 @@ Every id in the mod's own data, for datapacks that change or add to it. Generate
 | `potion_sustenance` | N Sustenance level | mob_effect | effect=farm_and_charm:sustenance | 0.3 | 1 |  | farm_and_charm | type_bug, type_grass |
 | `potion_warmhearted` | N Warmhearted level | mob_effect | effect=frostiful:warmhearted | 0.3 | 1 |  | frostiful | type_fire, type_ice |
 | `potion_water_breathing` | N Water Breathing level | mob_effect | effect=minecraft:water_breathing | 0.3 | 1 |  |  | type_water |
+| `ride_acceleration` | N Ride Acceleration | ride_stat |  |  | 0.25 |  |  |  |
+| `ride_jump` | N Ride Jump | ride_stat |  |  | 0.25 |  |  |  |
+| `ride_skill` | N Ride Skill | ride_stat |  |  | 0.25 |  |  |  |
+| `ride_speed` | N Ride Speed | ride_stat |  |  | 0.25 |  |  |  |
+| `ride_stamina` | N Ride Stamina | ride_stat |  |  | 0.25 |  |  |  |
 | `safe_fall_distance` | N Safe Fall Distance | attribute | attribute=minecraft:generic.safe_fall_distance, operation=add_value | 0.75 | 6 |  |  | type_flying |
 | `scale` | N Size | attribute | attribute=minecraft:generic.scale, operation=add_multiplied_base | 0.025 | 0.1 |  |  | type_fairy |
 | `shiny_chance` | N Shiny Chance | shiny_chance |  | 0.035 | 1.0 |  |  | general (foil), legendary |
@@ -370,6 +376,7 @@ Generated boosters (one per generation 1-9, or per type):
 | `ball_artisan` | Ball Artisan | rare | catch_rate 0.075 |  |
 | `card_collector` | Card Collector | rare | card_drop_chance 0.375, card_drop_luck 0.1 |  |
 | `field_researcher` | Field Researcher | uncommon | experience 0.115 |  |
+| `magnet_collector` | Magnet Collector | rare | magnet 6 |  |
 | `night_trekker` | Night Trekker | uncommon | potion_night_vision 1.0 |  |
 | `star_gazer` | Star Gazer | ultra_rare | shiny_chance 0.2 |  |
 | `sweet_scent` | Sweet Scent | uncommon | spawn_lure 0.075 |  |
@@ -401,6 +408,7 @@ Generated boosters (one per generation 1-9, or per type):
 | `strength_band` | Strength Band | uncommon | battle_atk 0.1 |  |
 | `study_notes` | Study Notes | uncommon | exp_share 0.325 |  |
 | `sturdy_vest` | Sturdy Vest | rare | battle_spd 0.1, battle_def 0.05 |  |
+| `swift_saddle` | Swift Saddle | double_rare | ride_speed 0.15 |  |
 | `swift_scarf` | Swift Scarf | rare | battle_spe 0.125 |  |
 | `training_weights` | Training Weights | uncommon | ev_gain 0.5 |  |
 

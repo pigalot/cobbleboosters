@@ -1,0 +1,17 @@
+{
+  "name": "Swift Saddle",
+  "category": "Held Item",
+  "rarity": "double_rare",
+  "icon": "minecraft:saddle",
+  "color": "#B07A3E",
+  "weight": 4,
+  "description": [
+    "Its rider can feel the wind. Works while the Pokémon is sent out."
+  ],
+  "effects": [
+    {
+      "effect": "ride_speed",
+      "value": 0.15
+    }
+  ]
+}

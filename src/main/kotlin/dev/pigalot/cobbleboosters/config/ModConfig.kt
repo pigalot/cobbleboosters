@@ -19,6 +19,8 @@ class ModConfig {
 
     var potionEffects = PotionEffects()
 
+    var riding = Riding()
+
     /** Server-wide overrides for perks, for balancing without editing every perk file. */
     var perks = Perks()
 
@@ -90,6 +92,14 @@ class ModConfig {
          * near the player. Off: only to Pokémon the player's own lure effects spawn.
          */
         var naturalSpawns = true
+    }
+
+    class Riding {
+        /**
+         * The most item cards can raise (or lower) a mount's riding stat in `multiply` mode: 0.25 is +25%. Past what
+         * Aprijuice allows, so keep it modest: very fast mounts can outrun chunk loading or clip through blocks.
+         */
+        var maxBonus = 0.25
     }
 
     class PotionEffects {
@@ -169,6 +179,7 @@ class ModConfig {
         if (itemCards == null) itemCards = defaults.itemCards.also { fix("item_cards", "is missing") }
         if (wildEffects == null) wildEffects = defaults.wildEffects.also { fix("wild_effects", "is missing") }
         if (potionEffects == null) potionEffects = defaults.potionEffects.also { fix("potion_effects", "is missing") }
+        if (riding == null) riding = defaults.riding.also { fix("riding", "is missing") }
         if (binderTiers == null || binderTiers.values.all { it == null }) {
             binderTiers = defaults.binderTiers.also { fix("binder_tiers", "is missing or empty") }
         }

@@ -25,11 +25,14 @@ import dev.pigalot.cobbleboosters.economy.EconomyData
 import dev.pigalot.cobbleboosters.economy.EconomyService
 import dev.pigalot.cobbleboosters.economy.EconomySyncPayload
 import dev.pigalot.cobbleboosters.economy.WalletPayload
+import dev.pigalot.cobbleboosters.effect.RideBonusPayload
+import dev.pigalot.cobbleboosters.effect.RideBonuses
 import dev.pigalot.cobbleboosters.legacy.LegacyItems
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModItems
 import dev.pigalot.cobbleboosters.registry.ModMenus
 import net.fabricmc.api.ClientModInitializer
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking
@@ -113,6 +116,12 @@ object CobbleBoostersClient : ClientModInitializer {
                 }
             }
         }
+        ClientPlayNetworking.registerGlobalReceiver(RideBonusPayload.TYPE) { payload, _ ->
+            val bonus = payload.bonus
+            if (bonus.isEmpty) RideBonuses.client.remove(payload.entityId) else RideBonuses.client[payload.entityId] = bonus
+        }
+        ClientEntityEvents.ENTITY_UNLOAD.register { entity, _ -> RideBonuses.client.remove(entity.id) }
+        ClientPlayConnectionEvents.DISCONNECT.register { _, _ -> RideBonuses.client.clear() }
         ClientPlayNetworking.registerGlobalReceiver(WalletPayload.TYPE) { payload, _ ->
             ClientWallet.wallet = payload
             if (payload.message.string.isNotEmpty()) ClientWallet.messageAt = Util.getMillis()

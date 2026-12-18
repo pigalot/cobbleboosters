@@ -1,0 +1,18 @@
+{
+  "name": "Magnet Collector",
+  "category": "Supporter",
+  "rarity": "rare",
+  "color": "#C0504D",
+  "icon": "minecraft:lodestone",
+  "weight": 5,
+  "description": [
+    "Loose items and experience drift your way.",
+    "Sneak to stop the pull."
+  ],
+  "effects": [
+    {
+      "effect": "magnet",
+      "value": 6
+    }
+  ]
+}

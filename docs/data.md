@@ -70,7 +70,7 @@ An effect file says what an effect does. Pools and cards then refer to it by id.
 | `step` | Optional rounding step. Default 0.0025 (0.25%) for `percent`, 0.05 for `flat`. |
 | `cap` | The most all of a binder's cards together can give, by absolute value. Negative totals are capped too. |
 | `stacking` | Optional `{ "max_cards": 5, "falloff": 0.85 }`. Overrides the server's `stacking` setting for this effect (see [server.md](server.md#stacking)). |
-| `elemental_type` | Optional, for every player effect type except `attribute`, `mob_effect`, `fishing_lure`, `gear_repair` and the curse types (`binder_lock`, `throw_power`, `rain_damage`, `storm_lightning`): only counts for Pokémon of that type (the one caught, spawned, defeated or gaining EXP). |
+| `elemental_type` | Optional, for every player effect type except `attribute`, `mob_effect`, `fishing_lure`, `gear_repair`, `magnet` and the curse types (`binder_lock`, `throw_power`, `rain_damage`, `storm_lightning`): only counts for Pokémon of that type (the one caught, spawned, defeated or gaining EXP). |
 | `curse` | Optional, default false. Marks the effect as a curse: the card shows it in red. Curses are meant to be bad, so give them negative values where that applies. |
 
 The text on the card is the lang key `cobbleboosters.effect.<namespace>.<name>`, with `%s` where the value goes, for example `"%s Fire Catch Rate"`.
@@ -97,6 +97,7 @@ These come from Pokémon cards and trainer cards in the worn binder.
 | `cobbleboosters:wild_drops` | | Extra rolls of a defeated wild Pokémon's drops: 0.3 is a 30% chance of one more roll, 1.3 one more plus a 30% chance of another. Counts for battles the player wins and Pokémon they kill directly (Cobblemon credits no player for arrow or pet kills). |
 | `cobbleboosters:fishing_lure` | | Added to a Poké Rod's lure level on each cast, so bites come sooner (a fraction is a chance of one more level). Each level is strong: +1 roughly halves the wait. |
 | `cobbleboosters:gear_repair` | | Durability points a minute restored to worn armour, the off hand (when not in use) and hotbar items other than the one in hand, the most damaged first. The item in hand is left alone so mining isn't interrupted. |
+| `cobbleboosters:magnet` | | Items and experience orbs within this many blocks drift to the player (up to 16). Sneaking pauses it; items another player threw, or that can't be picked up yet, are left alone. Ships on the Magnet Collector trainer card. |
 | `cobbleboosters:binder_lock` | | Curse: a card with this effect (value above 0) can't be taken out of a binder once it is in one. It binds the card to its binder, not the curse to the player: taking the binder off ends the card's effects. Only works as a card effect, not in a perk. |
 | `cobbleboosters:throw_power` | | Speed of the player's thrown Poké Balls × (1 + total), between 0.1 and 3. Negative for a curse. |
 | `cobbleboosters:rain_damage` | | Curse: damage a second while the player stands in rain. |
@@ -120,6 +121,7 @@ These come from item cards and act on one Pokémon: the one in the party slot ma
 | `cobbleboosters:ev_gain` | | EVs it gains × (1 + value). |
 | `cobbleboosters:friendship_gain` | | Friendship it gains × (1 + value). |
 | `cobbleboosters:cosmetic` | `kind`: `particles` (with `particle` and optional `count`), `glow`, or `aspect` (with `aspect`) | Looks only. Aspects are not saved on the Pokémon; resource packs can use them for alternate models or textures. |
+| `cobbleboosters:ride_stat` | `stat` (`speed`, `acceleration`, `skill`, `stamina`, `jump`), optional `mode` | Riding that Pokémon, while it is sent out. `mode` `multiply` (the default): its finished riding stat x (1 + value), which can go past what Aprijuice reaches; each stat's total is capped by the server's `riding.max_bonus` (+25% by default). `boost`: value boost points added like Aprijuice, so the stat still stops at the species' maximum. Ships as `ride_speed` (on the Swift Saddle item card), `ride_acceleration`, `ride_skill`, `ride_stamina` and `ride_jump`. |
 
 Battle `stat` values:
 - `atk`, `def`, `spa`, `spd`, `spe`: the stat × (1 + value)

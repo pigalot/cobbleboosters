@@ -11,6 +11,8 @@ import com.cobblemon.mod.common.api.events.entity.SpawnEvent
 import com.cobblemon.mod.common.api.events.fishing.PokerodCastEvent
 import com.cobblemon.mod.common.api.pokemon.PokemonProperties
 import com.cobblemon.mod.common.api.pokemon.stats.Stats
+import com.cobblemon.mod.common.api.riding.RidingStyle
+import com.cobblemon.mod.common.api.riding.stats.RidingStat
 import com.cobblemon.mod.common.api.spawning.BestSpawner
 import com.cobblemon.mod.common.api.spawning.SpawnCause
 import com.cobblemon.mod.common.api.spawning.detail.PokemonSpawnAction
@@ -25,6 +27,7 @@ import com.cobblemon.mod.common.battles.runner.graal.GraalShowdownService
 import com.cobblemon.mod.common.entity.fishing.PokeRodFishingBobberEntity
 import com.cobblemon.mod.common.entity.pokeball.EmptyPokeBallEntity
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity
+import com.cobblemon.mod.common.pokemon.activestate.SentOutState
 import com.cobblemon.mod.common.pokemon.properties.HiddenAbilityProperty
 import dev.pigalot.cobbleboosters.binder.BinderMenu
 import dev.pigalot.cobbleboosters.binder.BinderOpenData
@@ -44,8 +47,10 @@ import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
 import dev.pigalot.cobbleboosters.effect.AttributeBinding
 import dev.pigalot.cobbleboosters.effect.EffectTypes
 import dev.pigalot.cobbleboosters.effect.ItemCardHooks
+import dev.pigalot.cobbleboosters.effect.Magnet
 import dev.pigalot.cobbleboosters.effect.PartyCardEffects
 import dev.pigalot.cobbleboosters.effect.PlayerToggle
+import dev.pigalot.cobbleboosters.effect.RideBonuses
 import dev.pigalot.cobbleboosters.effect.SpawnLure
 import dev.pigalot.cobbleboosters.effect.WildLevel
 import dev.pigalot.cobbleboosters.registry.ModComponents
@@ -58,7 +63,9 @@ import net.minecraft.gametest.framework.GameTestHelper
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.effect.MobEffects
+import net.minecraft.world.entity.item.ItemEntity
 import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.Items
 import net.minecraft.world.item.component.ItemContainerContents
 import net.minecraft.world.level.GameType
 import net.minecraft.world.phys.Vec3
@@ -362,6 +369,79 @@ class EffectCoverageGameTests : FabricGameTest {
         helper.check(level in 20..21) { "wild changes switched off, but the level changed to $level" }
         helper.check(lureOff) { "card spawns switch not read back" }
         helper.check(potionBack) { "Speed didn't come back when potion effects were switched on" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun itemCardsMakeMountsRideBetter(helper: GameTestHelper) {
+        val player = helper.player()
+        val party = Cobblemon.storage.getParty(player)
+        party.clearParty()
+        val pokemon = PokemonProperties.parse("arcanine level=50").create()
+        party.add(pokemon)
+        val entity = PokemonEntity(helper.level, pokemon)
+        entity.moveTo(helper.absoluteVec(Vec3(1.5, 2.0, 1.5)))
+        helper.level.addFreshEntity(entity)
+        // Sent out, as Cobblemon marks a party Pokémon that is out in the world.
+        pokemon.state = SentOutState(entity)
+        val speed = RidingStat.SPEED
+        val land = RidingStyle.LAND
+        fun ride() = entity.getRideStat(speed, land, 0.0, 1.0)
+        val base = ride()
+
+        // +15% speed on the first party Pokémon's item card (multiply, the default mode).
+        wear(player, binder(items = listOf(itemCard(listOf(parseId("ride_speed") to 0.15)))))
+        RideBonuses.update(player)
+        val faster = ride()
+        // Over the server cap (+25% by default): capped.
+        wear(player, binder(items = listOf(itemCard(listOf(parseId("ride_speed") to 0.9)))))
+        RideBonuses.update(player)
+        val capped = ride()
+        // Boost mode: like Aprijuice, no further than the species' maximum.
+        wear(player, binder(items = listOf(itemCard(listOf(ResourceLocation.parse("cbtest:ride_speed_boost") to 1000.0)))))
+        RideBonuses.update(player)
+        val boosted = ride()
+        val raw = entity.getRawRideStat(speed, land)
+        // Card out: back to normal.
+        wear(player, null)
+        RideBonuses.update(player)
+        val after = ride()
+        entity.discard()
+        party.clearParty()
+
+        helper.check(base > 0) { "Arcanine has no land speed to test with" }
+        helper.check(abs(faster / base - 1.15) < 1e-6) { "ride speed x${faster / base}, expected x1.15" }
+        helper.check(abs(capped / base - 1.25) < 1e-6) { "ride speed x${capped / base} over the cap, expected x1.25" }
+        helper.check(boosted > base && boosted <= 1.0 + 1e-9) { "boost mode: $base -> $boosted (raw $raw), should rise but stay within the species' range" }
+        helper.check(abs(after - base) < 1e-9) { "bonus stayed after the card came out: $after vs $base" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun magnetPullsItemsUnlessSneaking(helper: GameTestHelper) {
+        val player = helper.player()
+        player.moveTo(helper.absoluteVec(Vec3(1.5, 2.0, 1.5)))
+        wear(player, binder(listOf(pokemonCard(0, parseId("magnet"), 6.0))))
+        fun drop(): ItemEntity {
+            val item = ItemEntity(helper.level, player.x + 4, player.y, player.z, ItemStack(Items.DIAMOND))
+            item.setNoPickUpDelay()
+            item.deltaMovement = Vec3.ZERO
+            helper.level.addFreshEntity(item)
+            return item
+        }
+        val item = drop()
+        Magnet.pull(player)
+        val pulled = item.deltaMovement.x
+        val still = drop()
+        player.isShiftKeyDown = true
+        Magnet.pull(player)
+        val sneaking = still.deltaMovement.x
+        player.isShiftKeyDown = false
+        item.discard()
+        still.discard()
+        wear(player, null)
+        helper.check(pulled < -0.1) { "the item wasn't pulled towards the player: dx $pulled" }
+        helper.check(sneaking == 0.0) { "the magnet pulled while sneaking: dx $sneaking" }
         helper.succeed()
     }
 

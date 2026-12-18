@@ -97,6 +97,9 @@ object EffectTypes {
     /** Durability points per minute repaired on worn armour and held items, most damaged first. */
     val GEAR_REPAIR: ResourceLocation = parseId("gear_repair")
 
+    /** Items and experience orbs within this many blocks drift to the player (paused while sneaking). */
+    val MAGNET: ResourceLocation = parseId("magnet")
+
     // ---- Pokémon effects: only on item cards, they act on the Pokémon in the card's party slot --------------------
 
     /**
@@ -128,7 +131,15 @@ object EffectTypes {
      */
     val COSMETIC: ResourceLocation = parseId("cosmetic")
 
-    val POKEMON_TYPES: Set<ResourceLocation> = setOf(BATTLE, POKEMON_EXPERIENCE, EXP_SHARE, EV_GAIN, FRIENDSHIP_GAIN, COSMETIC)
+    /**
+     * Riding, while that Pokémon is sent out. Param `stat`: speed, acceleration, skill, stamina or jump. Param `mode`:
+     * `multiply` (default; the finished stat x (1 + value), capped by the server's `riding.max_bonus`) or `boost`
+     * (value boost points, like Aprijuice, up to the species' maximum). See RideBonuses.
+     */
+    val RIDE_STAT: ResourceLocation = parseId("ride_stat")
+    val RIDE_STATS = setOf("speed", "acceleration", "skill", "stamina", "jump")
+
+    val POKEMON_TYPES: Set<ResourceLocation> = setOf(BATTLE, POKEMON_EXPERIENCE, EXP_SHARE, EV_GAIN, FRIENDSHIP_GAIN, COSMETIC, RIDE_STAT)
 
     val ACTIVE: Set<ResourceLocation> = setOf(
         ATTRIBUTE,
@@ -151,6 +162,7 @@ object EffectTypes {
         WILD_DROPS,
         FISHING_LURE,
         GEAR_REPAIR,
+        MAGNET,
     ) + POKEMON_TYPES
 
     fun isPokemonEffect(type: ResourceLocation) = type in POKEMON_TYPES
@@ -179,6 +191,15 @@ object EffectTypes {
             WILD_SIZE -> {
                 val scale = def.params.get("scale")?.asFloat
                 if (scale != null && scale > 0) null else "wild_size effect needs \"scale\" above 0"
+            }
+            RIDE_STAT -> {
+                val stat = def.params.get("stat")?.asString
+                val mode = def.params.get("mode")?.asString ?: "multiply"
+                when {
+                    stat !in RIDE_STATS -> "ride_stat effect needs \"stat\": one of $RIDE_STATS"
+                    mode !in setOf("multiply", "boost") -> "ride_stat \"mode\" must be multiply or boost"
+                    else -> null
+                }
             }
             BATTLE -> {
                 val stat = def.params.get("stat")?.asString

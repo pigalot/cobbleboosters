@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Wild Pokémon that cards drew in show a small card icon after their name until caught (client setting `lured_icon`).
+- Client settings screen in Mod Menu (card preview, preview size, 3D models on card icons, lured icon).
+- Potion effects from cards and curses no longer show icons at the top of the screen (server `potion_effects` settings turn them back on).
+- `ride_stat` item card effects: faster, quicker, better jumping mounts, as a bonus past Aprijuice (capped by server `riding.max_bonus`) or as temporary boost points; the Swift Saddle item card.
+- `magnet` trainer card effect: nearby items and experience drift to you (sneak to pause); the Magnet Collector trainer card.
+
 ## 0.2.0
 
 First public release. CobbleBoosters replaces Cobblemon Cards and Cobblemon Cards Plus, and converts their items (see [docs/migration.md](docs/migration.md)).

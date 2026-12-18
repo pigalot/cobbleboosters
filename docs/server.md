@@ -14,6 +14,7 @@ Created with the defaults on first start. It is read again on server start and o
   "perks": { "stacking": "data", "max_level": 0, "strength": 1.0 },
   "wild_effects": { "natural_spawns": true },
   "potion_effects": { "show_icons": false, "show_curse_icons": false },
+  "riding": { "max_bonus": 0.25 },
   "spawn_lure": { "max_active": 3, "max_total": 60, "cooldown_seconds": 60, "radius": 8, "min_distance": 4 },
   "binder_tiers": {
     "leather":   { "name": "Leather Binder",   "color": "#8A5A34", "pages": 1, "trainer_slots": 1, "item_slots": 2 },
@@ -53,6 +54,10 @@ Overrides for every perk at once, for balancing without editing each perk file (
 
 - `show_icons`: whether potion effects from cards show their icon at the top of the screen (default `false`; the binder's Equipped list shows what cards give). The inventory screen lists every active effect either way.
 - `show_curse_icons`: the same for potion effects from curses (default `false`).
+
+### `riding`
+
+- `max_bonus`: the most item cards can raise (or lower) a mount's riding stat in the `multiply` mode of `ride_stat` effects: `0.25` is +25%, past what Aprijuice allows. Keep it modest: very fast mounts can outrun chunk loading or clip through blocks. `boost` mode effects aren't limited by it; they stop at the species' maximum.
 
 ### `spawn_lure`
 

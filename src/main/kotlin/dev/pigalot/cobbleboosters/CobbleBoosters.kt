@@ -20,6 +20,9 @@ import dev.pigalot.cobbleboosters.effect.CobblemonHooks
 import dev.pigalot.cobbleboosters.effect.Curses
 import dev.pigalot.cobbleboosters.effect.ItemCardBattles
 import dev.pigalot.cobbleboosters.effect.ItemCardHooks
+import dev.pigalot.cobbleboosters.effect.Magnet
+import dev.pigalot.cobbleboosters.effect.RideBonusPayload
+import dev.pigalot.cobbleboosters.effect.RideBonuses
 import dev.pigalot.cobbleboosters.effect.SpawnLure
 import dev.pigalot.cobbleboosters.effect.WildHooks
 import dev.pigalot.cobbleboosters.effect.WildLevel
@@ -61,6 +64,7 @@ object CobbleBoosters : ModInitializer {
         PayloadTypeRegistry.playS2C().register(CardDisplaySyncPayload.TYPE, CardDisplaySyncPayload.STREAM_CODEC)
         PayloadTypeRegistry.playS2C().register(BoosterRevealPayload.TYPE, BoosterRevealPayload.STREAM_CODEC)
         PayloadTypeRegistry.playS2C().register(EconomySyncPayload.TYPE, EconomySyncPayload.STREAM_CODEC)
+        PayloadTypeRegistry.playS2C().register(RideBonusPayload.TYPE, RideBonusPayload.STREAM_CODEC)
         ServerPlayConnectionEvents.JOIN.register { handler, _, _ ->
             // Display first: the client parses the economy against the synced rarities.
             ServerPlayNetworking.send(handler.player, CardDisplayRegistry.current)
@@ -90,6 +94,8 @@ object CobbleBoosters : ModInitializer {
         LegacyItems.register()
         LegacyConverter.register()
         Curses.register()
+        RideBonuses.register()
+        Magnet.register()
         SpawnLure.register()
         CardDrops.register()
         BoosterSources.register()

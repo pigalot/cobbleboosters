@@ -1,0 +1,6 @@
+{
+  "type": "cobbleboosters:ride_stat",
+  "stat": "speed",
+  "mode": "boost",
+  "format": "flat"
+}

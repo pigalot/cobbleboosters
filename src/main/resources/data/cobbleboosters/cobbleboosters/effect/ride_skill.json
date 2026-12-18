@@ -1,0 +1,7 @@
+{
+  "type": "cobbleboosters:ride_stat",
+  "stat": "skill",
+  "mode": "multiply",
+  "format": "percent",
+  "cap": 0.25
+}
