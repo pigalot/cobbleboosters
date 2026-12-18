@@ -59,7 +59,7 @@ data class TrainerCardDefinition(
             } ?: emptyList()
             return TrainerCardDefinition(
                 id = id,
-                name = o.get("name")?.asString,
+                name = o.get("name")?.asString ?: o.get("player")?.asString?.takeIf { PLAYER_NAME.matches(it.trim()) }?.trim(),
                 category = o.get("category")?.asString ?: defaultCategory,
                 description = when (val d = o.get("description")) {
                     null -> emptyList()
@@ -72,7 +72,7 @@ data class TrainerCardDefinition(
                 icon = o.get("icon")?.asString?.let(ResourceLocation::parse),
                 player = o.get("player")?.asString?.trim()?.also {
                     require(PLAYER_NAME.matches(it) || runCatching { java.util.UUID.fromString(it) }.isSuccess) {
-                        "player must be a Minecraft name (3-16 letters, digits or _) or a UUID, not \"$it\""
+                        "player must be a Minecraft name (up to 16 letters, digits or _) or a UUID, not \"$it\""
                     }
                 },
                 playerHead = when (val art = o.get("player_art")?.asString ?: "body") {

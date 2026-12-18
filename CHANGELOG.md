@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+**Compatibility:** client and server must run the same version (ride bonuses, player cards and the lured icon add network data).
+
 - Wild Pokémon that cards drew in show a small card icon after their name until caught (client setting `lured_icon`).
 - Client settings screen in Mod Menu (card preview, preview size, 3D models on card icons, lured icon).
 - Potion effects from cards and curses no longer show icons at the top of the screen (server `potion_effects` settings turn them back on).

@@ -667,7 +667,7 @@ object ClientTestHarness : ClientModInitializer {
             true
         }
         // Skins come from Mojang's servers: give them time.
-        step("hover player figure card", 100) { mc ->
+        step("hover player figure card", 300) { mc ->
             hover(mc, mc.screen as AbstractContainerScreen<*>, 36 + 3)
             true
         }

@@ -12,6 +12,7 @@ import dev.pigalot.cobbleboosters.client.card.CardItemRenderer
 import dev.pigalot.cobbleboosters.client.card.CardPreviewTooltip
 import dev.pigalot.cobbleboosters.client.card.CardStyle
 import dev.pigalot.cobbleboosters.client.card.ModelArtBaker
+import dev.pigalot.cobbleboosters.client.card.PlayerSkins
 import dev.pigalot.cobbleboosters.client.jei.JeiHook
 import dev.pigalot.cobbleboosters.collection.BinderSummaryPayload
 import dev.pigalot.cobbleboosters.collection.CollectionActionPayload
@@ -121,7 +122,12 @@ object CobbleBoostersClient : ClientModInitializer {
             if (bonus.isEmpty) RideBonuses.client.remove(payload.entityId) else RideBonuses.client[payload.entityId] = bonus
         }
         ClientEntityEvents.ENTITY_UNLOAD.register { entity, _ -> RideBonuses.client.remove(entity.id) }
-        ClientPlayConnectionEvents.DISCONNECT.register { _, _ -> RideBonuses.client.clear() }
+        ClientPlayConnectionEvents.DISCONNECT.register { _, _ ->
+            RideBonuses.client.clear()
+            PlayerSkins.clear()
+        }
+        // Skin lookups belong to the world they were made in.
+        ClientPlayConnectionEvents.JOIN.register { _, _, _ -> PlayerSkins.clear() }
         ClientPlayNetworking.registerGlobalReceiver(WalletPayload.TYPE) { payload, _ ->
             ClientWallet.wallet = payload
             if (payload.message.string.isNotEmpty()) ClientWallet.messageAt = Util.getMillis()

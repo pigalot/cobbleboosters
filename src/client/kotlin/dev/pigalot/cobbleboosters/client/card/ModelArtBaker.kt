@@ -56,6 +56,8 @@ object ModelArtBaker {
         val item: Boolean = false,
         val player: String? = null,
         val head: Boolean = false,
+        /** The skin drawn: a different skin (the real one after the default) is a different bake. */
+        val skin: ResourceLocation? = null,
     )
 
     private class Baked(val id: ResourceLocation, val target: TextureTarget)
@@ -122,17 +124,16 @@ object ModelArtBaker {
     /** The baked figure (or head) of [player]'s skin, for trainer cards about a player; null while it is coming. */
     fun playerArt(player: String, head: Boolean): ResourceLocation? {
         // Not queued until the skin is known, so a slow lookup isn't counted as a failed bake.
-        PlayerSkins.get(player) ?: return null
+        val skin = PlayerSkins.get(player) ?: return null
         val art = CardStyle.art
-        val id = ResourceLocation.fromNamespaceAndPath(
-            CobbleBoosters.MOD_ID,
-            "player/" + player.lowercase().filter { it.isLetterOrDigit() || it == '_' || it == '-' }
-        )
-        val key = Key(id, ModelView(), (art.w * PIXELS_PER_CARD_PIXEL).toInt(), (art.h * PIXELS_PER_CARD_PIXEL).toInt(), player = player, head = head)
-        return lookup(key)
+        val w = (art.w * PIXELS_PER_CARD_PIXEL).toInt()
+        val h = (art.h * PIXELS_PER_CARD_PIXEL).toInt()
+        return lookup(Key(PLAYER_ID, ModelView(), w, h, player = player, head = head, skin = skin.texture()))
     }
 
     private val playerModels = HashMap<Boolean, PlayerModel<LivingEntity>>()
+
+    private val PLAYER_ID = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "player")
 
     /** Players are drawn at 15/16 of their model's size, as the game's player renderer does. */
     private const val PLAYER_SCALE = 0.9375f
@@ -164,19 +165,23 @@ object ModelArtBaker {
         pose.scale(PLAYER_SCALE, PLAYER_SCALE, PLAYER_SCALE)
         pose.translate(0f, -1.501f, 0f)
         Lighting.setupForEntityInInventory()
-        val buffer = buffers.getBuffer(RenderType.entityTranslucent(skin.texture()))
-        if (head) {
-            model.head.render(pose, buffer, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY)
-            model.hat.render(pose, buffer, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY)
-        } else {
-            model.renderToBuffer(pose, buffer, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY)
+        try {
+            val buffer = buffers.getBuffer(RenderType.entityTranslucent(skin.texture()))
+            if (head) {
+                model.head.render(pose, buffer, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY)
+                model.hat.render(pose, buffer, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY)
+            } else {
+                model.renderToBuffer(pose, buffer, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY)
+            }
+            buffers.endBatch()
+        } finally {
+            Lighting.setupFor3DItems()
         }
-        buffers.endBatch()
-        Lighting.setupFor3DItems()
     }
 
     fun clear() {
         PlayerSkins.clear()
+        playerModels.clear()
         RenderSystem.recordRenderCall {
             cache.values.forEach(::release)
             cache.clear()
@@ -216,7 +221,7 @@ object ModelArtBaker {
     }
 
     private fun bake(key: Key): Baked? {
-        val skin = key.player?.let { PlayerSkins.get(it) ?: return null }
+        val skin = key.player?.let { p -> PlayerSkins.get(p)?.takeIf { it.texture() == key.skin } ?: return null }
         val species = if (key.item || skin != null) null else PokemonSpecies.getByIdentifier(key.species) ?: return null
         val itemStack = if (key.item) {
             val item = BuiltInRegistries.ITEM.getOptional(key.species).orElse(null) ?: return null
