@@ -463,5 +463,6 @@
   "cobbleboosters.form.fmega": "Mega %s",
   "cobbleboosters.form.primal": "Primal %s",
   "cobbleboosters.form.lowkeygmax": "Gigantamax %s",
-  "cobbleboosters.form.eternamax": "Eternamax %s"
+  "cobbleboosters.form.eternamax": "Eternamax %s",
+  "cobbleboosters.form.rapidstrikegmax": "Gigantamax %s (Rapid Strike)"
 }

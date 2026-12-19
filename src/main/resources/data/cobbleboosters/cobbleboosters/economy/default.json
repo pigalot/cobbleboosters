@@ -129,7 +129,7 @@
       "requires": "mega_showdown"
     },
     "gigantamax": {
-      "forms": ["gmax", "lowkeygmax", "eternamax"],
+      "forms": ["gmax", "lowkeygmax", "rapidstrikegmax", "eternamax"],
       "chance": 0.08,
       "min_rarity": "double_rare",
       "effect_multiplier": 1.3,

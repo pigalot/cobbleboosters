@@ -31,8 +31,8 @@ object CardForms {
 
     /**
      * Parses `card_forms`: group name to `{ "forms": [...], "chance", "min_rarity", "max_rarity", "effect_multiplier",
-     * "requires" }`. A group whose `requires` (a mod id, or a list that must all be installed) isn't met is left out
-     * quietly, so it can ship on for packs with that mod (Mega Showdown's Mega and Gigantamax models).
+     * "requires" }`. A group whose `requires` (a mod id, or a list that must all be installed) isn't met rolls no new
+     * cards (chance 0) but keeps its multiplier, so it can ship on for packs with that mod (Mega Showdown's models).
      */
     fun parse(
         o: JsonObject?,
@@ -43,19 +43,18 @@ object CardForms {
         o?.entrySet()?.mapNotNull { (name, v) ->
             try {
                 val g = v.asJsonObject
-                g.get("requires")?.let { req ->
-                    val mods = if (req.isJsonArray) req.asJsonArray.map { it.asString } else listOf(req.asString)
-                    if (!mods.all(modLoaded)) return@mapNotNull null
-                }
                 fun rarity(key: String) = g.get(key)?.asString?.let(::parseId)?.also { require(it in rarities) { "$key: unknown rarity $it" } }
                 val forms = g.getAsJsonArray("forms")?.mapNotNull { normalize(it.asString) }?.toSet()
                     ?: throw IllegalArgumentException("missing \"forms\"")
                 val chance = g.get("chance")?.asDouble ?: throw IllegalArgumentException("missing \"chance\"")
                 require(chance in 0.0..1.0) { "chance must be between 0 and 1" }
+                // Without the mods it needs, no new card takes these forms; cards that already have one keep its
+                // multiplier (Cobblemon Cards' Mega cards convert to them even without Mega Showdown).
+                val requires = g.get("requires")?.let { req -> if (req.isJsonArray) req.asJsonArray.map { it.asString } else listOf(req.asString) }.orEmpty()
                 CardFormGroup(
                     id = name,
                     forms = forms,
-                    chance = chance,
+                    chance = if (requires.all(modLoaded)) chance else 0.0,
                     minRarity = rarity("min_rarity"),
                     maxRarity = rarity("max_rarity"),
                     effectMultiplier = (g.get("effect_multiplier")?.asDouble ?: 1.0).coerceAtLeast(0.0),
