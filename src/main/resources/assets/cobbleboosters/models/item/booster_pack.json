@@ -2,7 +2,7 @@
   "parent": "minecraft:builtin/entity",
   "gui_light": "front",
   "textures": {
-    "particle": "cobbleboosters:booster/wrapper"
+    "particle": "minecraft:item/paper"
   },
   "display": {
     "gui": {

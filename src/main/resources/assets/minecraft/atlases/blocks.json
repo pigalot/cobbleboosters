@@ -1,6 +1,0 @@
-{
-  "sources": [
-    { "type": "single", "resource": "cobbleboosters:card/frame/default" },
-    { "type": "single", "resource": "cobbleboosters:booster/wrapper" }
-  ]
-}
