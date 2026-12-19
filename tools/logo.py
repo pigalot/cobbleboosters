@@ -176,6 +176,10 @@ def main():
     official = official_badge()
     if official is not None:
         official.resize((512, 512), Image.NEAREST).save(out / "logo.png")
+        # CurseForge wants exactly 400 x 400: 3x (384) with an 8 px clear margin keeps the pixels square.
+        square = Image.new("RGBA", (400, 400), (0, 0, 0, 0))
+        square.alpha_composite(official.resize((384, 384), Image.NEAREST), (8, 8))
+        square.save(out / "logo_400.png")
         addon_badge().resize((504, 504), Image.NEAREST).save(out / "logo_badge_drawn.png")
     else:
         addon_badge().resize((504, 504), Image.NEAREST).save(out / "logo.png")
