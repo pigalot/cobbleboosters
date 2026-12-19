@@ -1,9 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.2.2
+
+**Compatibility:** no network changes: 0.2.1 clients can join a 0.2.2 server, though updating clients too is best.
 
 - Typed lures no longer recalculate every spawn entry's types at every spot (the 0.2.1 lure was about twice as costly on busy servers).
-- Player cards can drop for the winner when their player loses a battle against other players (`defeat_drop`: a chance, with a cooldown per loser and winner).
+- Player cards can drop for the winner when their player loses a battle against other players (`defeat_drop` on a trainer card: a chance, with a cooldown per loser and winner that starts on every try). Forfeits don't count.
 
 ## 0.2.1
 
