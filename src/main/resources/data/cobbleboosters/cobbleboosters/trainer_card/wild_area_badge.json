@@ -1,0 +1,16 @@
+{
+  "name": "Wild Area Badge",
+  "requires": "mega_showdown",
+  "team_badge": true,
+  "rarity": "special_illustration_rare",
+  "weight": 1,
+  "color": "#B8336A",
+  "icon": "mega_showdown:power_spot",
+  "flavor": "Wherever the team goes, the Wild Area goes too.",
+  "effects": [
+    {
+      "effect": "power_spot",
+      "value": 1
+    }
+  ]
+}

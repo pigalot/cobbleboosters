@@ -103,6 +103,12 @@ object EffectTypes {
     val MAGNET: ResourceLocation = parseId("magnet")
 
     /**
+     * Mega Showdown (optional): the player counts as near a Power Spot, so their Pokémon can Dynamax anywhere (with a
+     * Dynamax Band, as usual). Any total above 0 turns it on. See PowerSpot.
+     */
+    val POWER_SPOT: ResourceLocation = parseId("power_spot")
+
+    /**
      * A Cobblemon Poké Snack (bait) effect on the player's lure spawns, applied by Cobblemon's own bait code. Params:
      * `bait` (a Cobblemon bait effect id, e.g. `cobblemon:ev`), optional `subcategory` (e.g. `spd`, `water_1`,
      * `cobblemon:female`), `card_value` (`chance`, the default: the card's value is the effect's chance, `amount` its
@@ -225,6 +231,7 @@ object EffectTypes {
         GEAR_REPAIR,
         MAGNET,
         BAIT,
+        POWER_SPOT,
     ) + POKEMON_TYPES
 
     fun isPokemonEffect(type: ResourceLocation) = type in POKEMON_TYPES

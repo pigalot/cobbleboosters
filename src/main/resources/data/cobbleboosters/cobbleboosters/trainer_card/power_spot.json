@@ -1,0 +1,17 @@
+{
+  "name": "Power Spot",
+  "requires": "mega_showdown",
+  "category": "Stadium",
+  "rarity": "ultra_rare",
+  "weight": 2,
+  "color": "#B8336A",
+  "icon": "mega_showdown:power_spot",
+  "description": "Your Pokémon can Dynamax anywhere (you still need a Dynamax Band).",
+  "flavor": "The Galar particles follow you now.",
+  "effects": [
+    {
+      "effect": "power_spot",
+      "value": 1
+    }
+  ]
+}

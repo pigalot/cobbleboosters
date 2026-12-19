@@ -17,7 +17,7 @@ Every id in the mod's own data, for datapacks that change or add to it. Generate
 
 ## Effects
 
-299 effects. *Value* is for a card of a rarity with effect scale 1; *cap* is the most all cards together give. *In pools* lists the effect pools that roll it (`(foil)`: only as a finish's extra effect); effects in no pool only come from trainer cards, item cards, perks or datapacks.
+300 effects. *Value* is for a card of a rarity with effect scale 1; *cap* is the most all cards together give. *In pools* lists the effect pools that roll it (`(foil)`: only as a finish's extra effect); effects in no pool only come from trainer cards, item cards, perks or datapacks.
 
 ### Player effects (Pokémon cards and trainer cards)
 
@@ -242,6 +242,7 @@ Every id in the mod's own data, for datapacks that change or add to it. Generate
 | `potion_sustenance` | N Sustenance level | mob_effect | effect=farm_and_charm:sustenance | 0.3 | 1 |  | farm_and_charm | type_bug, type_grass |
 | `potion_warmhearted` | N Warmhearted level | mob_effect | effect=frostiful:warmhearted | 0.3 | 1 |  | frostiful | type_fire, type_ice |
 | `potion_water_breathing` | N Water Breathing level | mob_effect | effect=minecraft:water_breathing | 0.3 | 1 |  |  | type_water |
+| `power_spot` |  | power_spot |  |  | 1.0 |  | mega_showdown |  |
 | `ride_acceleration` | N Ride Acceleration | ride_stat | stat=acceleration, mode=multiply |  | 0.25 |  |  |  |
 | `ride_jump` | N Ride Jump | ride_stat | stat=jump, mode=multiply |  | 0.25 |  |  |  |
 | `ride_skill` | N Ride Skill | ride_stat | stat=skill, mode=multiply |  | 0.25 |  |  |  |
@@ -416,12 +417,14 @@ Generated boosters (one per generation 1-9, or per type):
 | `field_researcher` | Field Researcher | uncommon | experience 0.115 |  |
 | `magnet_collector` | Magnet Collector | rare | magnet 6 |  |
 | `night_trekker` | Night Trekker | uncommon | potion_night_vision 1.0 |  |
+| `power_spot` | Power Spot | ultra_rare | power_spot 1 | mega_showdown |
 | `ranger_badge` | Ranger Badge | double_rare | catch_rate 0.035 |  |
 | `scholar_badge` | Scholar Badge | double_rare | experience 0.06 |  |
 | `star_gazer` | Star Gazer | ultra_rare | shiny_chance 0.2 |  |
 | `sweet_scent` | Sweet Scent | uncommon | spawn_lure 0.075 |  |
 | `sweet_treat` | Sweet Treat | double_rare | experience 0.2, max_health 2.0 |  |
 | `trail_runner` | Trail Runner | common | movement_speed 0.04, jump_strength 0.04 |  |
+| `wild_area_badge` | Wild Area Badge | special_illustration_rare | power_spot 1 | mega_showdown |
 
 ## Item cards
 

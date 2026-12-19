@@ -1,0 +1,10 @@
+{
+  "type": "cobbleboosters:power_spot",
+  "requires": "mega_showdown",
+  "format": "flat",
+  "step": 1,
+  "cap": 1.0,
+  "stacking": {
+    "max_cards": 1
+  }
+}

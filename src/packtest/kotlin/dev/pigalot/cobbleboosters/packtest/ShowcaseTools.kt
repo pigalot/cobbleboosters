@@ -1,19 +1,26 @@
 package dev.pigalot.cobbleboosters.packtest
 
 import com.cobblemon.mod.common.api.pokemon.PokemonSpecies
+import dev.pigalot.cobbleboosters.binder.BinderMenu
 import dev.pigalot.cobbleboosters.card.CardData
 import dev.pigalot.cobbleboosters.card.CardForms
 import dev.pigalot.cobbleboosters.card.CardValues
+import dev.pigalot.cobbleboosters.card.TrainerCardItem
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.parseId
+import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModItems
+import io.wispforest.accessories.api.AccessoriesCapability
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
+import net.minecraft.core.registries.Registries
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.tags.TagKey
 import net.minecraft.world.entity.decoration.ItemFrame
 import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.component.ItemContainerContents
 import net.minecraft.world.level.block.Blocks
 
 /**
@@ -21,6 +28,35 @@ import net.minecraft.world.level.block.Blocks
  * card form groups loaded (Mega Showdown's turn on only with it) and whether each species has the form.
  */
 object ShowcaseTools {
+    /**
+     * Asks Mega Showdown whether a Power Spot is near [player] (its own check, which our mixin answers for the
+     * power_spot effect), with and without a binder holding the Power Spot card.
+     */
+    fun powerSpot(player: ServerPlayer): String {
+        val utils = Class.forName("com.github.yajatkaul.mega_showdown.utils.PlayerUtils")
+        val method = utils.getMethod("isBlockNearby", ServerPlayer::class.java, TagKey::class.java, Int::class.javaPrimitiveType)
+        val tag = TagKey.create(Registries.BLOCK, ResourceLocation.parse("mega_showdown:power_spot"))
+        fun near() = method.invoke(null, player, tag, 3) as Boolean
+        val slot = AccessoriesCapability.get(player)!!.containers[ActiveCardEffects.SLOT]!!.accessories
+        slot.setItem(0, ItemStack.EMPTY)
+        ActiveCardEffects.update(player)
+        val without = near()
+        val card = TrainerCardItem.create(parseId("power_spot"))
+            ?: return "cbtest powerspot: no power_spot card (Mega Showdown missing?)"
+        val items = MutableList(BinderMenu.STORAGE) { ItemStack.EMPTY }
+        items[BinderMenu.TRAINER_START] = card
+        val binder = ItemStack(ModItems.BINDER).also {
+            it.set(ModComponents.BINDER_CONTENTS, ItemContainerContents.fromItems(items))
+            it.set(ModComponents.BINDER_TIER, "netherite")
+        }
+        slot.setItem(0, binder)
+        ActiveCardEffects.update(player)
+        val with = near()
+        slot.setItem(0, ItemStack.EMPTY)
+        ActiveCardEffects.update(player)
+        return "cbtest powerspot: without=$without with=$with"
+    }
+
     private val CARDS = listOf(
         "charizard" to "megax",
         "venusaur" to "mega",
