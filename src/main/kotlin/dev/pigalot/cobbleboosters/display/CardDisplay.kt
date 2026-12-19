@@ -65,9 +65,11 @@ class CardDisplayBlock(properties: Properties) : HorizontalDirectionalBlock(prop
         hit: BlockHitResult,
     ): ItemInteractionResult {
         val display = level.getBlockEntity(pos) as? CardDisplayBlockEntity ?: return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION
-        if (!BinderMenu.isAnyCard(stack) || !display.card.isEmpty) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION
+        // Only an empty hand takes a card out; anything else is used as normal (placing a block against it, say).
+        if (!BinderMenu.isAnyCard(stack) || !display.card.isEmpty) return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION
         if (!level.isClientSide) {
-            display.put(stack.split(1))
+            // Creative players keep theirs, as with item frames.
+            display.put(if (player.abilities.instabuild) stack.copyWithCount(1) else stack.split(1))
             level.playSound(null, pos, SoundEvents.ITEM_FRAME_ADD_ITEM, SoundSource.BLOCKS, 1f, 1f)
         }
         return ItemInteractionResult.sidedSuccess(level.isClientSide)
@@ -148,7 +150,8 @@ class CardDisplayBlockEntity(pos: BlockPos, state: BlockState) : BlockEntity(Mod
         spin = tag.getBoolean("spin")
     }
 
-    override fun getUpdateTag(registries: HolderLookup.Provider): CompoundTag = saveCustomOnly(registries)
+    // Never empty: the client ignores an empty update, which would leave a taken card showing.
+    override fun getUpdateTag(registries: HolderLookup.Provider): CompoundTag = saveCustomOnly(registries).also { it.putBoolean("spin", spin) }
 
     override fun getUpdatePacket(): Packet<ClientGamePacketListener> = ClientboundBlockEntityDataPacket.create(this)
 }

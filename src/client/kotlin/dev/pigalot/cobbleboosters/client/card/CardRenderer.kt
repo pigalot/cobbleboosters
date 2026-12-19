@@ -128,7 +128,10 @@ object CardRenderer {
         val image = artImage(card)
         if (image != null) {
             quad(pose, buffers, image, rect.x, rect.y, rect.w, rect.h, Z_ART, 0xFFFFFF, light)
-        } else if (drawModel && known) {
+        } else if (drawModel && !known) {
+            // The species may arrive from the server later: don't keep a face baked without it.
+            artMissing = true
+        } else if (drawModel) {
             // Baked off-screen image of the 3D model (null for a frame or two while it is being baked).
             val baked = ModelArtBaker.art(card.species, status.shiny, formAspects(card))
             if (baked == null) artMissing = true
@@ -229,6 +232,9 @@ object CardRenderer {
     /** Set when a card was drawn without art that is still being baked (CardFaceBaker then doesn't keep that bake). */
     var artMissing = false
 
+    /** Set when a card drew a player's skin, which can change (the default skin first, the real one later). */
+    var playerArtDrawn = false
+
     /** Part of a baked atlas page (CardFaceBaker) as the whole card, in card pixel space: a face, or the back. */
     fun atlasCard(texture: ResourceLocation, uv: FloatArray, back: Boolean, pose: PoseStack, buffers: MultiBufferSource, light: Int) {
         // The back is seen from behind: mirrored by swapping its u range.
@@ -250,6 +256,7 @@ object CardRenderer {
             val display = kind.display(card.trainer)
             // A card about a player shows their skin; otherwise the icon item.
             val baked = if (!display?.player.isNullOrEmpty()) {
+                playerArtDrawn = true
                 ModelArtBaker.playerArt(display.player, display.playerHead)
             } else {
                 display?.iconId?.let(ModelArtBaker::itemArt)

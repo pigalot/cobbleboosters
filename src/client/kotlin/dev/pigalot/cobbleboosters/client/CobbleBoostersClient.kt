@@ -114,6 +114,8 @@ object CobbleBoostersClient : ClientModInitializer {
             if (context.client().singleplayerServer == null) {
                 try {
                     CardDataManager.economy = payload.toEconomy()
+                    // Faces bake in finishes and form multipliers.
+                    dev.pigalot.cobbleboosters.client.card.CardFaceBaker.clear()
                     ClientCollection.dataRevision++
                     JeiHook.dataChanged()
                 } catch (e: Exception) {

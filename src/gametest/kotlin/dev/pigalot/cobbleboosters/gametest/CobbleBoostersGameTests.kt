@@ -797,6 +797,34 @@ class CobbleBoostersGameTests : FabricGameTest {
     }
 
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun cardDisplayHoldsOneCard(helper: GameTestHelper) {
+        val player = helper.player()
+        player.inventory.clearContent()
+        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL)
+        val pos = helper.absolutePos(BlockPos(1, 2, 1))
+        helper.level.setBlock(pos, ModBlocks.DISPLAY.defaultBlockState(), Block.UPDATE_ALL)
+        val display = helper.level.getBlockEntity(pos) as CardDisplayBlockEntity
+        val hit = net.minecraft.world.phys.BlockHitResult(pos.center, Direction.UP, pos, false)
+        val state = helper.level.getBlockState(pos)
+        player.setItemInHand(InteractionHand.MAIN_HAND, card("pikachu", "rare", "luck" to 0.1).copyWithCount(2))
+        state.useItemOn(player.mainHandItem, helper.level, player, InteractionHand.MAIN_HAND, hit)
+        helper.check(display.card.has(ModComponents.CARD) && display.card.count == 1 && player.mainHandItem.count == 1) {
+            "put: display ${display.card}, hand ${player.mainHandItem}"
+        }
+        // A second card doesn't go in, and doesn't take the first out.
+        state.useItemOn(player.mainHandItem, helper.level, player, InteractionHand.MAIN_HAND, hit)
+        helper.check(display.card.count == 1 && player.mainHandItem.count == 1) { "a full display took another card" }
+        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY)
+        state.useWithoutItem(helper.level, player, hit)
+        val registries = helper.level.registryAccess()
+        helper.check(display.card.isEmpty && player.inventory.countItem(ModItems.POKEMON_CARD) == 1) { "take: display ${display.card}" }
+        // The update a client gets after a take is never empty (an empty one is ignored, leaving a ghost card).
+        helper.check(!display.getUpdateTag(registries).isEmpty) { "empty update tag after taking the card" }
+        player.inventory.clearContent()
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
     fun trainerCardsBeyondSlotCountDoNotCount(helper: GameTestHelper) {
         val player = helper.player()
         // A leather binder has 1 trainer slot: a card in the 2nd trainer position doesn't count.

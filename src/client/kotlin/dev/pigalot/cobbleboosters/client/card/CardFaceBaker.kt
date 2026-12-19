@@ -30,6 +30,12 @@ object CardFaceBaker {
     private const val PAGES = 3
     private const val BAKES_PER_TICK = 8
 
+    /** A face that couldn't be baked (art failing, an error) waits this long before another try; it is drawn live. */
+    private const val RETRY_MS = 30_000L
+
+    /** Faces showing a player's skin are baked again after this long, so a real skin replaces the default one. */
+    private const val PLAYER_ART_MS = 30_000L
+
     /** A card's look: the stack (count 1; compared by item and components), text detail and language. */
     private class Key(val stack: ItemStack, val detail: Boolean, val language: String) {
         private val hash = (ItemStack.hashItemAndComponents(stack) * 31 + language.hashCode()) * 2 + if (detail) 1 else 0
@@ -44,6 +50,15 @@ object CardFaceBaker {
 
     /** Where a face is: page and slot (slot 0 of every page is the card back). */
     private data class Slot(val page: Int, val index: Int)
+
+    /** When a face showing a player's skin was baked. */
+    private val playerArtBakedAt = HashMap<Key, Long>()
+
+    /** Keys that couldn't be baked, with when. */
+    private val failed = HashMap<Key, Long>()
+
+    /** Faces bake through their own buffers, so a bake that throws can't leave vertices in the game's. */
+    private val buffers by lazy { MultiBufferSource.immediate(com.mojang.blaze3d.vertex.ByteBufferBuilder(1 shl 20)) }
 
     private val pages = arrayOfNulls<Page>(PAGES)
     private var backBaked = BooleanArray(PAGES)
@@ -67,10 +82,13 @@ object CardFaceBaker {
     fun draw(stack: ItemStack, detail: Boolean, pose: PoseStack, buffers: MultiBufferSource, light: Int): Boolean {
         val key = Key(stack.copyWithCount(1), detail, Minecraft.getInstance().languageManager.selected)
         val slot = faces[key]
+        val now = System.currentTimeMillis()
         if (slot == null) {
-            queue += key
+            val failedAt = failed[key]
+            if (failedAt == null || now - failedAt > RETRY_MS) queue += key
             return false
         }
+        playerArtBakedAt[key]?.let { if (now - it > PLAYER_ART_MS) queue += key }
         val page = pages[slot.page] ?: return false
         CardRenderer.atlasCard(page.id, uv(slot.index), false, pose, buffers, light)
         CardRenderer.atlasCard(page.id, uv(0), true, pose, buffers, light)
@@ -100,11 +118,14 @@ object CardFaceBaker {
             faces.clear()
             freeSlots.clear()
             queue.clear()
+            failed.clear()
+            playerArtBakedAt.clear()
         }
     }
 
     private fun page(i: Int): Page = pages[i] ?: run {
-        val target = TextureTarget(COLUMNS * slotW, ROWS * slotH, true, Minecraft.ON_OSX)
+        // No depth buffer: layers are drawn back to front.
+        val target = TextureTarget(COLUMNS * slotW, ROWS * slotH, false, Minecraft.ON_OSX)
         target.setClearColor(0f, 0f, 0f, 0f)
         target.clear(Minecraft.ON_OSX)
         val id = ResourceLocation.fromNamespaceAndPath(CobbleBoosters.MOD_ID, "card_face_page/$i")
@@ -123,6 +144,7 @@ object CardFaceBaker {
         }
         val eldest = faces.entries.first()
         faces.remove(eldest.key)
+        playerArtBakedAt.remove(eldest.key)
         return eldest.value
     }
 
@@ -130,16 +152,28 @@ object CardFaceBaker {
         if (queue.isEmpty()) return
         val next = queue.take(BAKES_PER_TICK)
         queue.removeAll(next.toSet())
+        val now = System.currentTimeMillis()
         for (key in next) {
-            if (key in faces) continue
-            val slot = takeSlot()
+            // A player-skin face due again is baked into its own slot afresh.
+            val rebake = playerArtBakedAt[key]?.let { now - it > PLAYER_ART_MS } == true
+            if (key in faces && !rebake) continue
+            val slot = faces[key] ?: takeSlot()
             val ok = try {
                 bake(slot, key)
             } catch (e: Exception) {
-                CobbleBoosters.LOGGER.error("Could not bake a card face", e)
+                if (key !in failed) CobbleBoosters.LOGGER.error("Could not bake a card face", e)
                 false
             }
-            if (ok) faces[key] = slot else freeSlots.addFirst(slot)
+            if (ok) {
+                faces[key] = slot
+                failed.remove(key)
+                if (CardRenderer.playerArtDrawn) playerArtBakedAt[key] = now else playerArtBakedAt.remove(key)
+            } else {
+                faces.remove(key)
+                playerArtBakedAt.remove(key)
+                freeSlots.addFirst(slot)
+                failed[key] = now
+            }
         }
         // Cards still on screen ask again next frame; ones that left the screen aren't asked for.
         if (queue.size > COLUMNS * ROWS * PAGES) queue.clear()
@@ -159,13 +193,14 @@ object CardFaceBaker {
         modelView.pushMatrix()
         modelView.identity()
         RenderSystem.applyModelViewMatrix()
-        val buffers = mc.renderBuffers().bufferSource()
+        var done = false
         try {
             if (!backBaked[slot.page]) {
                 drawIn(0, buffers) { pose -> CardRenderer.atlasBack(pose, buffers) }
                 backBaked[slot.page] = true
             }
             CardRenderer.artMissing = false
+            CardRenderer.playerArtDrawn = false
             drawIn(slot.index, buffers) { pose ->
                 Lighting.setupForFlatItems()
                 CardItemRenderer.drawFace(key.stack, pose, buffers, LightTexture.FULL_BRIGHT)
@@ -173,8 +208,17 @@ object CardFaceBaker {
                 Lighting.setupFor3DItems()
                 CardRenderer.renderStackText(key.stack, pose, buffers, LightTexture.FULL_BRIGHT, detail = key.detail)
             }
+            done = true
             return !CardRenderer.artMissing
         } finally {
+            if (!done) {
+                // Drop whatever a failed draw left half-built.
+                try {
+                    buffers.endBatch()
+                } catch (_: Exception) {
+                    // Dropped either way.
+                }
+            }
             modelView.popMatrix()
             RenderSystem.applyModelViewMatrix()
             RenderSystem.setProjectionMatrix(oldProjection, oldSorting)
@@ -190,7 +234,7 @@ object CardFaceBaker {
         // Scissor is in framebuffer pixels from the bottom left.
         RenderSystem.enableScissor(x, pageH - y - slotH, slotW, slotH)
         RenderSystem.clearColor(0f, 0f, 0f, 0f)
-        RenderSystem.clear(org.lwjgl.opengl.GL11.GL_COLOR_BUFFER_BIT or org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX)
+        RenderSystem.clear(org.lwjgl.opengl.GL11.GL_COLOR_BUFFER_BIT, Minecraft.ON_OSX)
         try {
             val pose = PoseStack()
             pose.translate(x.toFloat(), y.toFloat(), 0f)

@@ -53,8 +53,8 @@ object CardItemRenderer : BuiltinItemRendererRegistry.DynamicItemRenderer {
                 CardRenderer.renderBack(pose, buffers, light)
             }
         } else if (drawFace(stack, pose, buffers, light)) {
-            // In an item frame the card is too small for effect lines; name and types only.
-            CardRenderer.renderStackText(stack, pose, buffers, light, detail = mode != ItemDisplayContext.FIXED)
+            // In hand and the like: everything, effect lines too.
+            CardRenderer.renderStackText(stack, pose, buffers, light, detail = true)
             CardRenderer.renderBack(pose, buffers, light)
         }
         pose.popPose()

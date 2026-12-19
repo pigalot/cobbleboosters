@@ -150,7 +150,10 @@ object LegacyBlocks {
             var placed = target.defaultBlockState()
             if (placed.hasProperty(HorizontalDirectionalBlock.FACING)) placed = placed.setValue(HorizontalDirectionalBlock.FACING, facing)
             level.setBlock(pos, placed, Block.UPDATE_ALL)
-            if (shown != null) (level.getBlockEntity(pos) as? CardDisplayBlockEntity)?.put(shown)
+            if (shown != null) {
+                val display = level.getBlockEntity(pos) as? CardDisplayBlockEntity
+                if (display != null) display.put(shown) else CobbleBoosters.LOGGER.warn("No Card Display at {} for the old {}'s card", pos, id)
+            }
         } else {
             val own = (target?.asItem() ?: BuiltInRegistries.ITEM.get(id)).takeIf { it != Items.AIR }?.let(::ItemStack)
             val items = listOfNotNull(own) + (pack(contents, BARREL_SLOTS - (if (own != null) 1 else 0)) ?: return false)
@@ -202,7 +205,13 @@ class LegacyBlock(properties: Properties) : HorizontalDirectionalBlock(propertie
 
     // Normally swapped before anyone can reach it; a click does it at once otherwise.
     override fun useWithoutItem(state: BlockState, level: Level, pos: BlockPos, player: Player, hit: BlockHitResult): InteractionResult {
-        if (level is ServerLevel) LegacyBlocks.convert(level, pos)
+        if (level is ServerLevel) {
+            try {
+                LegacyBlocks.convert(level, pos)
+            } catch (e: Exception) {
+                CobbleBoosters.LOGGER.warn("Couldn't convert the Cobblemon Cards block at {}: {}", pos, e.toString())
+            }
+        }
         return InteractionResult.sidedSuccess(level.isClientSide)
     }
 
