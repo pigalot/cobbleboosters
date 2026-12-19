@@ -5,6 +5,7 @@
   "name": "CobbleBoosters",
   "description": "Collectible Cobblemon cards with data-driven buffs, kept in a binder. Not affiliated with Cobblemon, The Pokémon Company, Nintendo or Game Freak.",
   "authors": ["Alex"],
+  "icon": "assets/cobbleboosters/icon.png",
   "license": "MPL-2.0",
   "environment": "*",
   "entrypoints": {
