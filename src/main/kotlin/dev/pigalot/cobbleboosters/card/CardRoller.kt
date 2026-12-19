@@ -92,8 +92,19 @@ class CardRoller(private val data: CardDataSet, private val formGroups: () -> Li
         rollForm: Boolean = true,
     ): CardData? {
         val r = rarity ?: rollRarity(species, random) ?: return null
-        val f = if (rollForm) rollForm(species, r, random) else form?.takeIf { it in species.forms }
+        val f = if (rollForm) rollForm(species, r, random) else form?.takeIf { it in species.forms && allowedAt(it, r) }
         return CardData(speciesId, r.id, rollEffects(species.withForm(f), r, random), f)
+    }
+
+    /**
+     * Whether a card of [rarity] can be of [form]: within its group's rarity bounds, so a Common card dropped by a
+     * Mega or Gigantamax Pokémon is of the base form (a form in no group is always allowed).
+     */
+    private fun allowedAt(form: String, rarity: Rarity): Boolean {
+        val group = formGroups().firstOrNull { form in it.forms } ?: return true
+        val min = group.minRarity?.let { data.raritiesById[it]?.order } ?: Int.MIN_VALUE
+        val max = group.maxRarity?.let { data.raritiesById[it]?.order } ?: Int.MAX_VALUE
+        return rarity.order in min..max
     }
 
     /** A form for a card of [rarity]: the first group (in order) that has forms of [species] at that rarity and wins its chance roll. */

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Card Display: a pedestal showing one card (facing one way, or turning). Old Cobblemon Cards holo projectors become Card Displays.
+- Cards in the world (item frames, dropped, Card Displays) draw from baked faces: 100 cards in item frames cost about 0.3 ms a frame instead of about 12.
+- A card dropped by a Pokémon keeps its form only within that form group's rarity bounds (no Common Mega or Gigantamax cards); Meowstic's Mega cards are named Male and Female; an open binder's summary updates when a teammate changes badges.
 - Old Cobblemon Cards items with no mapping (frames, Champion Ribbon, Instant Dex and others) can be cleared: legacy data `unmapped_items` pays dust for each or removes them (default: kept); one item can be mapped to `{"remove": true}`.
 - Card Dex: every species a player has had a card of, credited from what they already own on joining.
 - Statistics (boosters opened, God Packs, cards pulled, card drops, dusted, graded, crafted, Card Dex size) and a CobbleBoosters advancement tab, with a `cobbleboosters:card` trigger for pack-made goals. FTB Quests' Stat and Advancement tasks use them with no extra setup (see docs/progress.md).

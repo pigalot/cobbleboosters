@@ -142,7 +142,10 @@ object ActiveCardEffects {
         val binder = wornBinder(player)
         val shared = if (binder != null) teamBadges(player) else emptyList()
         val key = keyOf(binder) to shared
-        totalsCache[player]?.let { (k, v) -> if (k == key) return v }
+        val cached = totalsCache[player]
+        cached?.let { (k, v) -> if (k == key) return v }
+        // A teammate put a badge on or took one off: an open binder's summary shows it.
+        if (cached != null && cached.first.second != shared) (player.containerMenu as? BinderMenu)?.onContentsChanged?.invoke()
         val totals = binder?.let { computeTotals(cards(it), CardDataManager.data, ModConfig.current.stacking, trainerCards(it) + shared) } ?: emptyMap()
         totalsCache[player] = key to totals
         return totals

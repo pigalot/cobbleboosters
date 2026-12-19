@@ -76,6 +76,9 @@ class CardRollerTest {
         assertEquals(null, always.roll(vulpix, id, Random(1), common, form = null, rollForm = false)!!.form)
         assertEquals("alola", always.roll(vulpix, id, Random(1), common, form = "alola", rollForm = false)!!.form)
         assertEquals(null, always.roll(vulpix, id, Random(1), common, form = "galar", rollForm = false)!!.form)
+        // ...but only within its group's rarity bounds: a Common card from a Rare-up form is of the base form.
+        assertEquals(null, rareUp.roll(vulpix, id, Random(1), common, form = "alola", rollForm = false)!!.form)
+        assertEquals("alola", rareUp.roll(vulpix, id, Random(1), rare, form = "alola", rollForm = false)!!.form)
     }
 
     @Test

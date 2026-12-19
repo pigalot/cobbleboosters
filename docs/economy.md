@@ -86,7 +86,7 @@ One file; a datapack replaces it by shipping the same path. A section that is mi
 }
 ```
 
-A new card (from a booster, crafting, a trade-up, a trader) for a species that has forms in a group gets one of them with the group's `chance`, if its rarity is between the group's optional `min_rarity` and `max_rarity`. Groups are tried in order; the first that wins its roll decides. Forms are Cobblemon's form names in lower case without spaces or dashes, as Showdown writes them (`alola`, `galar`, `hisui`, `paldeacombat`, `mega`, `megax`, `gmax`, ...).
+A new card (from a booster, crafting, a trade-up, a trader) for a species that has forms in a group gets one of them with the group's `chance`, if its rarity is between the group's optional `min_rarity` and `max_rarity`. Groups are tried in order; the first that wins its roll decides. Forms are Cobblemon's form names in lower case without spaces or dashes, as Showdown writes them (`alola`, `galar`, `hisui`, `paldeacombat`, `mega`, `megax`, `gmax`, ...). A card a Pokémon drops is of that Pokémon's form when the form is in a group and the card's rarity is within that group's `min_rarity` and `max_rarity`; otherwise it is of the base form.
 
 A form card shows the form's model and types, is named with the lang key `cobbleboosters.form.<form>` (`"Alolan %s"`), rolls its effects from the pools for the form's types, and its effects are worth `effect_multiplier` times as much. A card dropped by a Pokémon (capture, defeat, kill) is of that Pokémon's form when the form is in a group, and of the base form otherwise. Merging needs copies of the same form, and keeps it; auto-dust only counts copies of the same form. A form card counts as its species: only one card per species counts in a binder.
 
