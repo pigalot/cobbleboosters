@@ -261,8 +261,8 @@ class RobustnessGameTests : FabricGameTest {
     // loser's card. Then the same victory without the forfeit, to show the drop was stopped by the forfeit check and
     // not by the event never reaching us.
     // Cobblemon waits two real seconds before announcing the winner, and the test server runs ticks faster than real
-    // time, so the timeout is generous.
-    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE, timeoutTicks = 4000, batch = "battles")
+    // time (500 ticks a second or more), so the timeout is generous; it costs nothing when the test passes.
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE, timeoutTicks = 20000, batch = "battles")
     fun forfeitedBattleDropsNoPlayerCard(helper: GameTestHelper) {
         val winner = helper.pvpPlayer()
         val loser = helper.pvpPlayer()
@@ -276,13 +276,13 @@ class RobustnessGameTests : FabricGameTest {
                 p.inventory.clearContent()
             }
         }
-        val battle = (BattleBuilder.pvp1v1(winner, loser) as? SuccessfulBattleStart)?.battle
-        if (battle == null) {
+        val (battle, loserActor, winnerActor) = try {
+            val battle = (BattleBuilder.pvp1v1(winner, loser) as? SuccessfulBattleStart)?.battle ?: throw AssertionError("battle did not start")
+            Triple(battle, battle.actors.first { it.uuid == loser.uuid }, battle.actors.first { it.uuid == winner.uuid })
+        } catch (e: Throwable) {
             cleanUp()
-            throw AssertionError("battle did not start")
+            throw e
         }
-        val loserActor = battle.actors.first { it.uuid == loser.uuid }
-        val winnerActor = battle.actors.first { it.uuid == winner.uuid }
         var forfeited = false
         // Wait (retried each tick) until the forfeit ended the battle, then check once.
         helper.startSequence()

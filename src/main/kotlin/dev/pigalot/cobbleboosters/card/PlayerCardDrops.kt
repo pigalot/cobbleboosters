@@ -27,7 +27,6 @@ object PlayerCardDrops {
     private val lastTry = HashMap<DropKey, Long>()
 
     /** Game tests: cards to use in place of the loaded ones, so a battle test can make a card about a mock player. */
-    @JvmStatic
     var cardsForTest: Collection<TrainerCardDefinition>? = null
 
     fun register() {
@@ -71,7 +70,15 @@ object PlayerCardDrops {
                     if (random.nextDouble() >= drop.chance) continue
                     val stack = TrainerCardItem.create(card.id) ?: continue
                     winner.giveOrDrop(stack)
-                    winner.sendSystemMessage(Component.translatable("message.cobbleboosters.player_card_drop", loser.displayName, stack.hoverName))
+                    // With English fallback text, so 0.2.1 clients (which don't have this line) can still read it.
+                    winner.sendSystemMessage(
+                        Component.translatableWithFallback(
+                            "message.cobbleboosters.player_card_drop",
+                            "You beat %s and got %s!",
+                            loser.displayName,
+                            stack.hoverName
+                        ),
+                    )
                     given += winner to card
                 }
             }
