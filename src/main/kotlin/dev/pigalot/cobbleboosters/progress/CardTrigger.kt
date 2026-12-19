@@ -43,10 +43,12 @@ class CardTrigger : SimpleCriterionTrigger<CardTrigger.Instance>() {
                 val json = dynamic.convert(JsonOps.INSTANCE).value
                 try {
                     val o = if (json.isJsonObject) json.asJsonObject else JsonObject()
-                    val player = o.get("player")?.let { p ->
-                        EntityPredicate.ADVANCEMENT_CODEC.parse(JsonOps.INSTANCE, p).getOrThrow { IllegalArgumentException("player: $it") }
+                    // With the incoming ops (registry access), as vanilla triggers parse it: entity type, item and
+                    // biome predicates need the registries.
+                    val player = dynamic.get("player").result().map { p ->
+                        EntityPredicate.ADVANCEMENT_CODEC.parse(p).getOrThrow { IllegalArgumentException("player: $it") }
                     }
-                    DataResult.success(Instance(Optional.ofNullable(player), Conditions.parse(o)))
+                    DataResult.success(Instance(player, Conditions.parse(o)))
                 } catch (e: Exception) {
                     DataResult.error { "cobbleboosters:card: ${e.message}" }
                 }

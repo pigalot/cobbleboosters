@@ -37,7 +37,9 @@ object ModStats {
         if (amount > 0) player.awardStat(stat, amount)
     }
 
+    /** Raises the statistic to [value] (through awardStat, so scoreboard objectives on it follow too). */
     fun set(player: ServerPlayer, stat: ResourceLocation, value: Int) {
-        player.stats.setValue(player, Stats.CUSTOM.get(stat), value)
+        val now = player.stats.getValue(Stats.CUSTOM.get(stat))
+        if (value > now) player.awardStat(stat, value - now)
     }
 }

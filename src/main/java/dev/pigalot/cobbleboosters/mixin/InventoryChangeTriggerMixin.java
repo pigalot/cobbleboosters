@@ -16,12 +16,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(InventoryChangeTrigger.class)
 public class InventoryChangeTriggerMixin {
+    private static boolean cobbleboosters$warned = false;
+
     @Inject(method = "trigger(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/entity/player/Inventory;Lnet/minecraft/world/item/ItemStack;)V", at = @At("HEAD"))
     private void cobbleboosters$cardDex(ServerPlayer player, Inventory inventory, ItemStack stack, CallbackInfo ci) {
         try {
             CardDex.see(player, stack);
         } catch (RuntimeException e) {
-            // Never break inventory updates over the Card Dex.
+            // Never break inventory updates over the Card Dex; say so once.
+            if (!cobbleboosters$warned) {
+                cobbleboosters$warned = true;
+                dev.pigalot.cobbleboosters.CobbleBoosters.INSTANCE.getLOGGER().warn("Card Dex update failed", e);
+            }
         }
     }
 }

@@ -1,5 +1,5 @@
 {
-  "parent": "cobbleboosters:first_booster",
+  "parent": "cobbleboosters:root",
   "display": {
     "icon": {
       "id": "cobbleboosters:pokemon_card"

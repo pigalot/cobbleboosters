@@ -1,7 +1,6 @@
 package dev.pigalot.cobbleboosters.progress
 
 import dev.pigalot.cobbleboosters.CobbleBoosters
-import dev.pigalot.cobbleboosters.binder.BinderMenu
 import dev.pigalot.cobbleboosters.card.CardStatus
 import dev.pigalot.cobbleboosters.collection.CollectionStore
 import dev.pigalot.cobbleboosters.data.parseId
@@ -49,34 +48,38 @@ object CardDex {
     @JvmStatic
     fun see(player: ServerPlayer, stack: ItemStack) {
         if (stack.isEmpty) return
-        when {
-            stack.has(ModComponents.CARD) -> record(player, listOf(stack), trigger = true)
-            stack.has(ModComponents.BINDER_CONTENTS) -> record(player, BinderMenu.contents(stack).filter { it.has(ModComponents.CARD) }, trigger = false)
+        val cards = mutableListOf<ItemStack>()
+        collect(stack, cards)
+        if (cards.isNotEmpty()) record(player, cards)
+    }
+
+    /** The Pokémon cards [stack] is or holds (a binder's contents, read in place: no copies). */
+    private fun collect(stack: ItemStack, into: MutableList<ItemStack>) {
+        if (stack.has(ModComponents.CARD)) {
+            into += stack
+        } else {
+            stack.get(ModComponents.BINDER_CONTENTS)?.nonEmptyItems()?.filterTo(into) { it.has(ModComponents.CARD) }
         }
     }
 
     /** Everything the player already has: inventory (binders too), worn binder, personal collection. */
     fun backfill(player: ServerPlayer) {
-        val stacks = mutableListOf<ItemStack>()
-        fun add(stack: ItemStack) {
-            if (stack.has(ModComponents.CARD)) {
-                stacks += stack
-            } else if (stack.has(ModComponents.BINDER_CONTENTS)) {
-                BinderMenu.contents(stack).filterTo(stacks) { it.has(ModComponents.CARD) }
-            }
-        }
-        for (i in 0 until player.inventory.containerSize) add(player.inventory.getItem(i))
-        ActiveCardEffects.wornBinder(player)?.let(::add)
-        CollectionStore.get(player.server).list(player.uuid, false).forEach(::add)
-        record(player, stacks, trigger = false, always = true)
+        val cards = mutableListOf<ItemStack>()
+        for (i in 0 until player.inventory.containerSize) collect(player.inventory.getItem(i), cards)
+        ActiveCardEffects.wornBinder(player)?.let { collect(it, cards) }
+        CollectionStore.get(player.server).list(player.uuid, false).forEach { collect(it, cards) }
+        record(player, cards, always = true)
     }
 
-    private fun record(player: ServerPlayer, stacks: List<ItemStack>, trigger: Boolean, always: Boolean = false) {
+    private fun record(player: ServerPlayer, stacks: List<ItemStack>, always: Boolean = false) {
         val dex = Store.get(player.server)
         var grew = false
+        // The trigger once per kind of card (species, rarity, form, shine), however many copies.
+        val seen = HashSet<Any>()
         for (stack in stacks) {
-            val card = CardStatus.effectiveCard(stack) ?: continue
-            if (trigger) TRIGGER.obtained(player, card, CardStatus.of(stack))
+            val card = stack.get(ModComponents.CARD) ?: continue
+            val status = CardStatus.of(stack)
+            if (seen.add(listOf(card.species, card.rarity, card.form, status.shiny))) TRIGGER.obtained(player, card, status)
             if (dex.add(player.uuid, card.species)) grew = true
         }
         if (grew || always) {

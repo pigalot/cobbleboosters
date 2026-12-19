@@ -5,6 +5,7 @@ import dev.pigalot.cobbleboosters.collection.CollectionStore
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.giveOrDrop
 import dev.pigalot.cobbleboosters.progress.ModStats
+import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModItems
 import dev.pigalot.cobbleboosters.registry.ModMenus
 import io.netty.buffer.ByteBuf
@@ -246,7 +247,7 @@ class WorkbenchMenu(
 
     /** Puts a made card in the output slot, or the inventory when the output is full. */
     private fun output(player: ServerPlayer, result: Outcome<ItemStack>): ButtonResult = ButtonResult.of(result) { stack ->
-        ModStats.add(player, ModStats.CARDS_CRAFTED)
+        if (stack.has(ModComponents.CARD)) ModStats.add(player, ModStats.CARDS_CRAFTED)
         if (container.getItem(OUTPUT).isEmpty) container.setItem(OUTPUT, stack) else player.giveOrDrop(stack)
         ButtonResult.ok("made", stack.hoverName)
     }
