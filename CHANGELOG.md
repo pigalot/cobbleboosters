@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1
+
+- A mod icon (shown in Mod Menu and the mod list).
+- Mega Showdown listed as a suggested mod.
+
 ## 0.3.0
 
 **Compatibility:** client and server must run the same version (new blocks, the Card Display, card text and badge data sent to clients). Back up the world before switching from Cobblemon Cards.

@@ -79,8 +79,37 @@ object PackBot : ClientModInitializer {
                 // No HUD or toasts over the cards.
                 mc.options.hideGui = true
                 mc.toasts.clear()
-            } else if (stepTicks >= seconds * 20) {
+            } else if (stepTicks == seconds * 20) {
                 Screenshot.grab(mc.gameDirectory, "packbot_showcase.png", mc.mainRenderTarget) {}
+                // Then Mod Menu's mod list, searched for us, to see the mod icon (Mod Menu is optional: reflection).
+                mc.options.hideGui = false
+                try {
+                    val screen = Class.forName("com.terraformersmc.modmenu.gui.ModsScreen")
+                        .getConstructor(net.minecraft.client.gui.screens.Screen::class.java).newInstance(null) as net.minecraft.client.gui.screens.Screen
+                    mc.setScreen(screen)
+                } catch (e: Exception) {
+                    notes += "no Mod Menu: $e"
+                }
+            } else if (stepTicks == seconds * 20 + 20) {
+                try {
+                    val field = mc.screen!!.javaClass.getDeclaredField("searchBox").also { it.isAccessible = true }
+                    (field.get(mc.screen) as net.minecraft.client.gui.components.EditBox).value = "cobbleboosters"
+                } catch (e: Exception) {
+                    notes += "Mod Menu search: $e"
+                }
+            } else if (stepTicks == seconds * 20 + 40) {
+                // Select our entry, so the details pane shows the icon large.
+                try {
+                    val screen = mc.screen!!
+                    val list = screen.javaClass.getDeclaredField("modList").also { it.isAccessible = true }.get(screen)
+                    val first = (list as net.minecraft.client.gui.components.AbstractSelectionList<*>).children().first()
+                    val entryClass = Class.forName("com.terraformersmc.modmenu.gui.widget.entries.ModListEntry")
+                    list.javaClass.getMethod("select", entryClass).invoke(list, first)
+                } catch (e: Exception) {
+                    notes += "Mod Menu select: $e"
+                }
+            } else if (stepTicks >= seconds * 20 + 60) {
+                Screenshot.grab(mc.gameDirectory, "packbot_modmenu.png", mc.mainRenderTarget) {}
                 finish(mc)
             }
             Step.BINDER -> {

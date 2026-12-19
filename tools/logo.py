@@ -179,7 +179,8 @@ def main():
     else:
         addon_badge().resize((504, 504), Image.NEAREST).save(out / "logo.png")
     icon = ROOT / "src/main/resources/assets/cobbleboosters/icon.png"
-    im.resize((128, 128), Image.NEAREST).save(icon)
+    # The mod icon (Mod Menu): the framed logo at its native 128 x 128, else the plain tile.
+    (official if official is not None else im.resize((128, 128), Image.NEAREST)).save(icon)
     print("wrote", out / "logo.png", out / "logo_plain.png", "and", icon)
 
 
