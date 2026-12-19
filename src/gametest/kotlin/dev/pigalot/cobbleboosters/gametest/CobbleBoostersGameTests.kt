@@ -59,14 +59,18 @@ import dev.pigalot.cobbleboosters.effect.EffectTypes
 import dev.pigalot.cobbleboosters.effect.ItemCardBattles
 import dev.pigalot.cobbleboosters.effect.SpawnLure
 import dev.pigalot.cobbleboosters.effect.WildHooks
+import dev.pigalot.cobbleboosters.legacy.LegacyBlocks
 import dev.pigalot.cobbleboosters.legacy.LegacyConverter
 import dev.pigalot.cobbleboosters.legacy.LegacyItems
+import dev.pigalot.cobbleboosters.registry.ModBlocks
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModItems
 import io.netty.buffer.Unpooled
 import io.wispforest.accessories.api.AccessoriesCapability
 import io.wispforest.accessories.impl.PlayerEquipControl
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest
+import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
 import net.minecraft.core.component.DataComponentType
 import net.minecraft.core.component.DataComponents
 import net.minecraft.core.registries.BuiltInRegistries
@@ -92,6 +96,9 @@ import net.minecraft.world.item.component.CustomData
 import net.minecraft.world.item.component.ItemContainerContents
 import net.minecraft.world.item.crafting.CraftingInput
 import net.minecraft.world.level.GameType
+import net.minecraft.world.level.block.Block
+import net.minecraft.world.level.block.HorizontalDirectionalBlock
+import net.minecraft.world.level.block.entity.BarrelBlockEntity
 import net.minecraft.world.level.storage.loot.LootParams
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams
@@ -1061,6 +1068,67 @@ class CobbleBoostersGameTests : FabricGameTest {
         val dyn = Dynamic(JsonOps.INSTANCE, com.google.gson.JsonParser.parseString(json))
         @Suppress("UNCHECKED_CAST")
         it.set(LegacyItems.cardData!! as DataComponentType<Any>, dyn)
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun unmappedCustomCardsBecomeDust(helper: GameTestHelper) {
+        val gains = LegacyConverter.Gains()
+        val custom = oldCard("""{"pokemon_id": "custom_erebor", "is_shiny": false, "rarity": "aps", "stat": "luck", "stat_value": 0.1, "grade": 0}""")
+        val out = LegacyConverter.convert(custom.copyWithCount(2), gains)
+        // A Pokémon card is untouched by this.
+        val pokemon = LegacyConverter.convert(
+            oldCard("""{"pokemon_id": "eevee", "is_shiny": false, "rarity": "common", "stat": "luck", "stat_value": 0.1, "grade": 0}"""),
+            LegacyConverter.Gains(),
+        )
+        val each = LegacyConverter.customCardDust(custom, CardDataManager.data.legacy) ?: -1
+        helper.check(out != null && out.isEmpty) { "a custom card wasn't paid out: $out" }
+        helper.check(each > 0 && gains.dust == 2L * each) { "custom card dust: $each each, ${gains.dust} paid" }
+        helper.check(pokemon?.has(ModComponents.CARD) == true) { "a Pokémon card didn't convert" }
+        helper.succeed()
+    }
+
+    // Cobblemon Cards' placed blocks: stand-ins keep them (and their items) until they are swapped for ours.
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun cobblemonCardsBlocksConvert(helper: GameTestHelper) {
+        helper.check(LegacyBlocks.active) { "legacy blocks aren't registered" }
+        val level = helper.level
+        val registries = level.registryAccess()
+        fun old(path: String) = BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath("cobblemon-cards", path))
+        fun card(i: Int) = oldCard("""{"pokemon_id": "eevee", "is_shiny": false, "rarity": "common", "stat": "luck", "stat_value": 0.$i, "grade": 0}""")
+        fun place(x: Int, path: String, items: List<ItemStack>): BlockPos {
+            val pos = helper.absolutePos(BlockPos(x, 2, 1))
+            level.setBlock(pos, old(path).defaultBlockState().setValue(HorizontalDirectionalBlock.FACING, Direction.EAST), Block.UPDATE_ALL)
+            if (items.isNotEmpty()) {
+                val list = ListTag()
+                items.forEachIndexed { i, stack -> list.add(stack.save(registries, CompoundTag().also { it.putInt("Slot", i) })) }
+                level.getBlockEntity(pos)!!.loadCustomOnly(CompoundTag().also { it.put("Items", list) }, registries)
+            }
+            return pos
+        }
+        val emptyCabinet = place(0, "card_cabinet", emptyList())
+        val station = place(2, "grading_station", listOf(card(1)))
+        val projector = place(4, "holo_projector", listOf(card(2)))
+        val fullCabinet = place(6, "card_cabinet", (1..40).map { card(it % 9 + 1) })
+        val sack = place(8, "card_dust_sack", emptyList())
+        listOf(emptyCabinet, station, projector, fullCabinet, sack).forEach { LegacyBlocks.convert(level, it) }
+
+        fun barrel(pos: BlockPos) = (level.getBlockEntity(pos) as? BarrelBlockEntity)?.let { b ->
+            (0 until b.containerSize).map { b.getItem(it) }.filter { !it.isEmpty }
+        }
+        fun id(stack: ItemStack) = BuiltInRegistries.ITEM.getKey(stack.item).toString()
+        val cabinetState = level.getBlockState(emptyCabinet)
+        helper.check(cabinetState.block == ModBlocks.CABINET && cabinetState.getValue(HorizontalDirectionalBlock.FACING) == Direction.EAST) {
+            "an empty old cabinet became $cabinetState"
+        }
+        helper.check(barrel(station)?.map(::id) == listOf("cobbleboosters:card_workbench", "cobblemon-cards:card")) { "grading station: ${barrel(station)}" }
+        helper.check(barrel(projector)?.map(::id) == listOf("cobblemon-cards:holo_projector", "cobblemon-cards:card")) { "projector: ${barrel(projector)}" }
+        val full = barrel(fullCabinet).orEmpty()
+        val inAlbums = full.drop(1).sumOf { s -> s.get(LegacyItems.binderContents!!)?.size ?: 0 }
+        helper.check(full.firstOrNull()?.let(::id) == "cobbleboosters:card_cabinet" && inAlbums == 40) {
+            "full cabinet: ${full.map(::id)}, $inAlbums in albums"
+        }
+        helper.check(barrel(sack)?.map(::id) == listOf("cobblemon-cards:card_dust_sack")) { "dust sack: ${barrel(sack)}" }
+        helper.succeed()
     }
 
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)

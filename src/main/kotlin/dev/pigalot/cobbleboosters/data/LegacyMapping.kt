@@ -26,6 +26,10 @@ data class LegacyMapping(
     val holoFinish: ResourceLocation? = null,
     /** Whether a converted card gets more effects rolled, up to its rarity's number. */
     val fillEffects: Boolean = true,
+    /** Old custom cards with no `custom_cards` entry: paid out as dust (true) or kept as old cards (false). */
+    val customCardsToDust: Boolean = true,
+    /** Old placed blocks to ours (a block that held items becomes a barrel with them and this block's item). */
+    val blocks: Map<ResourceLocation, ResourceLocation> = emptyMap(),
 ) {
     sealed interface Target {
         data class Item(val item: ResourceLocation, val count: Int) : Target
@@ -60,6 +64,7 @@ data class LegacyMapping(
             errors: MutableList<String>,
             itemExists: (ResourceLocation) -> Boolean = { true },
             binderTiers: Set<String>? = null,
+            blockExists: (ResourceLocation) -> Boolean = { true },
         ): LegacyMapping {
             val items = linkedMapOf<ResourceLocation, Target>()
             val rarities = linkedMapOf<String, ResourceLocation>()
@@ -70,6 +75,8 @@ data class LegacyMapping(
             val forms = linkedMapOf<String, String>()
             var holo: ResourceLocation? = null
             var fill = true
+            var customDust = true
+            val blocks = linkedMapOf<ResourceLocation, ResourceLocation>()
             for ((file, o) in files) {
                 try {
                     fun bad(what: String) {
@@ -126,11 +133,28 @@ data class LegacyMapping(
                     each("forms") { k, v -> forms[k] = v.asString }
                     if (o.has("holo_finish")) holo = o.get("holo_finish").takeIf { !it.isJsonNull }?.asString?.let(::parseId)
                     if (o.has("fill_effects")) fill = o.get("fill_effects").asBoolean
+                    if (o.has("unmapped_custom_cards")) {
+                        customDust = when (val v = o.get("unmapped_custom_cards").asString) {
+                            "dust" -> true
+                            "keep" -> false
+                            else -> customDust.also { bad("unmapped_custom_cards: \"$v\" isn't dust or keep") }
+                        }
+                    }
+                    each("blocks") { k, v ->
+                        val old = ResourceLocation.tryParse(k) ?: return@each bad("blocks: bad id $k")
+                        // null: no block of ours (it becomes a barrel with its contents and its old item).
+                        if (v.isJsonNull) {
+                            blocks.remove(old)
+                            return@each
+                        }
+                        val block = parseId(v.asString)
+                        if (blockExists(block)) blocks[old] = block else bad("blocks.$k: unknown block $block")
+                    }
                 } catch (e: Exception) {
                     errors += "legacy $file: ${e.message}"
                 }
             }
-            return LegacyMapping(items, rarities, stats, buffs, packs, customCards, forms, holo, fill)
+            return LegacyMapping(items, rarities, stats, buffs, packs, customCards, forms, holo, fill, customDust, blocks)
         }
     }
 }

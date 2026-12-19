@@ -86,6 +86,7 @@ object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(
             modLoaded = FabricLoader.getInstance()::isModLoaded,
             traderOfferJson = read("trader_offer"),
             itemExists = BuiltInRegistries.ITEM::containsKey,
+            blockExists = BuiltInRegistries.BLOCK::containsKey,
             remapJson = read("remap"),
             legacyJson = read("legacy"),
             binderTiers = ModConfig.current.binderTiers.keys,

@@ -25,16 +25,28 @@ What each item becomes is set by data (below). The mod ships a mapping that cove
 | God Pack Ticket | A God Pack Charm. |
 | Card Dust, Pouch, Sack | 1, 9 and 81 dust in the player's dust balance. |
 | Card Cabinet | A Card Cabinet. Grading Station, Recycler and Restorer become a Card Workbench. |
+| Cards Plus custom cards (`custom_...`) | A trainer card if `custom_cards` maps it; otherwise dust in the player's balance, what a trainer card of its rarity (as mapped), grade and shine dusts for (`unmapped_custom_cards`). |
+
+Placed blocks are kept too. When a chunk with an old block loads, the block is swapped:
+
+| Old block | Becomes |
+|---|---|
+| Empty Card Cabinet | A Card Cabinet, facing the same way. |
+| Empty Grading Station, Recycler or Restorer | A Card Workbench, facing the same way. |
+| One of those holding items | A barrel holding them and the new block's item (to place where you like). |
+| Holo projectors and the Card Dust Sack | A barrel holding what they held and their own old item. |
+
+Old cards in a barrel convert when a player opens it, like any container. A cabinet holds up to 12,000 cards, more than a barrel: big contents go into old Master Albums in the barrel, which convert to binders and the opener's collection. Nothing is dropped on the ground, where it could despawn.
 
 Items with no mapping (Card Dex, Instant Dex, frames, Champion Ribbon, Grading Station Bypass, holo projectors, structure disks) stay as "Old ..." items with their data; a later mapping can still convert them.
 
 Not converted:
 
-- Blocks placed in the world. Cabinets, projectors and stations that are placed are lost with their contents when Cobblemon Cards is removed: have players empty and break them first.
+- Blocks in a chunk that was loaded without Cobblemon Cards and without CobbleBoosters 0.2.3 or later: the game deleted them then.
 
 - The Card Dex, advancements and per-player Cards data.
 
-What is not kept: custom item names on old cards, the old stat values (values come from CobbleBoosters data), Cards Plus "cured" curses, and dust stored in structure disks. An old card whose Pokémon can't be found (cosmetic and fakemon cards, unmapped custom cards) stays an "Old Card".
+What is not kept: custom item names on old cards, the old stat values (values come from CobbleBoosters data), Cards Plus "cured" curses, and dust stored in structure disks. An old card whose Pokémon can't be found (cosmetic and fakemon cards) stays an "Old Card".
 
 The server and every player must agree: either all have Cobblemon Cards installed, or none do. CobbleBoosters only adds its stand-ins when Cobblemon Cards isn't installed.
 
@@ -60,6 +72,8 @@ Keep a backup of the world before switching.
   "buffs": { "power|cobblesafari:some_power": "luck" },
   "packs": { "fire_pack": "type_fire", "aps_mystery": "standard" },
   "custom_cards": { "custom_my_card": "my_trainer_card" },
+  "unmapped_custom_cards": "dust",
+  "blocks": { "cobblemon-cards:card_cabinet": "cobbleboosters:card_cabinet", "cobblemon-cards:holo_projector": null },
   "forms": { "alolan": "alola", "mega_x": "megax" },
   "holo_finish": "cobbleboosters:holo",
   "fill_effects": true
@@ -74,6 +88,8 @@ Keep a backup of the world before switching.
 | `buffs` | Cards Plus buffs (`effect|<potion>`, `attribute|<attribute>|<op>`, `power|<id>`) to our effect; `null` drops it. Unlisted potion and attribute buffs are matched to our effect for the same potion or attribute. |
 | `packs` | Cards Plus pack id to booster. |
 | `custom_cards` | An old custom card id (`custom_...`) to a trainer card. |
+| `unmapped_custom_cards` | What an old custom card that `custom_cards` doesn't map becomes: `dust` (the default) or `keep` (it stays an "Old Card", for a later mapping). |
+| `blocks` | An old placed block to one of ours (see above); `null` or unlisted: a barrel with its contents and its old item. |
 | `forms` | Old card id suffixes to Cobblemon forms, added to the defaults: `alolan`, `galarian`, `hisuian`, `paldean`, `paldean_combat`, `paldean_blaze`, `paldean_aqua`, `mega`, `mega_x`, `mega_y`. |
 | `holo_finish` | The finish an old card with any holo effect gets; `null` for none. |
 | `fill_effects` | Whether a converted card gets effects rolled to reach its rarity's number (true), or keeps only its mapped stats. |

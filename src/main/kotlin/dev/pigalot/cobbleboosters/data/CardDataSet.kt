@@ -259,6 +259,8 @@ class CardDataSet(
             traderOfferJson: Map<ResourceLocation, JsonElement> = emptyMap(),
             /** Whether an item id exists (trader offers); the default trusts every id, for tests without the game. */
             itemExists: (ResourceLocation) -> Boolean = { true },
+            /** Whether a block id exists (legacy block mapping); the default trusts every id. */
+            blockExists: (ResourceLocation) -> Boolean = { true },
             remapJson: Map<ResourceLocation, JsonElement> = emptyMap(),
             legacyJson: Map<ResourceLocation, JsonElement> = emptyMap(),
             /** Binder tier ids (legacy binders); null: not checked. */
@@ -396,7 +398,7 @@ class CardDataSet(
             val legacyFiles = legacyJson.mapNotNull { (id, json) ->
                 if (json.isJsonObject && requirementsMet(json.asJsonObject, modLoaded)) id to json.asJsonObject else null
             }.toMap()
-            val legacy = LegacyMapping.build(legacyFiles, rarityIds, effects.keys, boosters.keys, errors, itemExists, binderTiers)
+            val legacy = LegacyMapping.build(legacyFiles, rarityIds, effects.keys, boosters.keys, errors, itemExists, binderTiers, blockExists)
 
             return CardDataSet(
                 rarities, effects, pools, rules, boosters, cardDrops, trainerCards, itemCards, perks, skipped, boosterSources, traderOffers, remap, legacy,

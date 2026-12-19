@@ -226,5 +226,12 @@
     "aps_starters": "standard"
   },
   "holo_finish": "cobbleboosters:holo",
-  "fill_effects": true
+  "fill_effects": true,
+  "unmapped_custom_cards": "dust",
+  "blocks": {
+    "cobblemon-cards:card_cabinet": "cobbleboosters:card_cabinet",
+    "cobblemon-cards:grading_station": "cobbleboosters:card_workbench",
+    "cobblemon-cards:card_recycler": "cobbleboosters:card_workbench",
+    "cobblemon-cards:card_restorer": "cobbleboosters:card_workbench"
+  }
 }

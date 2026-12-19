@@ -248,7 +248,10 @@ object LegacyConverter {
                 gains.dust += target.amount.toLong() * stack.count
                 ItemStack.EMPTY
             }
-            is LegacyMapping.Target.Card -> each(stack, gains) { card(stack, data, random) } ?: return null
+            is LegacyMapping.Target.Card -> customCardDust(stack, mapping)?.let { dust ->
+                gains.dust += dust.toLong() * stack.count
+                ItemStack.EMPTY
+            } ?: each(stack, gains) { card(stack, data, random) } ?: return null
             is LegacyMapping.Target.Binder -> each(stack, gains) { binder(stack, target.tier, gains, random) } ?: return null
         }
         gains.items += contents
@@ -316,6 +319,24 @@ object LegacyConverter {
             it.set(ModComponents.BINDER_CONTENTS, ItemContainerContents.fromItems(items))
         }
     }
+
+    /**
+     * Dust for an old Cards Plus custom card (`custom_<name>`) that `custom_cards` doesn't map, when the mapping pays
+     * those out (`unmapped_custom_cards`: `dust`): what a trainer card of its mapped rarity, grade and shine dusts for.
+     * Null for any other card.
+     */
+    fun customCardDust(stack: ItemStack, mapping: LegacyMapping): Int? {
+        if (!mapping.customCardsToDust) return null
+        val dyn = LegacyItems.cardData?.let { stack.get(it) } ?: return null
+        val id = dyn.get("pokemon_id").asString("")
+        if (!id.startsWith(CUSTOM_PREFIX) || id in mapping.customCards) return null
+        val rarity = mapping.rarities[dyn.get("rarity").asString("").lowercase()] ?: CardDataManager.data.rarities.minByOrNull { it.order }?.id ?: return 0
+        val status = CardStatus(grade = dyn.get("grade").asInt(0).coerceIn(0, CardStatus.MAX_GRADE), shiny = dyn.get("is_shiny").asBoolean(false))
+        return EconomyService.rules().dustValue("trainer", rarity, status)
+    }
+
+    /** Cards Plus's prefix for its custom cards' ids. */
+    private const val CUSTOM_PREFIX = "custom_"
 
     /** An old card: a Pokémon card (or a custom card, by `custom_cards`). Null if its data can't be read. */
     fun card(stack: ItemStack, data: CardDataSet, random: Random = Random.Default): ItemStack? {

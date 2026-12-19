@@ -89,6 +89,8 @@ object LegacyItems {
         }
         // Cards Plus can't be installed without Cobblemon Cards, so its pack is registered here too.
         PLUS_ITEMS.forEach { Registry.register(BuiltInRegistries.ITEM, ResourceLocation.fromNamespaceAndPath(PLUS, it), LegacyItem(Item.Properties())) }
+        // Its placed blocks too (swapped for ours when their chunk loads).
+        LegacyBlocks.register()
         // Cobblemon Cards' accessory slot, with no room: Accessories then still loads what players wore there and hands
         // it back to them (where it converts) instead of dropping it with the unknown slot.
         ResourceManagerHelper.registerBuiltinResourcePack(

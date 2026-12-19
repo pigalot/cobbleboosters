@@ -55,5 +55,13 @@
   "item.cobblemon-cards.booster_pack_steel": "Old Booster Pack Steel",
   "item.cobblemon-cards.booster_pack_fairy": "Old Booster Pack Fairy",
   "item.cobblemon-cards.booster_pack_dark": "Old Booster Pack Dark",
-  "item.cobblemon-cards.booster_pack_normal": "Old Booster Pack Normal"
+  "item.cobblemon-cards.booster_pack_normal": "Old Booster Pack Normal",
+  "block.cobblemon-cards.grading_station": "Old Grading Station",
+  "block.cobblemon-cards.card_recycler": "Old Card Recycler",
+  "block.cobblemon-cards.card_restorer": "Old Card Restorer",
+  "block.cobblemon-cards.card_dust_sack": "Old Card Dust Sack",
+  "block.cobblemon-cards.holo_projector": "Old Holo Projector",
+  "block.cobblemon-cards.advanced_holo_projector": "Old Advanced Holo Projector",
+  "block.cobblemon-cards.mini_holo_projector": "Old Mini Holo Projector",
+  "block.cobblemon-cards.card_cabinet": "Old Card Cabinet"
 }

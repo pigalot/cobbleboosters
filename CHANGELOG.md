@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Placed Cobblemon Cards blocks are kept when it is removed (before, the game deleted them and what they held). Each is swapped when its chunk loads: an empty cabinet becomes our Card Cabinet, an empty station our Card Workbench; one holding items becomes a barrel with them and the new block's item. Set by `blocks` in the legacy data.
+- Cards Plus custom cards with no `custom_cards` mapping are paid out as dust instead of staying old cards (`unmapped_custom_cards`: `dust` or `keep`).
 - Cobblemon Cards Plus 1.0.4 (APS Winter Wonderland 1.1): its new APS packs convert to the nearest shipped booster (Legends: legendary; Christmas, Frost, Deep Freeze, Midwinter: Ice; Coal: Fire; Planets, Starter: standard) instead of all becoming the standard booster.
 - Old cards with more than one part after the species (`darmanitan_galarian_zen`, `calyrex_ice_rider`) now convert; before they stayed old cards.
 - No more "missing textures" warnings for the card and booster models in the client log (their particle texture is now paper).
