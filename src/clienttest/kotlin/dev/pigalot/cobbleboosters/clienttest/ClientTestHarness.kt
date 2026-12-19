@@ -158,12 +158,28 @@ object ClientTestHarness : ClientModInitializer {
         step("start $label", 0) { _ ->
             perfFrames = 0
             perfStart = System.nanoTime()
+            dev.pigalot.cobbleboosters.client.card.CardFaceBaker.baked = 0
+            dev.pigalot.cobbleboosters.client.card.CardFaceBaker.missed = 0
+            dev.pigalot.cobbleboosters.client.card.CardFaceBaker.noSlot = 0
+            dev.pigalot.cobbleboosters.client.card.CardFaceBaker.failedBakes = 0
             true
         }
         step("read $label", 100) { _ ->
             val seconds = (System.nanoTime() - perfStart) / 1e9
             val fps = perfFrames / seconds
-            results += String.format(java.util.Locale.ROOT, "perf %s: %.1f fps, %.2f ms a frame", label, fps, 1000.0 / fps)
+            val baker = dev.pigalot.cobbleboosters.client.card.CardFaceBaker
+            results += "faces $label: ${baker.usage()}"
+            results += String.format(
+                java.util.Locale.ROOT,
+                "perf %s: %.1f fps, %.2f ms a frame (faces baked %d, no slot %d, failed %d, live draws %.1f a frame)",
+                label,
+                fps,
+                1000.0 / fps,
+                baker.baked,
+                baker.noSlot,
+                baker.failedBakes,
+                baker.missed / perfFrames.toDouble(),
+            )
             true
         }
     }
@@ -1166,6 +1182,60 @@ object ClientTestHarness : ClientModInitializer {
         perfMeasure("100 card displays")
         step("shot card displays", 5) { mc ->
             shot(mc, "40_card_displays")
+            true
+        }
+        // More distinct cards on screen than the baked-face atlas holds (207): faces are replaced while on screen
+        // and drawn live meanwhile; it must stay correct and not fall apart.
+        step("place 250 distinct displays", 5) { mc ->
+            onServer(mc) { player ->
+                val level = player.serverLevel()
+                val species = listOf("pikachu", "charizard", "bulbasaur", "squirtle", "eevee", "gengar", "lucario", "snorlax", "mew", "dragonite")
+                // The 100 displays go first (taken out, then removed).
+                for (pos in perfGrid()) {
+                    (level.getBlockEntity(pos) as? dev.pigalot.cobbleboosters.display.CardDisplayBlockEntity)?.take()
+                    level.setBlock(pos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3)
+                }
+                // A wider floor, cleared above, for a 25 x 10 grid.
+                for (x in -14..14) {
+                    for (z in -14..6) {
+                        level.setBlock(perfBase.offset(x, -1, z), net.minecraft.world.level.block.Blocks.SMOOTH_STONE.defaultBlockState(), 3)
+                        for (y in 0..8) level.setBlock(perfBase.offset(x, y, z), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3)
+                    }
+                }
+                for (i in 0 until 250) {
+                    val pos = perfBase.offset(i % 25 - 12, 0, -2 - i / 25)
+                    level.setBlock(pos, dev.pigalot.cobbleboosters.registry.ModBlocks.DISPLAY.defaultBlockState(), 3)
+                    (level.getBlockEntity(pos) as dev.pigalot.cobbleboosters.display.CardDisplayBlockEntity).put(card(species[i % species.size], "rare"))
+                }
+                // Hovering above and behind the grid, looking down at all of it.
+                player.abilities.mayfly = true
+                player.abilities.flying = true
+                player.onUpdateAbilities()
+                player.teleportTo(level, perfBase.x + 0.5, perfBase.y + 7.0, perfBase.z + 5.5, 180f, 38f)
+            }
+            true
+        }
+        perfMeasure("250 distinct card displays")
+        step("shot 250 displays", 5) { mc ->
+            shot(mc, "41_card_displays_250")
+            true
+        }
+        // The same scene with the cards taken out: what the 250 cards themselves cost.
+        step("empty the 250 displays", 5) { mc ->
+            onServer(mc) { player ->
+                val level = player.serverLevel()
+                for (i in 0 until 250) {
+                    (
+                        level.getBlockEntity(
+                            perfBase.offset(i % 25 - 12, 0, -2 - i / 25)
+                        ) as? dev.pigalot.cobbleboosters.display.CardDisplayBlockEntity
+                        )?.take()
+                }
+            }
+            true
+        }
+        perfMeasure("250 empty displays")
+        step("perf done", 5) { mc ->
             mc.options.hideGui = false
             true
         }

@@ -826,6 +826,15 @@ class CobbleBoostersGameTests : FabricGameTest {
         CardDex.TRIGGER.boosterOpened(player, true)
         helper.check(done("god_pack")) { "a God Pack didn't grant god_pack" }
 
+        // On joining, cards already owned count too: the worn binder and the collection.
+        wear(player, binderWith(listOf(card("mew", "rare", "luck" to 0.1)), emptyList()))
+        dev.pigalot.cobbleboosters.collection.CollectionStore.get(server).list(player.uuid, false).add(card("snorlax", "common", "luck" to 0.1))
+        CardDex.backfill(player)
+        helper.check(parseId("cobblemon:mew") in CardDex.of(player) && parseId("cobblemon:snorlax") in CardDex.of(player)) {
+            "join backfill missed the worn binder or collection: ${CardDex.of(player).size}"
+        }
+        dev.pigalot.cobbleboosters.collection.CollectionStore.get(server).list(player.uuid, false).clear()
+
         // Opening a booster: statistics and the booster advancement.
         player.inventory.clearContent()
         player.setItemInHand(InteractionHand.MAIN_HAND, BoosterPackItem.stack(parseId("standard")))

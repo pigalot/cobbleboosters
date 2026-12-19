@@ -27,7 +27,10 @@ object CardFaceBaker {
     private const val PIXELS_PER_CARD_PIXEL = 3
     private const val COLUMNS = 10
     private const val ROWS = 7
-    private const val PAGES = 3
+    private const val PAGES = 4
+
+    /** A face drawn this recently isn't replaced: with more cards on screen than slots, the rest are drawn live. */
+    private const val IN_USE_MS = 2_000L
     private const val BAKES_PER_TICK = 8
 
     /** A face that couldn't be baked (art failing, an error) waits this long before another try; it is drawn live. */
@@ -50,6 +53,23 @@ object CardFaceBaker {
 
     /** Where a face is: page and slot (slot 0 of every page is the card back). */
     private data class Slot(val page: Int, val index: Int)
+
+    /** Counters for the client test: faces baked, and draws that fell back to live drawing. */
+    var baked = 0
+    var missed = 0
+    var noSlot = 0
+    var failedBakes = 0
+
+    /** For the client test: faces held, and how many were drawn in the last [IN_USE_MS]. */
+    fun usage(): String {
+        val now = System.currentTimeMillis()
+        return "held ${faces.size}, in use ${faces.keys.count {
+            now - (lastDrawn[it] ?: 0L) < IN_USE_MS
+        }}, pages ${pages.count { it != null }}, free ${freeSlots.size}"
+    }
+
+    /** When each baked face was last drawn. */
+    private val lastDrawn = HashMap<Key, Long>()
 
     /** When a face showing a player's skin was baked. */
     private val playerArtBakedAt = HashMap<Key, Long>()
@@ -84,11 +104,13 @@ object CardFaceBaker {
         val slot = faces[key]
         val now = System.currentTimeMillis()
         if (slot == null) {
+            missed++
             val failedAt = failed[key]
             if (failedAt == null || now - failedAt > RETRY_MS) queue += key
             return false
         }
         playerArtBakedAt[key]?.let { if (now - it > PLAYER_ART_MS) queue += key }
+        lastDrawn[key] = now
         val page = pages[slot.page] ?: return false
         CardRenderer.atlasCard(page.id, uv(slot.index), false, pose, buffers, light)
         CardRenderer.atlasCard(page.id, uv(0), true, pose, buffers, light)
@@ -120,6 +142,7 @@ object CardFaceBaker {
             queue.clear()
             failed.clear()
             playerArtBakedAt.clear()
+            lastDrawn.clear()
         }
     }
 
@@ -134,8 +157,11 @@ object CardFaceBaker {
         Page(id, target).also { pages[i] = it }
     }
 
-    /** A free slot: a new one, a new page's, or the least recently drawn face's. */
-    private fun takeSlot(): Slot {
+    /**
+     * A free slot: a new one, a new page's, or the least recently drawn face's, unless that one is still on screen
+     * (null: everything baked is in use, so this card is drawn live instead of thrashing the atlas).
+     */
+    private fun takeSlot(now: Long): Slot? {
         freeSlots.removeFirstOrNull()?.let { return it }
         val next = pages.indexOfFirst { it == null }
         if (next >= 0) {
@@ -143,8 +169,10 @@ object CardFaceBaker {
             return freeSlots.removeFirst()
         }
         val eldest = faces.entries.first()
+        if (now - (lastDrawn[eldest.key] ?: 0L) < IN_USE_MS) return null
         faces.remove(eldest.key)
         playerArtBakedAt.remove(eldest.key)
+        lastDrawn.remove(eldest.key)
         return eldest.value
     }
 
@@ -157,7 +185,12 @@ object CardFaceBaker {
             // A player-skin face due again is baked into its own slot afresh.
             val rebake = playerArtBakedAt[key]?.let { now - it > PLAYER_ART_MS } == true
             if (key in faces && !rebake) continue
-            val slot = faces[key] ?: takeSlot()
+            val slot = faces[key] ?: takeSlot(now) ?: run {
+                // No slot to spare: try this one again later, drawn live meanwhile.
+                noSlot++
+                failed[key] = now - RETRY_MS + IN_USE_MS
+                null
+            } ?: continue
             val ok = try {
                 bake(slot, key)
             } catch (e: Exception) {
@@ -165,6 +198,7 @@ object CardFaceBaker {
                 false
             }
             if (ok) {
+                baked++
                 faces[key] = slot
                 failed.remove(key)
                 if (CardRenderer.playerArtDrawn) playerArtBakedAt[key] = now else playerArtBakedAt.remove(key)
@@ -172,6 +206,7 @@ object CardFaceBaker {
                 faces.remove(key)
                 playerArtBakedAt.remove(key)
                 freeSlots.addFirst(slot)
+                failedBakes++
                 failed[key] = now
             }
         }
