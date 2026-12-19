@@ -684,6 +684,32 @@ object ClientTestHarness : ClientModInitializer {
             mc.setScreen(null)
             true
         }
+        // Team badges: a shipped one (icon art, flavour text) and a clan one with a logo from a resource pack.
+        step("team badges", 5) { mc ->
+            onServer(mc) { player ->
+                player.inventory.setItem(3, TrainerCardItem.create(dev.pigalot.cobbleboosters.data.parseId("scholar_badge"))!!)
+                player.inventory.setItem(4, TrainerCardItem.create(dev.pigalot.cobbleboosters.data.parseId("cbclient:clan_crest"))!!)
+            }
+            mc.setScreen(InventoryScreen(mc.player!!))
+            true
+        }
+        step("hover shipped badge", 10) { mc ->
+            hover(mc, mc.screen as AbstractContainerScreen<*>, 36 + 3)
+            true
+        }
+        step("shot shipped badge", 20) { mc ->
+            shot(mc, "16d_team_badge")
+            true
+        }
+        step("hover clan badge", 5) { mc ->
+            hover(mc, mc.screen as AbstractContainerScreen<*>, 36 + 4)
+            true
+        }
+        step("shot clan badge", 20) { mc ->
+            shot(mc, "16e_clan_badge_logo")
+            mc.setScreen(null)
+            true
+        }
         step("open trainer booster", 10) { mc ->
             onServer(mc) { player ->
                 player.inventory.selected = 2

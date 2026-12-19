@@ -698,6 +698,45 @@ class CobbleBoostersGameTests : FabricGameTest {
         helper.succeed()
     }
 
+    // Own batch: TeamLookup.override stands in for FTB Teams for every test running at the same time.
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE, batch = "team_badges")
+    fun teamBadgesBuffOnlineTeammates(helper: GameTestHelper) {
+        val wearer = helper.player()
+        val mate = helper.player()
+        val stranger = helper.player()
+        val team = TeamRef(UUID.randomUUID(), "squad", setOf(wearer.uuid, mate.uuid))
+        TeamLookup.override = { id -> team.takeIf { id in it.members } }
+        try {
+            val speed = parseId("movement_speed")
+            val catch = parseId("catch_rate")
+            fun totals(vararg players: ServerPlayer) = players.map {
+                ActiveCardEffects.update(it)
+                ActiveCardEffects.totals(it)
+            }
+            wear(wearer, binderWith(emptyList(), listOf(trainer("explorer_badge", "movement_speed" to 0.025), trainer("ball_artisan", "catch_rate" to 0.08))))
+            wear(mate, binderWith(emptyList(), emptyList()))
+            wear(stranger, binderWith(emptyList(), emptyList()))
+            val (w, m, s) = totals(wearer, mate, stranger)
+            helper.near(0.025, w[speed] ?: 0.0, "the wearer's own badge")
+            helper.near(0.025, m[speed] ?: 0.0, "a teammate gets the badge")
+            helper.check(m[catch] == null) { "a plain trainer card was shared: $m" }
+            helper.check(s.isEmpty()) { "someone outside the team got it: $s" }
+            // Both wearing the same badge: still one copy each.
+            wear(mate, binderWith(emptyList(), listOf(trainer("explorer_badge", "movement_speed" to 0.025))))
+            val (w2, m2) = totals(wearer, mate)
+            helper.near(0.025, w2[speed] ?: 0.0, "the same badge twice counts once (wearer)")
+            helper.near(0.025, m2[speed] ?: 0.0, "the same badge twice counts once (teammate)")
+            // Taken off: gone from the teammate on the next check.
+            wear(wearer, binderWith(emptyList(), emptyList()))
+            wear(mate, binderWith(emptyList(), emptyList()))
+            val (_, m3) = totals(wearer, mate)
+            helper.check(m3[speed] == null) { "the badge stayed after it was taken off: $m3" }
+        } finally {
+            TeamLookup.override = null
+        }
+        helper.succeed()
+    }
+
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
     fun trainerCardsBeyondSlotCountDoNotCount(helper: GameTestHelper) {
         val player = helper.player()

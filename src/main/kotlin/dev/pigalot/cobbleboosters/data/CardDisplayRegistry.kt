@@ -136,39 +136,49 @@ data class TrainerDisplay(
     val player: String = "",
     /** Just the player's head rather than the whole figure. */
     val playerHead: Boolean = false,
+    /** Flavour text lines (italic, under the description). */
+    val flavor: List<String> = emptyList(),
+    /** Its effects also count for the wearer's online teammates. */
+    val teamBadge: Boolean = false,
 ) {
     val iconId: ResourceLocation? get() = icon.takeIf { it.isNotEmpty() }?.let(ResourceLocation::parse)
 
     companion object {
-        private val TEXT: StreamCodec<ByteBuf, Triple<String, String, List<String>>> = StreamCodec.composite(
-            ByteBufCodecs.STRING_UTF8,
-            { it.first },
-            ByteBufCodecs.STRING_UTF8,
-            { it.second },
-            ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()),
-            { it.third },
-            ::Triple,
+        private val LINES = ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list())
+
+        /** Name, category, description, flavour text. */
+        private data class Text(val name: String, val category: String, val description: List<String>, val flavor: List<String>)
+
+        private val TEXT: StreamCodec<ByteBuf, Text> = StreamCodec.composite(
+            ByteBufCodecs.STRING_UTF8, Text::name,
+            ByteBufCodecs.STRING_UTF8, Text::category,
+            LINES, Text::description,
+            LINES, Text::flavor,
+            ::Text,
         )
 
-        /** The art: icon item, player, head only. */
-        private val ART: StreamCodec<ByteBuf, Triple<String, String, Boolean>> = StreamCodec.composite(
-            ByteBufCodecs.STRING_UTF8,
-            { it.first },
-            ByteBufCodecs.STRING_UTF8,
-            { it.second },
-            ByteBufCodecs.BOOL,
-            { it.third },
-            ::Triple,
+        /** The art (icon item, player, head only) and whether it is a team badge. */
+        private data class Art(val icon: String, val player: String, val playerHead: Boolean, val teamBadge: Boolean)
+
+        private val ART: StreamCodec<ByteBuf, Art> = StreamCodec.composite(
+            ByteBufCodecs.STRING_UTF8, Art::icon,
+            ByteBufCodecs.STRING_UTF8, Art::player,
+            ByteBufCodecs.BOOL, Art::playerHead,
+            ByteBufCodecs.BOOL, Art::teamBadge,
+            ::Art,
         )
         val STREAM_CODEC: StreamCodec<ByteBuf, TrainerDisplay> = StreamCodec.composite(
             ResourceLocation.STREAM_CODEC, TrainerDisplay::id,
-            TEXT, { Triple(it.name, it.category, it.description) },
+            TEXT, { Text(it.name, it.category, it.description, it.flavor) },
             ByteBufCodecs.INT, TrainerDisplay::color,
-            ART, { Triple(it.icon, it.player, it.playerHead) },
+            ART, { Art(it.icon, it.player, it.playerHead, it.teamBadge) },
             ResourceLocation.STREAM_CODEC, TrainerDisplay::rarity,
             CardEffect.STREAM_CODEC.apply(ByteBufCodecs.list()), TrainerDisplay::effects,
         ) { id, text, color, art, rarity, effects ->
-            TrainerDisplay(id, text.first, text.second, text.third, color, art.first, rarity, effects, art.second, art.third)
+            TrainerDisplay(
+                id, text.name, text.category, text.description, color, art.icon, rarity, effects, art.player, art.playerHead, text.flavor,
+                art.teamBadge,
+            )
         }
     }
 }
@@ -283,6 +293,8 @@ object CardDisplayRegistry {
         t.effects.map { e -> CardEffect(e.effect, e.value) },
         t.player ?: "",
         t.playerHead,
+        t.flavor,
+        t.teamBadge,
     )
 
     fun update(payload: CardDisplaySyncPayload) {

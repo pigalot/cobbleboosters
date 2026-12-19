@@ -1,0 +1,15 @@
+{
+  "name": "Ranger Badge",
+  "team_badge": true,
+  "flavor": "We don't chase. We wait together.",
+  "rarity": "double_rare",
+  "weight": 3,
+  "color": "#C2503F",
+  "icon": "minecraft:red_banner",
+  "effects": [
+    {
+      "effect": "catch_rate",
+      "value": 0.035
+    }
+  ]
+}

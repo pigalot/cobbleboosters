@@ -271,6 +271,7 @@ data class EconomyData(
         fun parseMeta(id: ResourceLocation, o: JsonObject, rarities: Set<ResourceLocation>, foils: Set<ResourceLocation>): MetaCardDefinition {
             val card = TrainerCardDefinition.parse(id, o, rarities, emptySet(), defaultCategory = "Special")
             require(card.defeatDrop == null) { "defeat_drop is only for trainer cards" }
+            require(!card.teamBadge) { "team_badge is only for trainer cards" }
             val action = o.getAsJsonObject("action") ?: throw IllegalArgumentException("missing \"action\"")
             val type = action.get("type")?.asString ?: throw IllegalArgumentException("action needs \"type\"")
             require(type in MetaCardDefinition.ACTIONS) { "unknown action type \"$type\" (allowed: ${MetaCardDefinition.ACTIONS.joinToString()})" }

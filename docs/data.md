@@ -310,6 +310,28 @@ Hand-made cards with fixed effects. They go in the binder's trainer slots and gi
 | `player` | Optional: a player's name or UUID (a UUID is safer: a name lookup that fails is remembered by the game for a while). The card's art is that player's skin as a 3D figure. A player on the server right now is drawn with the skin the game already has (this also works on offline-mode servers with skin plugins); otherwise the skin is looked up from Mojang the way player heads are, and a player who can't be found shows the default skin their name would get. The skin is fixed until a resource reload or rejoining. An art image for the card (resource pack) wins over `player`, and `player` wins over `icon`. Works on trainer, item and meta cards. Without a `name`, a card with a player name is named after the player. |
 | `player_art` | With `player`: `body` (the default, the whole figure) or `head` (just the head, larger). |
 | `defeat_drop` | Trainer cards with `player` only. When that player loses a Cobblemon battle against other players, each winner tries for this card with this chance (`0.25`). Or an object: `{ "chance": 0.25, "cooldown_minutes": 60 }`. Every try, hit or miss, starts a cooldown (default 60 minutes) for that loser, winner and card, so rebattling until it drops doesn't work; at most one try per pair per cooldown. Cooldowns reset when the server restarts. A forfeit doesn't count, and nor do battles against NPCs or wild Pokémon or a battle cut short by a disconnect. On an online-mode server give a UUID (it survives name changes); on an offline-mode server give the name, as UUIDs there aren't the player's Mojang UUID. |
+| `flavor` | Flavour text: one line or a list, in italics under the description, on the card and in the tooltip. A line can be a lang key. Works on trainer, item and meta cards. |
+| `team_badge` | Trainer cards only: `true` makes the card's effects count for the wearer's online FTB Teams party members as well (needs FTB Teams; without a party it works for the wearer only). Teammates get them as if the card were in their own trainer slots: one copy per card counts, and each effect's stacking and cap apply. Their category defaults to "Team Badge". |
+
+### Player cards and clan cards
+
+A player card is a trainer card with `player`; its art is that player's skin. A clan card is a team badge with your clan's logo as its art. Neither is tied to a player or team: anyone can wear them.
+
+```json
+{
+  "name": "Squad Crest",
+  "team_badge": true,
+  "description": "Squad members find more cards.",
+  "flavor": "Founded on the frozen shore, 2026.",
+  "rarity": "ultra_rare",
+  "weight": 0,
+  "color": "#3B6FB6",
+  "icon": "minecraft:blue_banner",
+  "effects": [{ "effect": "card_drop_chance", "value": 0.2 }]
+}
+```
+
+Saved as `data/myserver/cobbleboosters/trainer_card/squad_crest.json`, the logo goes in a resource pack at `assets/myserver/textures/cobbleboosters/trainer_art/squad_crest.png` (the art window is 52 × 40; any size is scaled to fit). The art image wins over `player` and `icon`, so the same path also replaces a player card's skin art. `weight: 0` keeps it out of boosters, for cards you hand out with `/cobbleboosters trainer <players> myserver:squad_crest` or a quest. The mod ships four generic badges (Explorer, Scholar, Collector and Ranger Badge) in the trainer boosters.
 
 ## Item cards: `item_card/<name>.json`
 

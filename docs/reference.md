@@ -411,9 +411,13 @@ Generated boosters (one per generation 1-9, or per type):
 |---|---|---|---|---|
 | `ball_artisan` | Ball Artisan | rare | catch_rate 0.075 |  |
 | `card_collector` | Card Collector | rare | card_drop_chance 0.375, card_drop_luck 0.1 |  |
+| `collector_badge` | Collector Badge | double_rare | card_drop_chance 0.15 |  |
+| `explorer_badge` | Explorer Badge | double_rare | movement_speed 0.025 |  |
 | `field_researcher` | Field Researcher | uncommon | experience 0.115 |  |
 | `magnet_collector` | Magnet Collector | rare | magnet 6 |  |
 | `night_trekker` | Night Trekker | uncommon | potion_night_vision 1.0 |  |
+| `ranger_badge` | Ranger Badge | double_rare | catch_rate 0.035 |  |
+| `scholar_badge` | Scholar Badge | double_rare | experience 0.06 |  |
 | `star_gazer` | Star Gazer | ultra_rare | shiny_chance 0.2 |  |
 | `sweet_scent` | Sweet Scent | uncommon | spawn_lure 0.075 |  |
 | `sweet_treat` | Sweet Treat | double_rare | experience 0.2, max_health 2.0 |  |

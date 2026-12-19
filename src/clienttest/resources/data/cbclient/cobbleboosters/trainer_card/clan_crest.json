@@ -1,0 +1,15 @@
+{
+  "name": "Squad Crest",
+  "team_badge": true,
+  "flavor": "Founded on the frozen shore.",
+  "rarity": "ultra_rare",
+  "weight": 0,
+  "color": "#3B6FB6",
+  "icon": "minecraft:blue_banner",
+  "effects": [
+    {
+      "effect": "card_drop_chance",
+      "value": 0.2
+    }
+  ]
+}

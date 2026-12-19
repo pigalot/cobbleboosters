@@ -57,4 +57,16 @@ class PlayerCardTest {
         assertThrows(IllegalArgumentException::class.java) { card("""{"player": "averyveryverylongname"}""") }
         assertThrows(IllegalArgumentException::class.java) { card("""{"player": "pigalot", "player_art": "legs"}""") }
     }
+
+    @Test
+    fun `flavour text and team badges parse`() {
+        val badge = card("""{"team_badge": true, "flavor": ["One line", "Two"]}""")
+        assertEquals(listOf("One line", "Two"), badge.flavor)
+        assertTrue(badge.teamBadge)
+        assertEquals("Team Badge", badge.category)
+        val plain = card("""{"flavor": "Just one", "category": "Supporter"}""")
+        assertEquals(listOf("Just one"), plain.flavor)
+        assertFalse(plain.teamBadge)
+        assertEquals("Supporter", plain.category)
+    }
 }

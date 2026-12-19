@@ -7,6 +7,7 @@ import dev.pigalot.cobbleboosters.binder.BinderTiers
 import dev.pigalot.cobbleboosters.card.CardData
 import dev.pigalot.cobbleboosters.card.CardStatus
 import dev.pigalot.cobbleboosters.card.TrainerCardData
+import dev.pigalot.cobbleboosters.collection.TeamLookup
 import dev.pigalot.cobbleboosters.config.ModConfig
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDataSet
@@ -131,16 +132,33 @@ object ActiveCardEffects {
     fun keyOf(binder: ItemStack?): BinderKey? =
         binder?.let { BinderKey(it.get(ModComponents.BINDER_CONTENTS), it.get(ModComponents.BINDER_TIER), generation, ModConfig.current) }
 
-    private val totalsCache = WeakHashMap<ServerPlayer, Pair<BinderKey?, Map<ResourceLocation, Double>>>()
+    private val totalsCache = WeakHashMap<ServerPlayer, Pair<Pair<BinderKey?, List<TrainerCardData>>, Map<ResourceLocation, Double>>>()
 
-    /** The worn binder's totals, recomputed only when the binder or the data changed. */
+    /**
+     * The worn binder's totals, with the team badges online teammates wear; recomputed only when the binder, those
+     * badges or the data changed.
+     */
     private fun currentTotals(player: ServerPlayer): Map<ResourceLocation, Double> {
         val binder = wornBinder(player)
-        val key = keyOf(binder)
+        val shared = if (binder != null) teamBadges(player) else emptyList()
+        val key = keyOf(binder) to shared
         totalsCache[player]?.let { (k, v) -> if (k == key) return v }
-        val totals = binder?.let { computeTotals(cards(it), CardDataManager.data, ModConfig.current.stacking, trainerCards(it)) } ?: emptyMap()
+        val totals = binder?.let { computeTotals(cards(it), CardDataManager.data, ModConfig.current.stacking, trainerCards(it) + shared) } ?: emptyMap()
         totalsCache[player] = key to totals
         return totals
+    }
+
+    /**
+     * Team badges (trainer cards with `team_badge`) that [player]'s online party teammates wear. They count like the
+     * player's own trainer cards: one per card id (the best), under each effect's stacking. Needs a worn binder.
+     */
+    fun teamBadges(player: ServerPlayer): List<TrainerCardData> {
+        val team = TeamLookup.teamOf(player.uuid) ?: return emptyList()
+        val defs = CardDataManager.data.trainerCards
+        return team.members.asSequence().filter { it != player.uuid }.mapNotNull { player.server.playerList.getPlayer(it) }
+            .flatMap { mate -> wornBinder(mate)?.let(::trainerCards).orEmpty() }
+            .filter { defs[it.trainer]?.teamBadge == true }
+            .toList()
     }
 
     fun update(player: ServerPlayer) {

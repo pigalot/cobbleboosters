@@ -15,6 +15,7 @@ import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.data.parseId
 import dev.pigalot.cobbleboosters.economy.FoilPlacement
 import dev.pigalot.cobbleboosters.registry.ModComponents
+import net.minecraft.ChatFormatting
 import net.minecraft.Util
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
@@ -476,15 +477,18 @@ object CardRenderer {
         // Description: wrapped at half size; the last line that fits ends in "..." if there is more.
         val scale = 0.5f
         val lineH = 5f
-        val lines = display?.description.orEmpty().flatMap {
-            font.split(TrainerCardItem.textOrKey(it), (info.w / scale).toInt())
-        }
+        val width = (info.w / scale).toInt()
+        val description = display?.description.orEmpty().flatMap { font.split(TrainerCardItem.textOrKey(it), width) }
+        // Then the flavour text, in italics and dimmer, like a card's flavour line. It keeps up to two lines of room;
+        // a description too long for the rest ends in "...".
+        val flavor = display?.flavor.orEmpty().flatMap { font.split(TrainerCardItem.textOrKey(it).copy().withStyle(ChatFormatting.ITALIC), width) }
         val room = ((info.h - 8f) / lineH).toInt()
-        lines.take(room).forEachIndexed { i, line ->
-            val last = i == room - 1 && lines.size > room
-            val seq = if (last) FormattedCharSequence.composite(line, Component.literal("...").visualOrderText) else line
-            drawSeq(t, seq, info.x, info.y + 8f + i * lineH + scale, scale, 0xD8DCE2)
+        val flavorRoom = minOf(flavor.size, maxOf(2, room - description.size), room)
+        fun fit(lines: List<FormattedCharSequence>, n: Int) = lines.take(n).mapIndexed { i, line ->
+            if (i == n - 1 && lines.size > n) FormattedCharSequence.composite(line, Component.literal("...").visualOrderText) else line
         }
+        val shown = fit(description, room - flavorRoom).map { it to 0xD8DCE2 } + fit(flavor, flavorRoom).map { it to 0xA4AAB4 }
+        shown.forEachIndexed { i, (seq, color) -> drawSeq(t, seq, info.x, info.y + 8f + i * lineH + scale, scale, color) }
     }
 
     /** Text for any card stack, for callers with a pose and buffers (world, preview, reveal). */

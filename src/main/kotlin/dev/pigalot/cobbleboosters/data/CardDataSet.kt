@@ -365,6 +365,7 @@ class CardDataSet(
                 TrainerCardDefinition.parse(id, o, rarityIds, effects.keys, perks, defaultCategory = "Held Item").also {
                     checkPerks(it, pokemon = true)
                     require(it.defeatDrop == null) { "defeat_drop is only for trainer cards" }
+                    require(!it.teamBadge) { "team_badge is only for trainer cards" }
                 }
             }.associateBy { it.id }
 

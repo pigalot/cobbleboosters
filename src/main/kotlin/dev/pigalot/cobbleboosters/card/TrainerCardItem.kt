@@ -54,6 +54,7 @@ class TrainerCardItem(properties: Properties, val kind: CustomCardKind = CustomC
         // The preview prints the description; without it, show it here. A meta card's action says it instead.
         if (!CardStatusText.previewShown() && kind != CustomCardKind.META) {
             display?.description?.forEach { tooltip += textOrKey(it).copy().withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC) }
+            display?.flavor?.forEach { tooltip += textOrKey(it).copy().withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC) }
         }
         val lines = CardStatusText.effectLines(CardValues.custom(data, kind).effects, stack) { effect, line ->
             line.withStyle { it.withColor(CardStatusText.effectColor(effect.effect)) }
@@ -74,7 +75,10 @@ class TrainerCardItem(properties: Properties, val kind: CustomCardKind = CustomC
             tooltip += lines
         }
         when (kind) {
-            CustomCardKind.TRAINER -> if (lines.isNotEmpty()) tooltip += CardStatusText.note("tooltip.cobbleboosters.card.active_when_worn")
+            CustomCardKind.TRAINER -> if (lines.isNotEmpty()) {
+                val note = if (display?.teamBadge == true) "tooltip.cobbleboosters.card.team_badge" else "tooltip.cobbleboosters.card.active_when_worn"
+                tooltip += CardStatusText.note(note)
+            }
             CustomCardKind.ITEM -> tooltip += CardStatusText.note("tooltip.cobbleboosters.item_card.hint")
             CustomCardKind.META -> tooltip += CardStatusText.note("tooltip.cobbleboosters.meta_card.hint")
         }

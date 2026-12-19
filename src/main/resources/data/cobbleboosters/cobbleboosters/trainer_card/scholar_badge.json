@@ -1,0 +1,15 @@
+{
+  "name": "Scholar Badge",
+  "team_badge": true,
+  "flavor": "What one of us learns, all of us know.",
+  "rarity": "double_rare",
+  "weight": 3,
+  "color": "#4F78C9",
+  "icon": "minecraft:blue_banner",
+  "effects": [
+    {
+      "effect": "experience",
+      "value": 0.06
+    }
+  ]
+}

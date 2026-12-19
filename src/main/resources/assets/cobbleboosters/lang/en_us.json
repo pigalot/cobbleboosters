@@ -455,5 +455,7 @@
   "cobbleboosters.effect.cobbleboosters.curse_less_armor": "%s Armor",
   "cobbleboosters.effect.cobbleboosters.curse_less_health": "%s Max Health",
   "cobbleboosters.effect.cobbleboosters.curse_fall_damage": "%s Fall Damage",
-  "cobbleboosters.effect.cobbleboosters.curse_heavy": "%s Gravity"
+  "cobbleboosters.effect.cobbleboosters.curse_heavy": "%s Gravity",
+  "tooltip.cobbleboosters.card.team_badge": "Active while the binder is worn, for you and your online team",
+  "cobbleboosters.trainer_category.team_badge": "Team Badge"
 }

@@ -1,0 +1,15 @@
+{
+  "name": "Explorer Badge",
+  "team_badge": true,
+  "flavor": "Every team starts with someone willing to walk further.",
+  "rarity": "double_rare",
+  "weight": 3,
+  "color": "#5FA35A",
+  "icon": "minecraft:green_banner",
+  "effects": [
+    {
+      "effect": "movement_speed",
+      "value": 0.025
+    }
+  ]
+}

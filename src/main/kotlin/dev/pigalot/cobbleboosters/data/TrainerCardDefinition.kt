@@ -18,6 +18,8 @@ data class TrainerEffect(val effect: ResourceLocation, val value: Double)
  * @property icon item drawn as the card's art when no art image is provided.
  * @property player a player (name or UUID) whose skin is the card's art instead, as a 3D figure, or just the head
  *   with [playerHead].
+ * @property flavor flavour text: italic lines under the description, on the card and tooltip (text or lang keys).
+ * @property teamBadge a trainer card whose effects also count for the wearer's online party teammates.
  * @property defeatDrop for a card about a player: when that player loses a battle to other players, each winner gets
  *   this card with this chance (see PlayerCardDrops).
  */
@@ -34,6 +36,8 @@ data class TrainerCardDefinition(
     val player: String? = null,
     val playerHead: Boolean = false,
     val defeatDrop: DefeatDrop? = null,
+    val flavor: List<String> = emptyList(),
+    val teamBadge: Boolean = false,
 ) {
     /** [chance] per winner; the same loser and winner can't drop this card again for [cooldownMinutes]. */
     data class DefeatDrop(val chance: Double, val cooldownMinutes: Int)
@@ -43,6 +47,9 @@ data class TrainerCardDefinition(
 
         /** Minutes before the same loser and winner can drop the same card again (stops two friends farming it). */
         const val DEFAULT_DROP_COOLDOWN = 60
+
+        /** A team badge's category when the file doesn't set one. */
+        const val TEAM_BADGE_CATEGORY = "Team Badge"
 
         /** A year: long enough for any use, and far from overflowing. */
         const val MAX_DROP_COOLDOWN = 525_600
@@ -74,11 +81,16 @@ data class TrainerCardDefinition(
             return TrainerCardDefinition(
                 id = id,
                 name = o.get("name")?.asString ?: o.get("player")?.asString?.takeIf { PLAYER_NAME.matches(it.trim()) }?.trim(),
-                category = o.get("category")?.asString ?: defaultCategory,
+                category = o.get("category")?.asString ?: if (o.get("team_badge")?.asBoolean == true) TEAM_BADGE_CATEGORY else defaultCategory,
                 description = when (val d = o.get("description")) {
                     null -> emptyList()
                     else -> if (d.isJsonArray) d.asJsonArray.map { it.asString } else listOf(d.asString)
                 },
+                flavor = when (val f = o.get("flavor")) {
+                    null -> emptyList()
+                    else -> if (f.isJsonArray) f.asJsonArray.map { it.asString } else listOf(f.asString)
+                },
+                teamBadge = o.get("team_badge")?.asBoolean ?: false,
                 rarity = rarity,
                 effects = effects,
                 weight = o.get("weight")?.asInt ?: 10,
