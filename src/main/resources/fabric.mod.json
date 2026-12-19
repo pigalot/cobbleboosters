@@ -38,6 +38,7 @@
   "suggests": {
     "ftbteams": "*",
     "modmenu": "*",
-    "jei": "*"
+    "jei": "*",
+    "mega_showdown": "*"
   }
 }

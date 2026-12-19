@@ -158,11 +158,6 @@ def official_badge():
     alpha = Image.composite(layer.getchannel("A"), Image.new("L", (128, 128), 0), inside)
     layer.putalpha(alpha)
     im.alpha_composite(layer)
-    d = ImageDraw.Draw(im)
-    for sx, sy, n in ((108, 24, 3), (112, 60, 2), (22, 20, 2)):
-        if im.getpixel((sx, sy))[:3] == bg.getpixel((sx, sy))[:3]:
-            d.line([(sx - n, sy), (sx + n, sy)], fill=(255, 255, 230))
-            d.line([(sx, sy - n), (sx, sy + n)], fill=(255, 255, 230))
     im.alpha_composite(border)
     im.alpha_composite(tag)
     return im
