@@ -56,7 +56,7 @@ Keep a backup of the world before switching.
 
 ## The mapping: `legacy/<name>.json`
 
-`data/<ns>/cobbleboosters/legacy/<name>.json`, all files merged (a later file wins for the same key). The shipped one is `cobbleboosters:legacy/cobblemon_cards`; copy it to change it.
+`data/<ns>/cobbleboosters/legacy/<name>.json`, all files merged: the shipped file first, then datapacks' files by id, a later file winning for the same key (so a datapack's entries override the shipped ones). The shipped one is `cobbleboosters:legacy/cobblemon_cards`; copy it to change it.
 
 ```json
 {

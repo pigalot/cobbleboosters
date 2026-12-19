@@ -74,9 +74,12 @@ object ShowcaseTools {
         if (trainer == null) {
             slot.setItem(0, ItemStack.EMPTY)
         } else {
-            val card = dev.pigalot.cobbleboosters.card.TrainerCardItem.create(trainer) ?: return "cbtest wear: no trainer card $trainer"
             val items = MutableList(dev.pigalot.cobbleboosters.binder.BinderMenu.STORAGE) { ItemStack.EMPTY }
-            items[dev.pigalot.cobbleboosters.binder.BinderMenu.TRAINER_START] = card
+            // "empty": a binder with no cards.
+            if (trainer.path != "empty") {
+                items[dev.pigalot.cobbleboosters.binder.BinderMenu.TRAINER_START] =
+                    dev.pigalot.cobbleboosters.card.TrainerCardItem.create(trainer) ?: return "cbtest wear: no trainer card $trainer"
+            }
             slot.setItem(
                 0,
                 ItemStack(ModItems.BINDER).also {
@@ -102,7 +105,8 @@ object ShowcaseTools {
         val accessories = io.wispforest.accessories.api.AccessoriesCapability.get(player)!!
         val band = ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(ResourceLocation.parse("mega_showdown:dynamax_band")))
         val equipped = accessories.attemptToEquipAccessory(band) != null
-        wear(player, if (withCard) parseId("power_spot") else null)
+        // Without the card: an empty binder (a player needs a worn binder to get teammates' badges).
+        wear(player, parseId(if (withCard) "power_spot" else "empty"))
         val wild = com.cobblemon.mod.common.api.pokemon.PokemonProperties.parse("rattata level=5").createEntity(player.serverLevel())
         wild.moveTo(player.x + 2, player.y, player.z, 0f, 0f)
         player.serverLevel().addFreshEntity(wild)

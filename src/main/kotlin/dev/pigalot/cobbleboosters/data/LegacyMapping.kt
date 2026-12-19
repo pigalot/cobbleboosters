@@ -1,6 +1,7 @@
 package dev.pigalot.cobbleboosters.data
 
 import com.google.gson.JsonObject
+import dev.pigalot.cobbleboosters.CobbleBoosters
 import net.minecraft.resources.ResourceLocation
 
 /**
@@ -71,6 +72,9 @@ data class LegacyMapping(
             binderTiers: Set<String>? = null,
             blockExists: (ResourceLocation) -> Boolean = { true },
         ): LegacyMapping {
+            // The mod's own files first, then everyone else's by id: a datapack's mapping wins over the shipped one
+            // (the game lists files by path before namespace, so its order can't be relied on).
+            val ordered = files.entries.sortedWith(compareBy({ it.key.namespace != CobbleBoosters.MOD_ID }, { it.key.toString() }))
             val items = linkedMapOf<ResourceLocation, Target>()
             val rarities = linkedMapOf<String, ResourceLocation>()
             val stats = linkedMapOf<String, ResourceLocation?>()
@@ -83,7 +87,7 @@ data class LegacyMapping(
             var customDust = true
             var unmappedDust: Int? = null
             val blocks = linkedMapOf<ResourceLocation, ResourceLocation>()
-            for ((file, o) in files) {
+            for ((file, o) in ordered) {
                 try {
                     fun bad(what: String) {
                         errors += "legacy $file: $what"

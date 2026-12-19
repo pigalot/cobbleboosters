@@ -83,7 +83,8 @@ class ShippedDataTest {
             boosterJson = read("booster") + compat("booster"),
             generatorJson = read("booster_generator"),
             eggGroups = listOf("monster", "field", "water1"),
-            legacyJson = read("legacy") + compat("legacy"),
+            // In the order the game lists them (path first: aps_packs before cobblemon_cards).
+            legacyJson = compat("legacy") + read("legacy"),
         )
         assertEquals(emptyList<String>(), errors)
         assertEquals(compat("booster").keys, set.boosters.keys.filter { it.namespace == "cobbleboosters_aps" }.toSet())
