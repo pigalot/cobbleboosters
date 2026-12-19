@@ -29,6 +29,54 @@ import net.minecraft.world.level.block.Blocks
  */
 object ShowcaseTools {
     /**
+     * Mega Showdown Dynamax in a real battle: [player] gets a Charizard, a Dynamax Band (in an accessory slot) and,
+     * with [withCard], a worn binder holding the Power Spot card; a battle with a wild Pokémon starts. Read the
+     * result with [dynamaxCheck] a few seconds later.
+     */
+    fun dynamaxStart(player: ServerPlayer, withCard: Boolean): String {
+        val party = com.cobblemon.mod.common.Cobblemon.storage.getParty(player)
+        party.clearParty()
+        party.set(0, com.cobblemon.mod.common.api.pokemon.PokemonProperties.parse("charizard level=50").create())
+        val accessories = io.wispforest.accessories.api.AccessoriesCapability.get(player)!!
+        val band = ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(ResourceLocation.parse("mega_showdown:dynamax_band")))
+        val equipped = accessories.attemptToEquipAccessory(band) != null
+        val slot = accessories.containers[dev.pigalot.cobbleboosters.effect.ActiveCardEffects.SLOT]!!.accessories
+        if (withCard) {
+            val items = MutableList(dev.pigalot.cobbleboosters.binder.BinderMenu.STORAGE) { ItemStack.EMPTY }
+            items[dev.pigalot.cobbleboosters.binder.BinderMenu.TRAINER_START] = dev.pigalot.cobbleboosters.card.TrainerCardItem.create(parseId("power_spot"))!!
+            slot.setItem(
+                0,
+                ItemStack(ModItems.BINDER).also {
+                    it.set(ModComponents.BINDER_CONTENTS, net.minecraft.world.item.component.ItemContainerContents.fromItems(items))
+                    it.set(ModComponents.BINDER_TIER, "netherite")
+                },
+            )
+        } else {
+            slot.setItem(0, ItemStack.EMPTY)
+        }
+        dev.pigalot.cobbleboosters.effect.ActiveCardEffects.update(player)
+        val wild = com.cobblemon.mod.common.api.pokemon.PokemonProperties.parse("rattata level=5").createEntity(player.serverLevel())
+        wild.moveTo(player.x + 2, player.y, player.z, 0f, 0f)
+        player.serverLevel().addFreshEntity(wild)
+        val result = com.cobblemon.mod.common.battles.BattleBuilder.pve(player, wild)
+        return "cbtest dynamax start: card=$withCard band_equipped=$equipped battle=${result is com.cobblemon.mod.common.battles.SuccessfulBattleStart}"
+    }
+
+    fun dynamaxCheck(player: ServerPlayer): String {
+        val battle = com.cobblemon.mod.common.battles.BattleRegistry.getBattleByParticipatingPlayer(player)
+            ?: return "cbtest dynamax check: no battle"
+        val actor = battle.actors.first { it.uuid == player.uuid }
+        val active = actor.request?.active?.firstOrNull()
+        val text = "cbtest dynamax check: request=${actor.request != null} canDynamax=${active?.canDynamax} maxMoves=${active?.maxMoves?.size}"
+        battle.stop()
+        player.serverLevel().getEntitiesOfClass(
+            com.cobblemon.mod.common.entity.pokemon.PokemonEntity::class.java,
+            player.boundingBox.inflate(10.0),
+        ).forEach { it.discard() }
+        return text
+    }
+
+    /**
      * Asks Mega Showdown whether a Power Spot is near [player] (its own check, which our mixin answers for the
      * power_spot effect), with and without a binder holding the Power Spot card.
      */

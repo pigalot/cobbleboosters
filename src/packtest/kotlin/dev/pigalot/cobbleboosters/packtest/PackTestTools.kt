@@ -111,6 +111,28 @@ object PackTestTools : ModInitializer {
                     )
                     .then(players("handbinder", "gave a binder to") { if (hasMod) BinderTools.handBinder(it) })
                     .then(
+                        literal("dynamax").then(
+                            argument("target", EntityArgument.player()).then(
+                                literal("start").then(
+                                    argument("card", com.mojang.brigadier.arguments.BoolArgumentType.bool()).executes { ctx ->
+                                        if (!needsMod(ctx)) return@executes 0
+                                        val p = EntityArgument.getPlayer(ctx, "target")
+                                        val text = ShowcaseTools.dynamaxStart(p, com.mojang.brigadier.arguments.BoolArgumentType.getBool(ctx, "card"))
+                                        ctx.source.sendSuccess({ Component.literal(text) }, false)
+                                        1
+                                    },
+                                ),
+                            ).then(
+                                literal("check").executes { ctx ->
+                                    if (!needsMod(ctx)) return@executes 0
+                                    val text = ShowcaseTools.dynamaxCheck(EntityArgument.getPlayer(ctx, "target"))
+                                    ctx.source.sendSuccess({ Component.literal(text) }, false)
+                                    1
+                                },
+                            ),
+                        ),
+                    )
+                    .then(
                         literal("powerspot").then(
                             argument("target", EntityArgument.player()).executes { ctx ->
                                 if (!needsMod(ctx)) return@executes 0
