@@ -22,7 +22,8 @@
     ]
   },
   "mixins": [
-    "cobbleboosters.mixins.json"
+    "cobbleboosters.mixins.json",
+    "cobbleboosters.compat.mixins.json"
   ],
   "depends": {
     "fabricloader": ">=${loader_version}",

@@ -464,5 +464,6 @@
   "cobbleboosters.form.primal": "Primal %s",
   "cobbleboosters.form.lowkeygmax": "Gigantamax %s",
   "cobbleboosters.form.eternamax": "Eternamax %s",
-  "cobbleboosters.form.rapidstrikegmax": "Gigantamax %s (Rapid Strike)"
+  "cobbleboosters.form.rapidstrikegmax": "Gigantamax %s (Rapid Strike)",
+  "cobbleboosters.effect.cobbleboosters.power_spot": "Power Spot: Dynamax anywhere"
 }

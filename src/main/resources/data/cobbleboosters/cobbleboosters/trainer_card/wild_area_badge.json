@@ -6,7 +6,7 @@
   "weight": 1,
   "color": "#B8336A",
   "icon": "mega_showdown:power_spot",
-  "flavor": "Wherever the team goes, the Wild Area goes too.",
+  "flavor": "Where the team goes, the Wild Area follows.",
   "effects": [
     {
       "effect": "power_spot",

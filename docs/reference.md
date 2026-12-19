@@ -242,7 +242,7 @@ Every id in the mod's own data, for datapacks that change or add to it. Generate
 | `potion_sustenance` | N Sustenance level | mob_effect | effect=farm_and_charm:sustenance | 0.3 | 1 |  | farm_and_charm | type_bug, type_grass |
 | `potion_warmhearted` | N Warmhearted level | mob_effect | effect=frostiful:warmhearted | 0.3 | 1 |  | frostiful | type_fire, type_ice |
 | `potion_water_breathing` | N Water Breathing level | mob_effect | effect=minecraft:water_breathing | 0.3 | 1 |  |  | type_water |
-| `power_spot` |  | power_spot |  |  | 1.0 |  | mega_showdown |  |
+| `power_spot` | Power Spot: Dynamax anywhere | power_spot |  |  | 1.0 |  | mega_showdown |  |
 | `ride_acceleration` | N Ride Acceleration | ride_stat | stat=acceleration, mode=multiply |  | 0.25 |  |  |  |
 | `ride_jump` | N Ride Jump | ride_stat | stat=jump, mode=multiply |  | 0.25 |  |  |  |
 | `ride_skill` | N Ride Skill | ride_stat | stat=skill, mode=multiply |  | 0.25 |  |  |  |

@@ -6,7 +6,7 @@
   "weight": 2,
   "color": "#B8336A",
   "icon": "mega_showdown:power_spot",
-  "description": "Your Pokémon can Dynamax anywhere (you still need a Dynamax Band).",
+  "description": "Your Pokémon can Dynamax anywhere (you still need a Dynamax Band or Omni Ring).",
   "flavor": "The Galar particles follow you now.",
   "effects": [
     {
