@@ -67,6 +67,31 @@ class ShippedDataTest {
     }
 
     @Test
+    fun `the APS compatibility datapack loads`() {
+        val root = File("compat/aps/data/cobbleboosters_aps/cobbleboosters")
+        fun compat(dir: String) = File(root, dir).listFiles { f -> f.extension == "json" }!!.associate { f ->
+            ResourceLocation.fromNamespaceAndPath("cobbleboosters_aps", f.nameWithoutExtension) to JsonParser.parseString(f.readText())
+        }
+        val errors = mutableListOf<String>()
+        val set = CardDataSet.build(
+            rarityJson = read("rarity"),
+            effectJson = read("effect"),
+            poolJson = read("effect_pool"),
+            ruleJson = read("species_rule"),
+            errors = errors,
+            perkJson = read("perk"),
+            boosterJson = read("booster") + compat("booster"),
+            generatorJson = read("booster_generator"),
+            eggGroups = listOf("monster", "field", "water1"),
+            legacyJson = read("legacy") + compat("legacy"),
+        )
+        assertEquals(emptyList<String>(), errors)
+        assertEquals(compat("booster").keys, set.boosters.keys.filter { it.namespace == "cobbleboosters_aps" }.toSet())
+        // The datapack's mapping wins over the shipped one for its packs.
+        assertEquals(parseId("cobbleboosters_aps:aps_christmas"), set.legacy.packs["aps_christmas"])
+    }
+
+    @Test
     fun `every json file parses`() {
         val bad = resources.walkTopDown().filter { it.isFile && it.extension == "json" }.mapNotNull { f ->
             runCatching { JsonParser.parseString(f.readText()) }.exceptionOrNull()?.let { "${f.relativeTo(resources)}: ${it.message}" }

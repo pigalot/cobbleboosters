@@ -110,6 +110,7 @@ object PackTestTools : ModInitializer {
                         ),
                     )
                     .then(players("handbinder", "gave a binder to") { if (hasMod) BinderTools.handBinder(it) })
+                    .then(players("badges", "gave team badges to") { if (hasMod) BinderTools.badges(it) })
                     .then(
                         literal("dynamax").then(
                             argument("target", EntityArgument.player()).then(

@@ -97,6 +97,16 @@ object BinderTools {
         kitted[player.uuid] = a to b
     }
 
+    /** Puts the four shipped team badges in the first trainer slots of [player]'s worn binder. */
+    fun badges(player: ServerPlayer) {
+        val binder = ActiveCardEffects.wornBinder(player) ?: return
+        val items = BinderMenu.contents(binder)
+        listOf("explorer_badge", "scholar_badge", "collector_badge", "ranger_badge").forEachIndexed { i, id ->
+            dev.pigalot.cobbleboosters.card.TrainerCardItem.create(parseId(id))?.let { items[BinderMenu.TRAINER_START + i] = it }
+        }
+        binder.set(ModComponents.BINDER_CONTENTS, net.minecraft.world.item.component.ItemContainerContents.fromItems(items))
+    }
+
     fun churn(server: MinecraftServer, flip: Boolean) {
         for (player in server.playerList.players) {
             val (a, b) = kitted[player.uuid] ?: continue
