@@ -112,6 +112,41 @@ object PackTestTools : ModInitializer {
                     .then(players("handbinder", "gave a binder to") { if (hasMod) BinderTools.handBinder(it) })
                     .then(players("badges", "gave team badges to") { if (hasMod) BinderTools.badges(it) })
                     .then(
+                        literal("boosterroll").then(
+                            argument("booster", net.minecraft.commands.arguments.ResourceLocationArgument.id()).then(
+                                argument("count", IntegerArgumentType.integer(1, 10000)).executes { ctx ->
+                                    if (!needsMod(ctx)) return@executes 0
+                                    val text = ShowcaseTools.boosterRoll(
+                                        net.minecraft.commands.arguments.ResourceLocationArgument.getId(ctx, "booster"),
+                                        IntegerArgumentType.getInteger(ctx, "count"),
+                                    )
+                                    ctx.source.sendSuccess({ Component.literal(text) }, false)
+                                    1
+                                },
+                            ),
+                        ),
+                    )
+                    .then(
+                        literal("forms").executes { ctx ->
+                            if (!needsMod(ctx)) return@executes 0
+                            ctx.source.sendSuccess({ Component.literal(ShowcaseTools.forms()) }, false)
+                            1
+                        },
+                    )
+                    .then(
+                        literal("wear").then(
+                            argument("target", EntityArgument.player()).then(
+                                argument("card", net.minecraft.commands.arguments.ResourceLocationArgument.id()).executes { ctx ->
+                                    if (!needsMod(ctx)) return@executes 0
+                                    val id = net.minecraft.commands.arguments.ResourceLocationArgument.getId(ctx, "card")
+                                    val text = ShowcaseTools.wear(EntityArgument.getPlayer(ctx, "target"), id.takeIf { it.path != "nothing" })
+                                    ctx.source.sendSuccess({ Component.literal(text) }, false)
+                                    1
+                                },
+                            ),
+                        ),
+                    )
+                    .then(
                         literal("dynamax").then(
                             argument("target", EntityArgument.player()).then(
                                 literal("start").then(

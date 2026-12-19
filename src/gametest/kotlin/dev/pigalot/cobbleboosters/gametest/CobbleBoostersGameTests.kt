@@ -52,6 +52,7 @@ import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.data.CardDisplaySyncPayload
 import dev.pigalot.cobbleboosters.data.DropTrigger
+import dev.pigalot.cobbleboosters.data.LegacyMapping
 import dev.pigalot.cobbleboosters.data.TrainerCardDefinition
 import dev.pigalot.cobbleboosters.data.parseId
 import dev.pigalot.cobbleboosters.display.CardDisplayBlockEntity
@@ -60,6 +61,7 @@ import dev.pigalot.cobbleboosters.effect.EffectTypes
 import dev.pigalot.cobbleboosters.effect.ItemCardBattles
 import dev.pigalot.cobbleboosters.effect.SpawnLure
 import dev.pigalot.cobbleboosters.effect.WildHooks
+import dev.pigalot.cobbleboosters.legacy.LegacyBlock
 import dev.pigalot.cobbleboosters.legacy.LegacyBlocks
 import dev.pigalot.cobbleboosters.legacy.LegacyConverter
 import dev.pigalot.cobbleboosters.legacy.LegacyItems
@@ -701,6 +703,32 @@ class CobbleBoostersGameTests : FabricGameTest {
         helper.succeed()
     }
 
+    // Own batch (TeamLookup.override is global). Without forgetTeams: the team lookup is kept for a second, so a
+    // badge taken off stops counting for teammates within about a second.
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE, batch = "team_badges_cache", timeoutTicks = 200)
+    fun teamBadgeCacheFollowsWithinASecond(helper: GameTestHelper) {
+        val wearer = helper.player()
+        val mate = helper.player()
+        val team = TeamRef(UUID.randomUUID(), "squad", setOf(wearer.uuid, mate.uuid))
+        TeamLookup.override = { id -> team.takeIf { id in it.members } }
+        val speed = parseId("movement_speed")
+        wear(wearer, binderWith(emptyList(), listOf(trainer("explorer_badge", "movement_speed" to 0.025))))
+        wear(mate, binderWith(emptyList(), emptyList()))
+        ActiveCardEffects.forgetTeams()
+        ActiveCardEffects.update(mate)
+        helper.near(0.025, ActiveCardEffects.totals(mate)[speed] ?: 0.0, "the teammate gets the badge")
+        wear(wearer, binderWith(emptyList(), emptyList()))
+        helper.runAfterDelay(25) {
+            try {
+                ActiveCardEffects.update(mate)
+                helper.check(ActiveCardEffects.totals(mate)[speed] == null) { "a badge taken off still counted after a second" }
+            } finally {
+                TeamLookup.override = null
+            }
+            helper.succeed()
+        }
+    }
+
     // Own batch: TeamLookup.override stands in for FTB Teams for every test running at the same time.
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE, batch = "team_badges")
     fun teamBadgesBuffOnlineTeammates(helper: GameTestHelper) {
@@ -713,6 +741,8 @@ class CobbleBoostersGameTests : FabricGameTest {
             val speed = parseId("movement_speed")
             val catch = parseId("catch_rate")
             fun totals(vararg players: ServerPlayer) = players.map {
+                // Team badge lookups are kept for a second; this test changes binders within one tick.
+                ActiveCardEffects.forgetTeams()
                 ActiveCardEffects.update(it)
                 ActiveCardEffects.totals(it)
             }
@@ -783,6 +813,18 @@ class CobbleBoostersGameTests : FabricGameTest {
         player.inventoryMenu.broadcastChanges()
         helper.check(CardDex.of(player).size == 25 && stat(ModStats.CARD_DEX) == 25) { "Card Dex after a binder: ${CardDex.of(player).size}" }
         helper.check(done("dex_25")) { "25 species didn't grant dex_25" }
+
+        // A shiny card and a form card.
+        player.inventory.add(card("eevee", "rare", "luck" to 0.1).also { it.set(ModComponents.CARD_STATUS, CardStatus(shiny = true)) })
+        player.inventory.add(
+            ItemStack(ModItems.POKEMON_CARD).also {
+                it.set(ModComponents.CARD, CardData(ResourceLocation.parse("cobblemon:vulpix"), parseId("rare"), emptyList(), "alola"))
+            },
+        )
+        player.inventoryMenu.broadcastChanges()
+        helper.check(done("shiny_card") && done("form_card")) { "shiny_card ${done("shiny_card")}, form_card ${done("form_card")}" }
+        CardDex.TRIGGER.boosterOpened(player, true)
+        helper.check(done("god_pack")) { "a God Pack didn't grant god_pack" }
 
         // Opening a booster: statistics and the booster advancement.
         player.inventory.clearContent()
@@ -1210,6 +1252,113 @@ class CobbleBoostersGameTests : FabricGameTest {
         helper.check(out != null && out.isEmpty) { "a custom card wasn't paid out: $out" }
         helper.check(each > 0 && gains.dust == 2L * each) { "custom card dust: $each each, ${gains.dust} paid" }
         helper.check(pokemon?.has(ModComponents.CARD) == true) { "a Pokémon card didn't convert" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun unmappedOldItemsCanBeDustedOrRemoved(helper: GameTestHelper) {
+        val base = CardDataManager.data.legacy
+        fun ribbon(n: Int) = legacyStack("champion_ribbon").copyWithCount(n)
+        try {
+            // Default: kept as an old item.
+            helper.check(LegacyConverter.convert(ribbon(1), LegacyConverter.Gains()) == null) { "an unmapped item was converted by default" }
+            // dust: 5 each, the item goes.
+            LegacyConverter.mappingForTest = base.copy(unmappedDust = 5)
+            val dusted = LegacyConverter.Gains()
+            val out = LegacyConverter.convert(ribbon(3), dusted)
+            helper.check(out != null && out.isEmpty && dusted.dust == 15L) { "dust: $out, ${dusted.dust}" }
+            // Cards stored on an unmapped item survive it.
+            val dex = legacyStack("instant_dex").also {
+                it.set(
+                    LegacyItems.binderContents!!,
+                    listOf(oldCard("""{"pokemon_id": "eevee", "is_shiny": false, "rarity": "common", "stat": "luck", "stat_value": 0.1, "grade": 0}""")),
+                )
+            }
+            val inside = LegacyConverter.Gains()
+            LegacyConverter.convert(dex, inside)
+            helper.check(inside.items.singleOrNull()?.has(ModComponents.CARD) == true) { "cards on an unmapped item: ${inside.items}" }
+            // remove: nothing paid.
+            LegacyConverter.mappingForTest = base.copy(unmappedDust = 0)
+            val removed = LegacyConverter.Gains()
+            helper.check(LegacyConverter.convert(ribbon(2), removed)?.isEmpty == true && removed.dust == 0L) { "remove: ${removed.dust}" }
+            // A mapped card that can't convert is still kept, whatever unmapped_items says.
+            val missing = oldCard("""{"pokemon_id": "missingno", "is_shiny": false, "rarity": "rare", "stat": "armor", "stat_value": 0.1, "grade": 0}""")
+            helper.check(LegacyConverter.convert(missing, LegacyConverter.Gains()) == null) { "an unconvertible card was removed" }
+            // One item mapped to remove.
+            LegacyConverter.mappingForTest = base.copy(items = base.items + (parseId("cobblemon-cards:champion_ribbon") to LegacyMapping.Target.Remove))
+            helper.check(LegacyConverter.convert(ribbon(1), LegacyConverter.Gains())?.isEmpty == true) { "{remove: true} kept the item" }
+        } finally {
+            LegacyConverter.mappingForTest = null
+        }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun cardDisplaySavesAndDropsItsCard(helper: GameTestHelper) {
+        val level = helper.level
+        val pos = helper.absolutePos(BlockPos(1, 2, 1))
+        level.setBlock(pos, ModBlocks.DISPLAY.defaultBlockState(), Block.UPDATE_ALL)
+        val display = level.getBlockEntity(pos) as CardDisplayBlockEntity
+        val card = card("gengar", "ultra_rare", "luck" to 0.2)
+        display.put(card.copy())
+        display.toggleSpin()
+        // Saved and loaded back (as when the chunk unloads and loads).
+        val tag = display.saveWithoutMetadata(level.registryAccess())
+        val loaded = CardDisplayBlockEntity(pos, display.blockState)
+        loaded.loadWithComponents(tag, level.registryAccess())
+        helper.check(ItemStack.isSameItemSameComponents(loaded.card, card) && loaded.spin) { "after save and load: ${loaded.card}, spin ${loaded.spin}" }
+        // Broken: the card drops.
+        level.destroyBlock(pos, false)
+        val dropped = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity::class.java, net.minecraft.world.phys.AABB(pos).inflate(2.0))
+        helper.check(
+            dropped.any {
+                ItemStack.isSameItemSameComponents(it.item, card)
+            }
+        ) { "breaking the display didn't drop its card: ${dropped.map { it.item }}" }
+        dropped.forEach { it.discard() }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun oldBlocksKeepWhatTheyCantReadAndSplitBigProjectors(helper: GameTestHelper) {
+        val level = helper.level
+        val registries = level.registryAccess()
+        fun place(x: Int, path: String, items: ListTag): BlockPos {
+            val pos = helper.absolutePos(BlockPos(x, 2, 1))
+            level.setBlock(
+                pos,
+                BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath("cobblemon-cards", path)).defaultBlockState(),
+                Block.UPDATE_ALL
+            )
+            level.getBlockEntity(pos)!!.loadCustomOnly(CompoundTag().also { it.put("Items", items) }, registries)
+            return pos
+        }
+        fun card(i: Int) = oldCard("""{"pokemon_id": "eevee", "is_shiny": false, "rarity": "common", "stat": "luck", "stat_value": 0.$i, "grade": 0}""")
+        // An item from a mod that is gone can't be read: the block stays as it is.
+        val unknown = ListTag().also { l ->
+            l.add(
+                CompoundTag().also {
+                    it.putString("id", "gonemod:thing")
+                    it.putInt("count", 1)
+                    it.putInt("Slot", 0)
+                }
+            )
+        }
+        val kept = place(0, "card_cabinet", unknown)
+        val left = LegacyBlocks.convert(level, kept)
+        helper.check(!left && level.getBlockState(kept).block is LegacyBlock) { "a block holding an unreadable item was swapped" }
+        // A projector with two cards: a barrel with a Card Display item and both cards.
+        val two = ListTag().also { l ->
+            listOf(card(1), card(2)).forEachIndexed { i, c -> l.add(c.save(registries, CompoundTag().also { it.putInt("Slot", i) })) }
+        }
+        val projector = place(2, "mini_holo_projector", two)
+        LegacyBlocks.convert(level, projector)
+        val barrel = level.getBlockEntity(projector) as? BarrelBlockEntity
+        val items = barrel?.let { b -> (0 until b.containerSize).map { b.getItem(it) }.filter { !it.isEmpty } }.orEmpty()
+        helper.check(
+            items.size == 3 && items[0].`is`(ModBlocks.DISPLAY_ITEM) && items.drop(1).all { LegacyConverter.isLegacy(it) },
+        ) { "projector with two cards: $items" }
+        level.setBlock(kept, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL)
         helper.succeed()
     }
 

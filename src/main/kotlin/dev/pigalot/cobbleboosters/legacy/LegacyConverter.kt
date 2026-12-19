@@ -51,6 +51,9 @@ import kotlin.random.Random
  */
 object LegacyConverter {
     private const val CONTAINER_CHECK_TICKS = 20
+
+    /** Game tests: a mapping to use instead of the loaded one. */
+    var mappingForTest: LegacyMapping? = null
     private val queued = mutableSetOf<UUID>()
 
     /** Old card form suffixes, longest first (`charizard_mega_x` before `_mega`). */
@@ -225,7 +228,7 @@ object LegacyConverter {
      */
     fun convert(stack: ItemStack, gains: Gains, random: Random = Random.Default): ItemStack? {
         val data = CardDataManager.data
-        val mapping = data.legacy
+        val mapping = mappingForTest ?: data.legacy
         val id = BuiltInRegistries.ITEM.getKey(stack.item)
         val target = mapping.items[id] ?: return unmapped(stack, mapping, gains)
         // Whatever the item was, cards stored on it (an old binder, or a cabinet item made from a master album) are kept.
@@ -351,7 +354,7 @@ object LegacyConverter {
     /** An old card: a Pokémon card (or a custom card, by `custom_cards`). Null if its data can't be read. */
     fun card(stack: ItemStack, data: CardDataSet, random: Random = Random.Default): ItemStack? {
         val dyn = LegacyItems.cardData?.let { stack.get(it) } ?: return null
-        val mapping = data.legacy
+        val mapping = mappingForTest ?: data.legacy
         val pokemonId = dyn.get("pokemon_id").asString("")
         if (pokemonId.isEmpty()) return null
         mapping.customCards[pokemonId]?.let { return TrainerCardItem.create(it) }

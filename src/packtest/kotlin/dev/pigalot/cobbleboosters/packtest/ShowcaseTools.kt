@@ -29,6 +29,68 @@ import net.minecraft.world.level.block.Blocks
  */
 object ShowcaseTools {
     /**
+     * Rolls [count] of [booster] (no items given) and checks every form card against its form group's rarity bounds.
+     * Reports cards, species seen, form cards by group, and any card outside its bounds.
+     */
+    fun boosterRoll(booster: ResourceLocation, count: Int): String {
+        val data = CardDataManager.data
+        val def = data.boosters[booster] ?: return "cbtest boosterroll: no booster $booster"
+        val opener = dev.pigalot.cobbleboosters.booster.BoosterOpener(data, CardDataManager.roller, CardDataManager.economy.metaTrainerCards)
+        val groups = CardDataManager.economy.cardForms
+        val species = mutableSetOf<ResourceLocation>()
+        val forms = sortedMapOf<String, Int>()
+        val bad = mutableListOf<String>()
+        var cards = 0
+        repeat(count) {
+            for (pulled in opener.open(def, dev.pigalot.cobbleboosters.booster.SpeciesCatalog.all, kotlin.random.Random.Default)) {
+                val card = (pulled as? dev.pigalot.cobbleboosters.booster.PulledCard.Pokemon)?.card ?: continue
+                cards++
+                species += card.species
+                val form = card.form ?: continue
+                val group = groups.firstOrNull { form in it.forms }
+                forms.merge(group?.id ?: "none:$form", 1, Int::plus)
+                val order = data.raritiesById[card.rarity]?.order ?: -1
+                val min = group?.minRarity?.let { data.raritiesById[it]?.order } ?: Int.MIN_VALUE
+                if (order < min) bad += "${card.species.path}/$form@${card.rarity.path}"
+            }
+        }
+        return "cbtest boosterroll: booster=$booster packs=$count cards=$cards species=${species.size} forms=$forms out_of_bounds=${bad.take(10)}"
+    }
+
+    /** Every form id in the card form groups, and how many species have it (0: the id matches nothing). */
+    fun forms(): String {
+        val all = com.cobblemon.mod.common.api.pokemon.PokemonSpecies.implemented
+        val counts = CardDataManager.economy.cardForms.flatMap { g ->
+            g.forms.map { f -> "${g.id}:$f=${all.count { s -> s.forms.any { it.formOnlyShowdownId() == f } }}" }
+        }
+        return "cbtest forms: $counts"
+    }
+
+    /** A worn Netherite binder holding [trainer] in its first trainer slot (or nothing). */
+    fun wear(player: ServerPlayer, trainer: ResourceLocation?): String {
+        val slot = io.wispforest.accessories.api.AccessoriesCapability.get(
+            player
+        )!!.containers[dev.pigalot.cobbleboosters.effect.ActiveCardEffects.SLOT]!!.accessories
+        if (trainer == null) {
+            slot.setItem(0, ItemStack.EMPTY)
+        } else {
+            val card = dev.pigalot.cobbleboosters.card.TrainerCardItem.create(trainer) ?: return "cbtest wear: no trainer card $trainer"
+            val items = MutableList(dev.pigalot.cobbleboosters.binder.BinderMenu.STORAGE) { ItemStack.EMPTY }
+            items[dev.pigalot.cobbleboosters.binder.BinderMenu.TRAINER_START] = card
+            slot.setItem(
+                0,
+                ItemStack(ModItems.BINDER).also {
+                    it.set(ModComponents.BINDER_CONTENTS, net.minecraft.world.item.component.ItemContainerContents.fromItems(items))
+                    it.set(ModComponents.BINDER_TIER, "netherite")
+                },
+            )
+        }
+        dev.pigalot.cobbleboosters.effect.ActiveCardEffects.forgetTeams()
+        dev.pigalot.cobbleboosters.effect.ActiveCardEffects.update(player)
+        return "cbtest wear: ${player.scoreboardName} ${trainer ?: "nothing"}"
+    }
+
+    /**
      * Mega Showdown Dynamax in a real battle: [player] gets a Charizard, a Dynamax Band (in an accessory slot) and,
      * with [withCard], a worn binder holding the Power Spot card; a battle with a wild Pokémon starts. Read the
      * result with [dynamaxCheck] a few seconds later.
@@ -40,21 +102,7 @@ object ShowcaseTools {
         val accessories = io.wispforest.accessories.api.AccessoriesCapability.get(player)!!
         val band = ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(ResourceLocation.parse("mega_showdown:dynamax_band")))
         val equipped = accessories.attemptToEquipAccessory(band) != null
-        val slot = accessories.containers[dev.pigalot.cobbleboosters.effect.ActiveCardEffects.SLOT]!!.accessories
-        if (withCard) {
-            val items = MutableList(dev.pigalot.cobbleboosters.binder.BinderMenu.STORAGE) { ItemStack.EMPTY }
-            items[dev.pigalot.cobbleboosters.binder.BinderMenu.TRAINER_START] = dev.pigalot.cobbleboosters.card.TrainerCardItem.create(parseId("power_spot"))!!
-            slot.setItem(
-                0,
-                ItemStack(ModItems.BINDER).also {
-                    it.set(ModComponents.BINDER_CONTENTS, net.minecraft.world.item.component.ItemContainerContents.fromItems(items))
-                    it.set(ModComponents.BINDER_TIER, "netherite")
-                },
-            )
-        } else {
-            slot.setItem(0, ItemStack.EMPTY)
-        }
-        dev.pigalot.cobbleboosters.effect.ActiveCardEffects.update(player)
+        wear(player, if (withCard) parseId("power_spot") else null)
         val wild = com.cobblemon.mod.common.api.pokemon.PokemonProperties.parse("rattata level=5").createEntity(player.serverLevel())
         wild.moveTo(player.x + 2, player.y, player.z, 0f, 0f)
         player.serverLevel().addFreshEntity(wild)

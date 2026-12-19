@@ -8,6 +8,7 @@ import dev.pigalot.cobbleboosters.card.CardData
 import dev.pigalot.cobbleboosters.card.CardStatus
 import dev.pigalot.cobbleboosters.card.TrainerCardData
 import dev.pigalot.cobbleboosters.collection.TeamLookup
+import dev.pigalot.cobbleboosters.collection.TeamRef
 import dev.pigalot.cobbleboosters.config.ModConfig
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDataSet
@@ -76,7 +77,10 @@ object ActiveCardEffects {
 
     fun register() {
         // Potion tracking holds server tick numbers, which mean nothing to the next server (a new singleplayer world).
-        ServerLifecycleEvents.SERVER_STOPPED.register { applied.clear() }
+        ServerLifecycleEvents.SERVER_STOPPED.register {
+            applied.clear()
+            teamCache.clear()
+        }
         // A respawned player has no effects; that isn't "gone early", so they come back at once (a running wait stays).
         ServerPlayerEvents.AFTER_RESPAWN.register { _, player, alive -> if (!alive) applied[player.uuid]?.at?.clear() }
         // Each player on their own tick of the second (TickSpread), not everyone on one tick.
@@ -159,9 +163,9 @@ object ActiveCardEffects {
         val config = ModConfig.current.teamBadges
         if (!config.enabled) return emptyList()
         val team = TeamLookup.teamOf(player.uuid) ?: return emptyList()
-        val shared = team.members.asSequence().filter { it != player.uuid }.mapNotNull { player.server.playerList.getPlayer(it) }
-            .filter { !config.sameDimension || it.level() === player.level() }
-            .flatMap { badgesWorn(it) }
+        val worn = wornByTeam(player, team)
+        val shared = worn.asSequence().filter { (mate, _) -> mate !== player && (!config.sameDimension || mate.level() === player.level()) }
+            .flatMap { it.second }
             // One per badge (the best, as in the binder), so copies can't add up.
             .groupBy { it.trainer }.values.map { same -> same.maxBy { c -> c.effects.sumOf { abs(it.value) } } }
             .sortedByDescending { c -> c.effects.sumOf { abs(it.value) } }
@@ -169,6 +173,25 @@ object ActiveCardEffects {
     }
 
     private val badgeCache = WeakHashMap<ServerPlayer, Pair<BinderKey?, List<TrainerCardData>>>()
+
+    private class TeamBadges(val tick: Int, val members: Set<UUID>, val worn: List<Pair<ServerPlayer, List<TrainerCardData>>>)
+
+    /** Each team's online members and the badges they wear, looked up at most once a second per team. */
+    private val teamCache = HashMap<UUID, TeamBadges>()
+
+    private fun wornByTeam(player: ServerPlayer, team: TeamRef): List<Pair<ServerPlayer, List<TrainerCardData>>> {
+        val now = player.server.tickCount
+        teamCache[team.id]?.let { if (now - it.tick in 0 until INTERVAL_TICKS && it.members == team.members) return it.worn }
+        val worn = team.members.mapNotNull { player.server.playerList.getPlayer(it) }.map { it to badgesWorn(it) }.filter { it.second.isNotEmpty() }
+        if (teamCache.size > MAX_TEAMS_CACHED) teamCache.clear()
+        teamCache[team.id] = TeamBadges(now, team.members, worn)
+        return worn
+    }
+
+    private const val MAX_TEAMS_CACHED = 256
+
+    /** Forgets the team badge lookups (game tests change binders within one tick). */
+    fun forgetTeams() = teamCache.clear()
 
     /**
      * The team badges [player] wears, as teammates get them: without curse effects (a badge's curse stays with its

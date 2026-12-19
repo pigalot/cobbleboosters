@@ -207,6 +207,7 @@ object LegacyTools {
             val level = player.serverLevel()
             notes += "placed@${at.x},${at.z}=${BuiltInRegistries.BLOCK.getKey(level.getBlockState(at).block)}"
             (level.getBlockEntity(at) as? Container)?.let { box -> for (i in 0 until box.containerSize) count(box.getItem(i), "block@${at.x},${at.z}") }
+            (level.getBlockEntity(at) as? dev.pigalot.cobbleboosters.display.CardDisplayBlockEntity)?.let { count(it.card, "block@${at.x},${at.z}") }
         }
         val collection = CollectionStore.get(player.server).list(player.uuid, false).sumOf { if (BinderMenu.isCard(it)) it.count else 0 }
         val dust = CollectionStore.get(player.server).wallet(player.uuid).dust
