@@ -37,7 +37,7 @@ object PackBot : ClientModInitializer {
     private val seconds = System.getProperty("cbbot.seconds", "120").toInt()
     private val out = System.getProperty("cbbot.out")?.let(::File)
 
-    private enum class Step { WORLD, BINDER, OPEN, TAB, RUN, SETTLE, DONE }
+    private enum class Step { WORLD, BINDER, OPEN, TAB, RUN, SETTLE, SHOWCASE, DONE }
 
     private var step = Step.WORLD
     private var ticks = 0
@@ -73,7 +73,16 @@ object PackBot : ClientModInitializer {
         stepTicks++
         val player = mc.player
         when (step) {
-            Step.WORLD -> if (player != null && mc.level != null && stepTicks > 40) go(Step.BINDER)
+            Step.WORLD -> if (player != null && mc.level != null && stepTicks > 40) go(if (role == "showcase") Step.SHOWCASE else Step.BINDER)
+            // Showcase: the server puts cards in front of the player; after [seconds], a screenshot and done.
+            Step.SHOWCASE -> if (stepTicks == seconds * 20 - 40) {
+                // No HUD or toasts over the cards.
+                mc.options.hideGui = true
+                mc.toasts.clear()
+            } else if (stepTicks >= seconds * 20) {
+                Screenshot.grab(mc.gameDirectory, "packbot_showcase.png", mc.mainRenderTarget) {}
+                finish(mc)
+            }
             Step.BINDER -> {
                 if (player == null) return
                 if (player.mainHandItem.`is`(ModItems.BINDER)) {

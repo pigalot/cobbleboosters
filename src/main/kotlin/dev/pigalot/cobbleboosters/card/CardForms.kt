@@ -4,6 +4,7 @@ import com.cobblemon.mod.common.api.pokemon.PokemonSpecies
 import com.cobblemon.mod.common.pokemon.FormData
 import com.google.gson.JsonObject
 import dev.pigalot.cobbleboosters.data.parseId
+import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
 
@@ -25,11 +26,27 @@ object CardForms {
     /** A form id as Showdown writes it: lower case letters and digits only (null for none). */
     fun normalize(form: String?): String? = form?.lowercase()?.filter { it in 'a'..'z' || it in '0'..'9' }?.ifEmpty { null }
 
-    /** Parses `card_forms`: group name to `{ "forms": [...], "chance", "min_rarity", "max_rarity", "effect_multiplier" }`. */
-    fun parse(o: JsonObject?, rarities: Set<ResourceLocation>, errors: MutableList<String>): List<CardFormGroup> =
+    /** Whether a mod is installed; false where there is no Fabric Loader (unit tests). */
+    private fun installed(mod: String): Boolean = runCatching { FabricLoader.getInstance().isModLoaded(mod) }.getOrDefault(false)
+
+    /**
+     * Parses `card_forms`: group name to `{ "forms": [...], "chance", "min_rarity", "max_rarity", "effect_multiplier",
+     * "requires" }`. A group whose `requires` (a mod id, or a list that must all be installed) isn't met is left out
+     * quietly, so it can ship on for packs with that mod (Mega Showdown's Mega and Gigantamax models).
+     */
+    fun parse(
+        o: JsonObject?,
+        rarities: Set<ResourceLocation>,
+        errors: MutableList<String>,
+        modLoaded: (String) -> Boolean = ::installed,
+    ): List<CardFormGroup> =
         o?.entrySet()?.mapNotNull { (name, v) ->
             try {
                 val g = v.asJsonObject
+                g.get("requires")?.let { req ->
+                    val mods = if (req.isJsonArray) req.asJsonArray.map { it.asString } else listOf(req.asString)
+                    if (!mods.all(modLoaded)) return@mapNotNull null
+                }
                 fun rarity(key: String) = g.get(key)?.asString?.let(::parseId)?.also { require(it in rarities) { "$key: unknown rarity $it" } }
                 val forms = g.getAsJsonArray("forms")?.mapNotNull { normalize(it.asString) }?.toSet()
                     ?: throw IllegalArgumentException("missing \"forms\"")

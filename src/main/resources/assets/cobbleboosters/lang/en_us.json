@@ -457,5 +457,11 @@
   "cobbleboosters.effect.cobbleboosters.curse_fall_damage": "%s Fall Damage",
   "cobbleboosters.effect.cobbleboosters.curse_heavy": "%s Gravity",
   "tooltip.cobbleboosters.card.team_badge": "Active while the binder is worn, for you and your online team",
-  "cobbleboosters.trainer_category.team_badge": "Team Badge"
+  "cobbleboosters.trainer_category.team_badge": "Team Badge",
+  "cobbleboosters.form.megaz": "Mega %s Z",
+  "cobbleboosters.form.mmega": "Mega %s",
+  "cobbleboosters.form.fmega": "Mega %s",
+  "cobbleboosters.form.primal": "Primal %s",
+  "cobbleboosters.form.lowkeygmax": "Gigantamax %s",
+  "cobbleboosters.form.eternamax": "Eternamax %s"
 }

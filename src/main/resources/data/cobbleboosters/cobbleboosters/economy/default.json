@@ -122,10 +122,18 @@
       "effect_multiplier": 1.2
     },
     "mega": {
-      "forms": ["mega", "megax", "megay"],
-      "chance": 0,
+      "forms": ["mega", "megax", "megay", "megaz", "mmega", "fmega", "primal"],
+      "chance": 0.16,
       "min_rarity": "rare",
-      "effect_multiplier": 1.2
+      "effect_multiplier": 1.2,
+      "requires": "mega_showdown"
+    },
+    "gigantamax": {
+      "forms": ["gmax", "lowkeygmax", "eternamax"],
+      "chance": 0.08,
+      "min_rarity": "double_rare",
+      "effect_multiplier": 1.3,
+      "requires": "mega_showdown"
     }
   },
   "auto_dust_duplicates": {

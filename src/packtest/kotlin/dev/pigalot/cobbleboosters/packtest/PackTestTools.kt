@@ -111,6 +111,16 @@ object PackTestTools : ModInitializer {
                     )
                     .then(players("handbinder", "gave a binder to") { if (hasMod) BinderTools.handBinder(it) })
                     .then(
+                        literal("showcase").then(
+                            argument("target", EntityArgument.player()).executes { ctx ->
+                                if (!needsMod(ctx)) return@executes 0
+                                val text = ShowcaseTools.showcase(EntityArgument.getPlayer(ctx, "target"))
+                                ctx.source.sendSuccess({ Component.literal(text) }, false)
+                                1
+                            },
+                        ),
+                    )
+                    .then(
                         literal("legacyfill").then(
                             argument("target", EntityArgument.player()).then(
                                 argument("pos", BlockPosArgument.blockPos()).executes { ctx ->
