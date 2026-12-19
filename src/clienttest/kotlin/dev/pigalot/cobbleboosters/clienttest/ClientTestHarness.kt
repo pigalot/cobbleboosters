@@ -144,6 +144,8 @@ object ClientTestHarness : ClientModInitializer {
         }
     }
 
+    private const val PERF_MANY = 250
+
     private var perfBase: BlockPos = BlockPos.ZERO
     private var perfFrames = 0
     private var perfStart = 0L
@@ -1184,9 +1186,9 @@ object ClientTestHarness : ClientModInitializer {
             shot(mc, "40_card_displays")
             true
         }
-        // More distinct cards on screen than the baked-face atlas holds (207): faces are replaced while on screen
-        // and drawn live meanwhile; it must stay correct and not fall apart.
-        step("place 250 distinct displays", 5) { mc ->
+        // More distinct cards on screen than the baked-face atlas holds (276): faces on screen aren't replaced, the
+        // rest are drawn live; it must not thrash (baking and evicting without end).
+        step("place many distinct displays", 5) { mc ->
             onServer(mc) { player ->
                 val level = player.serverLevel()
                 val species = listOf("pikachu", "charizard", "bulbasaur", "squirtle", "eevee", "gengar", "lucario", "snorlax", "mew", "dragonite")
@@ -1202,10 +1204,19 @@ object ClientTestHarness : ClientModInitializer {
                         for (y in 0..8) level.setBlock(perfBase.offset(x, y, z), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3)
                     }
                 }
-                for (i in 0 until 250) {
+                for (i in 0 until PERF_MANY) {
                     val pos = perfBase.offset(i % 25 - 12, 0, -2 - i / 25)
                     level.setBlock(pos, dev.pigalot.cobbleboosters.registry.ModBlocks.DISPLAY.defaultBlockState(), 3)
-                    (level.getBlockEntity(pos) as dev.pigalot.cobbleboosters.display.CardDisplayBlockEntity).put(card(species[i % species.size], "rare"))
+                    // Distinct for sure: each card's luck value is its index.
+                    val distinct = card(species[i % species.size], "rare").also { c ->
+                        c.set(
+                            dev.pigalot.cobbleboosters.registry.ModComponents.CARD,
+                            c.get(dev.pigalot.cobbleboosters.registry.ModComponents.CARD)!!.copy(
+                                effects = listOf(dev.pigalot.cobbleboosters.card.CardEffect(dev.pigalot.cobbleboosters.data.parseId("luck"), 0.001 * (i + 1))),
+                            ),
+                        )
+                    }
+                    (level.getBlockEntity(pos) as dev.pigalot.cobbleboosters.display.CardDisplayBlockEntity).put(distinct)
                 }
                 // Hovering above and behind the grid, looking down at all of it.
                 player.abilities.mayfly = true
@@ -1215,16 +1226,31 @@ object ClientTestHarness : ClientModInitializer {
             }
             true
         }
-        perfMeasure("250 distinct card displays")
-        step("shot 250 displays", 5) { mc ->
+        perfMeasure("$PERF_MANY distinct card displays")
+        // The atlas full of faces on screen (held to 40 here): the rest are drawn live and baking settles, rather
+        // than evicting faces still on screen and baking them again without end.
+        step("limit the atlas", 0) { _ ->
+            dev.pigalot.cobbleboosters.client.card.CardFaceBaker.faceLimitForTest = 40
+            dev.pigalot.cobbleboosters.client.card.CardFaceBaker.clear()
+            true
+        }
+        perfMeasure("$PERF_MANY cards, atlas held to 40")
+        step("check no thrash", 0) { _ ->
+            val baker = dev.pigalot.cobbleboosters.client.card.CardFaceBaker
+            if (baker.noSlot == 0) results += "FAIL a full atlas never ran out of slots"
+            if (baker.baked > 40) results += "FAIL baked faces thrash: ${baker.baked} bakes in 5 s with the atlas full"
+            baker.faceLimitForTest = null
+            true
+        }
+        step("shot many displays", 5) { mc ->
             shot(mc, "41_card_displays_250")
             true
         }
-        // The same scene with the cards taken out: what the 250 cards themselves cost.
-        step("empty the 250 displays", 5) { mc ->
+        // The same scene with the cards taken out: what the cards themselves cost.
+        step("empty the displays", 5) { mc ->
             onServer(mc) { player ->
                 val level = player.serverLevel()
-                for (i in 0 until 250) {
+                for (i in 0 until PERF_MANY) {
                     (
                         level.getBlockEntity(
                             perfBase.offset(i % 25 - 12, 0, -2 - i / 25)
@@ -1234,7 +1260,7 @@ object ClientTestHarness : ClientModInitializer {
             }
             true
         }
-        perfMeasure("250 empty displays")
+        perfMeasure("$PERF_MANY empty displays")
         step("perf done", 5) { mc ->
             mc.options.hideGui = false
             true

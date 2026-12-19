@@ -60,6 +60,9 @@ object CardFaceBaker {
     var noSlot = 0
     var failedBakes = 0
 
+    /** Client test: fewer faces than the atlas holds, to reach the "atlas full" path without hundreds of cards. */
+    var faceLimitForTest: Int? = null
+
     /** For the client test: faces held, and how many were drawn in the last [IN_USE_MS]. */
     fun usage(): String {
         val now = System.currentTimeMillis()
@@ -76,6 +79,9 @@ object CardFaceBaker {
 
     /** Keys that couldn't be baked, with when. */
     private val failed = HashMap<Key, Long>()
+
+    /** Keys waiting for a slot (all in use), with when; kept small: entries older than [IN_USE_MS] are dropped. */
+    private val deferred = HashMap<Key, Long>()
 
     /** Faces bake through their own buffers, so a bake that throws can't leave vertices in the game's. */
     private val buffers by lazy { MultiBufferSource.immediate(com.mojang.blaze3d.vertex.ByteBufferBuilder(1 shl 20)) }
@@ -106,7 +112,8 @@ object CardFaceBaker {
         if (slot == null) {
             missed++
             val failedAt = failed[key]
-            if (failedAt == null || now - failedAt > RETRY_MS) queue += key
+            val deferredAt = deferred[key]
+            if ((failedAt == null || now - failedAt > RETRY_MS) && (deferredAt == null || now - deferredAt > IN_USE_MS)) queue += key
             return false
         }
         playerArtBakedAt[key]?.let { if (now - it > PLAYER_ART_MS) queue += key }
@@ -141,6 +148,7 @@ object CardFaceBaker {
             freeSlots.clear()
             queue.clear()
             failed.clear()
+            deferred.clear()
             playerArtBakedAt.clear()
             lastDrawn.clear()
         }
@@ -162,9 +170,10 @@ object CardFaceBaker {
      * (null: everything baked is in use, so this card is drawn live instead of thrashing the atlas).
      */
     private fun takeSlot(now: Long): Slot? {
-        freeSlots.removeFirstOrNull()?.let { return it }
+        val limited = faceLimitForTest?.let { faces.size >= it } == true
+        if (!limited) freeSlots.removeFirstOrNull()?.let { return it }
         val next = pages.indexOfFirst { it == null }
-        if (next >= 0) {
+        if (next >= 0 && !limited) {
             page(next)
             return freeSlots.removeFirst()
         }
@@ -177,6 +186,10 @@ object CardFaceBaker {
     }
 
     private fun bakeQueued() {
+        if (deferred.isNotEmpty()) {
+            val now = System.currentTimeMillis()
+            deferred.values.removeIf { now - it > IN_USE_MS }
+        }
         if (queue.isEmpty()) return
         val next = queue.take(BAKES_PER_TICK)
         queue.removeAll(next.toSet())
@@ -188,7 +201,7 @@ object CardFaceBaker {
             val slot = faces[key] ?: takeSlot(now) ?: run {
                 // No slot to spare: try this one again later, drawn live meanwhile.
                 noSlot++
-                failed[key] = now - RETRY_MS + IN_USE_MS
+                deferred[key] = now
                 null
             } ?: continue
             val ok = try {
@@ -201,10 +214,12 @@ object CardFaceBaker {
                 baked++
                 faces[key] = slot
                 failed.remove(key)
+                deferred.remove(key)
                 if (CardRenderer.playerArtDrawn) playerArtBakedAt[key] = now else playerArtBakedAt.remove(key)
             } else {
                 faces.remove(key)
                 playerArtBakedAt.remove(key)
+                lastDrawn.remove(key)
                 freeSlots.addFirst(slot)
                 failedBakes++
                 failed[key] = now

@@ -712,12 +712,17 @@ class CobbleBoostersGameTests : FabricGameTest {
         val team = TeamRef(UUID.randomUUID(), "squad", setOf(wearer.uuid, mate.uuid))
         TeamLookup.override = { id -> team.takeIf { id in it.members } }
         val speed = parseId("movement_speed")
-        wear(wearer, binderWith(emptyList(), listOf(trainer("explorer_badge", "movement_speed" to 0.025))))
-        wear(mate, binderWith(emptyList(), emptyList()))
-        ActiveCardEffects.forgetTeams()
-        ActiveCardEffects.update(mate)
-        helper.near(0.025, ActiveCardEffects.totals(mate)[speed] ?: 0.0, "the teammate gets the badge")
-        wear(wearer, binderWith(emptyList(), emptyList()))
+        try {
+            wear(wearer, binderWith(emptyList(), listOf(trainer("explorer_badge", "movement_speed" to 0.025))))
+            wear(mate, binderWith(emptyList(), emptyList()))
+            ActiveCardEffects.forgetTeams()
+            ActiveCardEffects.update(mate)
+            helper.near(0.025, ActiveCardEffects.totals(mate)[speed] ?: 0.0, "the teammate gets the badge")
+            wear(wearer, binderWith(emptyList(), emptyList()))
+        } catch (e: Throwable) {
+            TeamLookup.override = null
+            throw e
+        }
         helper.runAfterDelay(25) {
             try {
                 ActiveCardEffects.update(mate)

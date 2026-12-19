@@ -82,6 +82,8 @@ object ActiveCardEffects {
             teamCache.clear()
         }
         // A respawned player has no effects; that isn't "gone early", so they come back at once (a running wait stays).
+        // A player who leaves isn't kept in the team lookups.
+        net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register { _, _ -> teamCache.clear() }
         ServerPlayerEvents.AFTER_RESPAWN.register { _, player, alive -> if (!alive) applied[player.uuid]?.at?.clear() }
         // Each player on their own tick of the second (TickSpread), not everyone on one tick.
         ServerTickEvents.END_SERVER_TICK.register { server ->
@@ -164,7 +166,7 @@ object ActiveCardEffects {
         if (!config.enabled) return emptyList()
         val team = TeamLookup.teamOf(player.uuid) ?: return emptyList()
         val worn = wornByTeam(player, team)
-        val shared = worn.asSequence().filter { (mate, _) -> mate !== player && (!config.sameDimension || mate.level() === player.level()) }
+        val shared = worn.asSequence().filter { (mate, _) -> mate.uuid != player.uuid && (!config.sameDimension || mate.level() === player.level()) }
             .flatMap { it.second }
             // One per badge (the best, as in the binder), so copies can't add up.
             .groupBy { it.trainer }.values.map { same -> same.maxBy { c -> c.effects.sumOf { abs(it.value) } } }
