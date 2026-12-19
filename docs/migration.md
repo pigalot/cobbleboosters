@@ -38,7 +38,7 @@ Placed blocks are kept too. When a chunk with an old block loads, the block is s
 
 A Card Restorer's stored dust is kept as old dust items in its barrel. Until it is swapped, an old block can't be broken or blown up. One holding an item that can't be read (from another removed mod) is left as it is, with a warning in the log. Old cards in a barrel convert when a player opens it, like any container. A cabinet holds up to 12,000 cards, more than a barrel: big contents go into old Master Albums in the barrel, which convert to binders and the opener's collection. Nothing is dropped on the ground, where it could despawn.
 
-Items with no mapping (Card Dex, Instant Dex, frames, Champion Ribbon, Grading Station Bypass, holo projectors, structure disks) stay as "Old ..." items with their data; a later mapping can still convert them.
+Items with no mapping (Card Dex, Instant Dex, frames, Champion Ribbon, Grading Station Bypass, holo projectors, structure disks) stay as "Old ..." items with their data by default; a later mapping can still convert them. To clear them out instead, set `unmapped_items` (below) to pay a fixed amount of dust for each, or to remove them. Cards stored on such an item are kept either way.
 
 Not converted:
 
@@ -74,6 +74,7 @@ Keep a backup of the world before switching.
   "custom_cards": { "custom_my_card": "my_trainer_card" },
   "unmapped_custom_cards": "dust",
   "blocks": { "cobblemon-cards:card_cabinet": "cobbleboosters:card_cabinet", "cobblemon-cards:holo_projector": null },
+  "unmapped_items": { "action": "dust", "dust": 5 },
   "forms": { "alolan": "alola", "mega_x": "megax" },
   "holo_finish": "cobbleboosters:holo",
   "fill_effects": true
@@ -90,6 +91,7 @@ Keep a backup of the world before switching.
 | `custom_cards` | An old custom card id (`custom_...`) to a trainer card. |
 | `unmapped_custom_cards` | What an old custom card that `custom_cards` doesn't map becomes: `dust` (the default) or `keep` (it stays an "Old Card", for a later mapping). |
 | `blocks` | An old placed block to one of ours (see above); `null` or unlisted: a barrel with its contents and its old item. |
+| `unmapped_items` | What happens to old items `items` doesn't map: `{"action": "keep"}` (the default: they stay "Old" items), `{"action": "dust", "dust": 5}` (each pays that much dust into the balance of the player who has it) or `{"action": "remove"}`. One item can also be mapped to `{"remove": true}`. |
 | `forms` | Old card id suffixes to Cobblemon forms, added to the defaults: `alolan`, `galarian`, `hisuian`, `paldean`, `paldean_combat`, `paldean_blaze`, `paldean_aqua`, `mega`, `mega_x`, `mega_y`. |
 | `holo_finish` | The finish an old card with any holo effect gets; `null` for none. |
 | `fill_effects` | Whether a converted card gets effects rolled to reach its rarity's number (true), or keeps only its mapped stats. |

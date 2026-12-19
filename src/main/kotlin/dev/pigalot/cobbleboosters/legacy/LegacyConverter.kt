@@ -227,7 +227,7 @@ object LegacyConverter {
         val data = CardDataManager.data
         val mapping = data.legacy
         val id = BuiltInRegistries.ITEM.getKey(stack.item)
-        val target = mapping.items[id] ?: return null
+        val target = mapping.items[id] ?: return unmapped(stack, mapping, gains)
         // Whatever the item was, cards stored on it (an old binder, or a cabinet item made from a master album) are kept.
         val contents = if (target is LegacyMapping.Target.Binder) emptyList() else (1..stack.count).flatMap { oldContents(stack, gains, random) }
         val out: ItemStack = when (target) {
@@ -244,6 +244,7 @@ object LegacyConverter {
             }
             is LegacyMapping.Target.MetaCard -> TrainerCardItem.create(target.card, CustomCardKind.META)?.let { split(it.copyWithCount(stack.count), gains) }
                 ?: return null
+            LegacyMapping.Target.Remove -> ItemStack.EMPTY
             is LegacyMapping.Target.Dust -> {
                 gains.dust += target.amount.toLong() * stack.count
                 ItemStack.EMPTY
@@ -256,6 +257,14 @@ object LegacyConverter {
         }
         gains.items += contents
         return out
+    }
+
+    /** An old item `items` doesn't map: kept (null), or removed and paid by `unmapped_items`. Cards inside it are kept. */
+    private fun unmapped(stack: ItemStack, mapping: LegacyMapping, gains: Gains): ItemStack? {
+        val dust = mapping.unmappedDust ?: return null
+        gains.dust += dust.toLong() * stack.count
+        gains.items += oldContents(stack, gains, Random.Default)
+        return ItemStack.EMPTY
     }
 
     /** [make] for each item of a stack of one-of-a-kind items (old stand-ins could stack): the first kept, the rest to [gains]. */

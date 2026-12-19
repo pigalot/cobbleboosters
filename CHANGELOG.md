@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Old Cobblemon Cards items with no mapping (frames, Champion Ribbon, Instant Dex and others) can be cleared: legacy data `unmapped_items` pays dust for each or removes them (default: kept); one item can be mapped to `{"remove": true}`.
 - Card Dex: every species a player has had a card of, credited from what they already own on joining.
 - Statistics (boosters opened, God Packs, cards pulled, card drops, dusted, graded, crafted, Card Dex size) and a CobbleBoosters advancement tab, with a `cobbleboosters:card` trigger for pack-made goals. FTB Quests' Stat and Advancement tasks use them with no extra setup (see docs/progress.md).
 - Power Spot (Mega Showdown, optional): the `power_spot` effect lets the wearer Dynamax anywhere, as if a Power Spot block were near. Ships on the Power Spot trainer card and the Wild Area Badge team badge (for the whole online team).

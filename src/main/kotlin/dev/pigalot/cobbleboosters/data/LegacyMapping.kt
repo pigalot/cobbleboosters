@@ -30,6 +30,8 @@ data class LegacyMapping(
     val customCardsToDust: Boolean = true,
     /** Old placed blocks to ours (a block that held items becomes a barrel with them and this block's item). */
     val blocks: Map<ResourceLocation, ResourceLocation> = emptyMap(),
+    /** Old items with no `items` entry: kept as "Old" items (null), or each paid as this much dust (0: just removed). */
+    val unmappedDust: Int? = null,
 ) {
     sealed interface Target {
         data class Item(val item: ResourceLocation, val count: Int) : Target
@@ -45,6 +47,9 @@ data class LegacyMapping(
 
         /** An old Cards Plus pack (its pack id picks the booster from `packs`). */
         data class Pack(val fallback: ResourceLocation?) : Target
+
+        /** Taken away with nothing in return. */
+        data object Remove : Target
     }
 
     val isEmpty get() = items.isEmpty()
@@ -76,6 +81,7 @@ data class LegacyMapping(
             var holo: ResourceLocation? = null
             var fill = true
             var customDust = true
+            var unmappedDust: Int? = null
             val blocks = linkedMapOf<ResourceLocation, ResourceLocation>()
             for ((file, o) in files) {
                 try {
@@ -103,12 +109,13 @@ data class LegacyMapping(
                                     },
                                 )
                                 t.has("dust") -> Target.Dust(t.get("dust").asInt.coerceAtLeast(0))
+                                t.get("remove")?.asBoolean == true -> Target.Remove
                                 t.has("card") -> Target.Card
                                 t.has("item") -> Target.Item(
                                     parseId(t.get("item").asString).also { item -> if (!itemExists(item)) return@forEach bad("items.$k: unknown item $item") },
                                     (t.get("count")?.asInt ?: 1).coerceIn(1, 64),
                                 )
-                                else -> return@forEach bad("items.$k: needs one of item, booster, pack, meta_card, binder, dust, card")
+                                else -> return@forEach bad("items.$k: needs one of item, booster, pack, meta_card, binder, dust, card, remove")
                             }
                         } catch (e: Exception) {
                             bad("items.$k: ${e.message}")
@@ -140,6 +147,14 @@ data class LegacyMapping(
                             else -> customDust.also { bad("unmapped_custom_cards: \"$v\" isn't dust or keep") }
                         }
                     }
+                    o.getAsJsonObject("unmapped_items")?.let { u ->
+                        unmappedDust = when (val action = u.get("action")?.asString ?: "keep") {
+                            "keep" -> null
+                            "remove" -> 0
+                            "dust" -> (u.get("dust")?.asInt ?: 0).also { if (it < 0) bad("unmapped_items.dust: must be 0 or more") }.coerceAtLeast(0)
+                            else -> unmappedDust.also { bad("unmapped_items.action: \"$action\" isn't keep, dust or remove") }
+                        }
+                    }
                     each("blocks") { k, v ->
                         val old = ResourceLocation.tryParse(k) ?: return@each bad("blocks: bad id $k")
                         // null: no block of ours (it becomes a barrel with its contents and its old item).
@@ -154,7 +169,7 @@ data class LegacyMapping(
                     errors += "legacy $file: ${e.message}"
                 }
             }
-            return LegacyMapping(items, rarities, stats, buffs, packs, customCards, forms, holo, fill, customDust, blocks)
+            return LegacyMapping(items, rarities, stats, buffs, packs, customCards, forms, holo, fill, customDust, blocks, unmappedDust)
         }
     }
 }
