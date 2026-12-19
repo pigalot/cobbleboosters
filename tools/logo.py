@@ -14,17 +14,18 @@ def lerp(a, b, t):
     return tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(len(a)))
 
 
-def draw():
+def draw(tile=True):
     im = Image.new("RGBA", (N, N), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    # Background: a rounded tile, deep blue at the top to purple at the bottom.
-    for y in range(N):
-        c = lerp((34, 52, 120), (92, 38, 118), y / (N - 1))
-        d.line([(0, y), (N - 1, y)], fill=c + (255,))
-    mask = Image.new("L", (N, N), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([0, 0, N - 1, N - 1], radius=10, fill=255)
-    im.putalpha(mask)
-    d = ImageDraw.Draw(im)
+    if tile:
+        # Background: a rounded tile, deep blue at the top to purple at the bottom.
+        for y in range(N):
+            c = lerp((34, 52, 120), (92, 38, 118), y / (N - 1))
+            d.line([(0, y), (N - 1, y)], fill=c + (255,))
+        mask = Image.new("L", (N, N), 0)
+        ImageDraw.Draw(mask).rounded_rectangle([0, 0, N - 1, N - 1], radius=10, fill=255)
+        im.putalpha(mask)
+        d = ImageDraw.Draw(im)
     # A soft glow behind the cards.
     glow = Image.new("RGBA", (N, N), (0, 0, 0, 0))
     gd = ImageDraw.Draw(glow)
@@ -50,7 +51,9 @@ def draw():
                 for t in (0, 1):
                     xx, yy = x + 4 + i + t, y + 16 - i
                     if x + 3 <= xx <= x + w - 4 and y + 6 <= yy <= y + 16:
-                        d.point((xx, yy), fill=(255, 255, 255, 120))
+                        # Brighten what is there (not replace it), so the art shows through.
+                        r, g, b, alpha = d._image.getpixel((xx, yy))
+                        d.point((xx, yy), fill=lerp((r, g, b), (255, 255, 255), 0.5) + (alpha,))
         if emblem:
             emblem(x + w // 2 - 1, y + 11, d)
 
@@ -83,9 +86,48 @@ def draw():
     d.polygon([(cx, cy - 7), (cx + 2, cy - 2), (cx + 7, cy), (cx + 2, cy + 2), (cx, cy + 7), (cx - 2, cy + 2), (cx - 7, cy), (cx - 2, cy - 2)],
               fill=(255, 252, 235), outline=(150, 30, 50))
     # Sparkles.
-    for sx, sy, s in ((6, 8, 2), (56, 6, 2), (55, 30, 1), (8, 30, 1), (46, 2, 1), (4, 50, 1), (58, 50, 2)):
+    sparkles = ((6, 8, 2), (56, 6, 2), (55, 30, 1), (8, 30, 1), (46, 2, 1), (4, 50, 1), (58, 50, 2)) if tile else ((58, 8, 2), (60, 30, 1), (50, 2, 1))
+    for sx, sy, s in sparkles:
         d.line([(sx - s, sy), (sx + s, sy)], fill=(255, 255, 230))
         d.line([(sx, sy - s), (sx, sy + s)], fill=(255, 255, 230))
+    return im
+
+
+# 3 x 5 pixel letters for the ribbon.
+FONT = {"M": ["101", "111", "111", "101", "101"], "O": ["111", "101", "101", "101", "111"], "D": ["110", "101", "101", "101", "110"]}
+
+
+def addon_badge():
+    """The usual Cobblemon add-on badge: dark checkered tile, a red ribbon down the left reading MOD, a ball at the
+    bottom left; our art in the middle. 72 x 72."""
+    size = 72
+    im = Image.new("RGBA", (size, size), (0, 0, 0, 255))
+    d = ImageDraw.Draw(im)
+    for y in range(size):
+        for x in range(size):
+            d.point((x, y), fill=(30, 30, 34) if (x // 4 + y // 4) % 2 else (22, 22, 26))
+    art = draw(tile=False)
+    im.alpha_composite(art, (8, 2))
+    d = ImageDraw.Draw(im)
+    # Ribbon: red, darker edge, ends in a notch above the ball.
+    d.rectangle([2, 0, 8, 54], fill=(200, 30, 45))
+    d.line([(8, 0), (8, 54)], fill=(130, 15, 30))
+    # "MOD" reading upwards: drawn across, then turned a quarter.
+    word = Image.new("RGBA", (11, 5), (0, 0, 0, 0))
+    wd = ImageDraw.Draw(word)
+    for i, ch in enumerate("MOD"):
+        for r, row in enumerate(FONT[ch]):
+            for c, bit in enumerate(row):
+                if bit == "1":
+                    wd.point((i * 4 + c, r), fill=(255, 255, 255, 255))
+    im.alpha_composite(word.rotate(90, expand=True), (3, 4))
+    d = ImageDraw.Draw(im)
+    # The ball, bottom left, a little over the ribbon's end.
+    cx, cy, r = 8, 61, 7
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(245, 245, 245), outline=(20, 20, 24))
+    d.pieslice([cx - r, cy - r, cx + r, cy + r], 180, 360, fill=(220, 40, 50), outline=(20, 20, 24))
+    d.line([(cx - r, cy), (cx + r, cy)], fill=(20, 20, 24))
+    d.ellipse([cx - 2, cy - 2, cx + 2, cy + 2], fill=(245, 245, 245), outline=(20, 20, 24))
     return im
 
 
@@ -93,10 +135,11 @@ def main():
     im = draw()
     out = ROOT / "branding"
     out.mkdir(exist_ok=True)
-    im.resize((512, 512), Image.NEAREST).save(out / "logo.png")
+    im.resize((512, 512), Image.NEAREST).save(out / "logo_plain.png")
+    addon_badge().resize((504, 504), Image.NEAREST).save(out / "logo.png")
     icon = ROOT / "src/main/resources/assets/cobbleboosters/icon.png"
     im.resize((128, 128), Image.NEAREST).save(icon)
-    print("wrote", out / "logo.png", "and", icon)
+    print("wrote", out / "logo.png", out / "logo_plain.png", "and", icon)
 
 
 if __name__ == "__main__":
