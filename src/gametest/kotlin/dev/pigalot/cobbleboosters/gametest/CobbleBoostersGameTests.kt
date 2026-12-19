@@ -54,6 +54,7 @@ import dev.pigalot.cobbleboosters.data.CardDisplaySyncPayload
 import dev.pigalot.cobbleboosters.data.DropTrigger
 import dev.pigalot.cobbleboosters.data.TrainerCardDefinition
 import dev.pigalot.cobbleboosters.data.parseId
+import dev.pigalot.cobbleboosters.display.CardDisplayBlockEntity
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
 import dev.pigalot.cobbleboosters.effect.EffectTypes
 import dev.pigalot.cobbleboosters.effect.ItemCardBattles
@@ -1221,7 +1222,9 @@ class CobbleBoostersGameTests : FabricGameTest {
             "an empty old cabinet became $cabinetState"
         }
         helper.check(barrel(station)?.map(::id) == listOf("cobbleboosters:card_workbench", "cobblemon-cards:card")) { "grading station: ${barrel(station)}" }
-        helper.check(barrel(projector)?.map(::id) == listOf("cobblemon-cards:holo_projector", "cobblemon-cards:card")) { "projector: ${barrel(projector)}" }
+        // A projector showing one card becomes a Card Display showing it, converted.
+        val shown = (level.getBlockEntity(projector) as? CardDisplayBlockEntity)?.card
+        helper.check(shown?.has(ModComponents.CARD) == true) { "projector: ${level.getBlockState(projector)} showing $shown" }
         val full = barrel(fullCabinet).orEmpty()
         val inAlbums = full.drop(1).sumOf { s -> s.get(LegacyItems.binderContents!!)?.size ?: 0 }
         helper.check(full.firstOrNull()?.let(::id) == "cobbleboosters:card_cabinet" && inAlbums == 40) {

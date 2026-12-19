@@ -34,11 +34,13 @@ Placed blocks are kept too. When a chunk with an old block loads, the block is s
 | Empty Card Cabinet | A Card Cabinet, facing the same way. |
 | Empty Grading Station, Recycler or Restorer | A Card Workbench, facing the same way. |
 | One of those holding items | A barrel holding them and the new block's item (to place where you like). |
-| Holo projectors and the Card Dust Sack | A barrel holding what they held and their own old item. |
+| A holo projector showing one card | A Card Display showing that card. |
+| A holo projector holding more (mini, advanced) | A barrel holding the cards and a Card Display item. |
+| The Card Dust Sack | A barrel holding its old item (dust when taken). |
 
 A Card Restorer's stored dust is kept as old dust items in its barrel. Until it is swapped, an old block can't be broken or blown up. One holding an item that can't be read (from another removed mod) is left as it is, with a warning in the log. Old cards in a barrel convert when a player opens it, like any container. A cabinet holds up to 12,000 cards, more than a barrel: big contents go into old Master Albums in the barrel, which convert to binders and the opener's collection. Nothing is dropped on the ground, where it could despawn.
 
-Items with no mapping (Card Dex, Instant Dex, frames, Champion Ribbon, Grading Station Bypass, holo projectors, structure disks) stay as "Old ..." items with their data by default; a later mapping can still convert them. To clear them out instead, set `unmapped_items` (below) to pay a fixed amount of dust for each, or to remove them. Cards stored on such an item are kept either way.
+Items with no mapping (Card Dex, Instant Dex, frames, Champion Ribbon, Grading Station Bypass, structure disks) stay as "Old ..." items with their data by default; a later mapping can still convert them. To clear them out instead, set `unmapped_items` (below) to pay a fixed amount of dust for each, or to remove them. Cards stored on such an item are kept either way.
 
 Not converted:
 

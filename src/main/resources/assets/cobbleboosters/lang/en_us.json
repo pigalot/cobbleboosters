@@ -497,5 +497,6 @@
   "stat.cobbleboosters.cards_dusted": "Cards Dusted",
   "stat.cobbleboosters.cards_graded": "Cards Graded",
   "stat.cobbleboosters.cards_crafted": "Cards Crafted",
-  "stat.cobbleboosters.card_dex": "Card Dex Species"
+  "stat.cobbleboosters.card_dex": "Card Dex Species",
+  "block.cobbleboosters.card_display": "Card Display"
 }

@@ -2,7 +2,10 @@ package dev.pigalot.cobbleboosters.legacy
 
 import com.mojang.serialization.MapCodec
 import dev.pigalot.cobbleboosters.CobbleBoosters
+import dev.pigalot.cobbleboosters.binder.BinderMenu
 import dev.pigalot.cobbleboosters.data.CardDataManager
+import dev.pigalot.cobbleboosters.display.CardDisplayBlockEntity
+import dev.pigalot.cobbleboosters.registry.ModBlocks
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
@@ -141,10 +144,13 @@ object LegacyBlocks {
         }.orEmpty()
         val target = CardDataManager.data.legacy.blocks[id]?.let(BuiltInRegistries.BLOCK::get)?.takeIf { it != Blocks.AIR }
         val facing = state.getValue(HorizontalDirectionalBlock.FACING)
-        if (contents.isEmpty() && target != null) {
+        // A projector showing one card becomes a Card Display showing it (converted now, as nobody holds it).
+        val shown = if (target == ModBlocks.DISPLAY) contents.singleOrNull()?.let(::convertForDisplay) else null
+        if ((contents.isEmpty() || shown != null) && target != null) {
             var placed = target.defaultBlockState()
             if (placed.hasProperty(HorizontalDirectionalBlock.FACING)) placed = placed.setValue(HorizontalDirectionalBlock.FACING, facing)
             level.setBlock(pos, placed, Block.UPDATE_ALL)
+            if (shown != null) (level.getBlockEntity(pos) as? CardDisplayBlockEntity)?.put(shown)
         } else {
             val own = (target?.asItem() ?: BuiltInRegistries.ITEM.get(id)).takeIf { it != Items.AIR }?.let(::ItemStack)
             val items = listOfNotNull(own) + (pack(contents, BARREL_SLOTS - (if (own != null) 1 else 0)) ?: return false)
@@ -159,6 +165,15 @@ object LegacyBlocks {
         }
         CobbleBoosters.LOGGER.info("Converted the Cobblemon Cards {} at {} ({} items kept)", id.path, pos.toShortString(), contents.size)
         return true
+    }
+
+    /** [stack] as a card of ours for a Card Display, or null if it isn't one card that converts cleanly. */
+    private fun convertForDisplay(stack: ItemStack): ItemStack? {
+        if (stack.count != 1) return null
+        if (!LegacyConverter.isLegacy(stack)) return stack.takeIf(BinderMenu::isAnyCard)
+        val gains = LegacyConverter.Gains()
+        val out = LegacyConverter.convert(stack.copy(), gains) ?: return null
+        return out.takeIf { BinderMenu.isAnyCard(it) && gains.items.isEmpty() && gains.dust == 0L }
     }
 
     /** [items] as they are if they fit in [slots], else in old Master Albums (which convert to binders); null if it can't. */

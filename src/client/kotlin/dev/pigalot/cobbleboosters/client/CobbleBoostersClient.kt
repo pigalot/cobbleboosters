@@ -8,6 +8,7 @@ import dev.pigalot.cobbleboosters.card.CardTooltipData
 import dev.pigalot.cobbleboosters.card.TrainerCardItem
 import dev.pigalot.cobbleboosters.card.TrainerCardTooltipData
 import dev.pigalot.cobbleboosters.client.card.BoosterRenderer
+import dev.pigalot.cobbleboosters.client.card.CardDisplayRenderer
 import dev.pigalot.cobbleboosters.client.card.CardItemRenderer
 import dev.pigalot.cobbleboosters.client.card.CardPreviewTooltip
 import dev.pigalot.cobbleboosters.client.card.CardStyle
@@ -169,6 +170,10 @@ object CobbleBoostersClient : ClientModInitializer {
         ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(CardStyle)
         ModelArtBaker.register()
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.POKEMON_CARD, CardItemRenderer)
+        net.minecraft.client.renderer.blockentity.BlockEntityRenderers.register(
+            dev.pigalot.cobbleboosters.registry.ModBlocks.DISPLAY_ENTITY,
+            ::CardDisplayRenderer
+        )
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.TRAINER_CARD, CardItemRenderer)
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.ITEM_CARD, CardItemRenderer)
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.META_CARD, CardItemRenderer)

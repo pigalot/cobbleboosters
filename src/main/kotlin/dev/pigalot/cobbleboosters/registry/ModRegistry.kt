@@ -15,11 +15,14 @@ import dev.pigalot.cobbleboosters.card.TrainerCardItem
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.data.parseId
+import dev.pigalot.cobbleboosters.display.CardDisplayBlock
+import dev.pigalot.cobbleboosters.display.CardDisplayBlockEntity
 import dev.pigalot.cobbleboosters.economy.BinderAddonItem
 import dev.pigalot.cobbleboosters.economy.CardCabinetBlock
 import dev.pigalot.cobbleboosters.economy.CardWorkbenchBlock
 import dev.pigalot.cobbleboosters.economy.WorkbenchMenu
 import dev.pigalot.cobbleboosters.economy.WorkbenchOpenData
+import dev.pigalot.cobbleboosters.legacy.BlockEntityTypes
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup
 import net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerType
 import net.minecraft.core.Registry
@@ -36,6 +39,7 @@ import net.minecraft.world.item.Rarity
 import net.minecraft.world.item.component.ItemContainerContents
 import net.minecraft.world.item.crafting.RecipeSerializer
 import net.minecraft.world.level.block.SoundType
+import net.minecraft.world.level.block.entity.BlockEntityType
 import net.minecraft.world.level.block.state.BlockBehaviour
 
 object ModComponents {
@@ -146,6 +150,24 @@ object ModBlocks {
         CardCabinetBlock(props()),
     )
 
+    val DISPLAY: CardDisplayBlock = Registry.register(
+        BuiltInRegistries.BLOCK,
+        parseId("card_display"),
+        CardDisplayBlock(BlockBehaviour.Properties.of().strength(1.5f).sound(SoundType.STONE).noOcclusion()),
+    )
+
+    val DISPLAY_ENTITY: BlockEntityType<CardDisplayBlockEntity> = Registry.register(
+        BuiltInRegistries.BLOCK_ENTITY_TYPE,
+        parseId("card_display"),
+        BlockEntityTypes.build(BlockEntityType.Builder.of(::CardDisplayBlockEntity, DISPLAY)),
+    )
+
+    val DISPLAY_ITEM: BlockItem = Registry.register(
+        BuiltInRegistries.ITEM,
+        parseId("card_display"),
+        BlockItem(DISPLAY, Item.Properties()),
+    )
+
     val WORKBENCH_ITEM: BlockItem = Registry.register(
         BuiltInRegistries.ITEM,
         parseId("card_workbench"),
@@ -234,6 +256,7 @@ object ModItems {
                 // Economy: blocks, dust, meta cards and binder add-ons (economy data is synced to clients).
                 out.accept(ModBlocks.WORKBENCH_ITEM)
                 out.accept(ModBlocks.CABINET_ITEM)
+                out.accept(ModBlocks.DISPLAY_ITEM)
                 out.accept(CARD_DUST)
                 val economy = CardDataManager.economy
                 economy.metaCards.values.sortedBy { it.id.toString() }.forEach { m ->

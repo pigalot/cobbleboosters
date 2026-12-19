@@ -132,6 +132,18 @@
     },
     "cobblemon-cards:netherite_binder": {
       "binder": "netherite"
+    },
+    "cobblemon-cards:holo_projector": {
+      "item": "cobbleboosters:card_display",
+      "count": 1
+    },
+    "cobblemon-cards:advanced_holo_projector": {
+      "item": "cobbleboosters:card_display",
+      "count": 1
+    },
+    "cobblemon-cards:mini_holo_projector": {
+      "item": "cobbleboosters:card_display",
+      "count": 1
     }
   },
   "rarities": {
@@ -232,6 +244,9 @@
     "cobblemon-cards:card_cabinet": "cobbleboosters:card_cabinet",
     "cobblemon-cards:grading_station": "cobbleboosters:card_workbench",
     "cobblemon-cards:card_recycler": "cobbleboosters:card_workbench",
-    "cobblemon-cards:card_restorer": "cobbleboosters:card_workbench"
+    "cobblemon-cards:card_restorer": "cobbleboosters:card_workbench",
+    "cobblemon-cards:holo_projector": "cobbleboosters:card_display",
+    "cobblemon-cards:advanced_holo_projector": "cobbleboosters:card_display",
+    "cobblemon-cards:mini_holo_projector": "cobbleboosters:card_display"
   }
 }
