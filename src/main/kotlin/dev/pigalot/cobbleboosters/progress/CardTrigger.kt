@@ -1,9 +1,11 @@
 package dev.pigalot.cobbleboosters.progress
 
+import com.cobblemon.mod.common.api.pokemon.PokemonSpecies
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.mojang.serialization.Codec
 import com.mojang.serialization.DataResult
+import com.mojang.serialization.Dynamic
 import com.mojang.serialization.JsonOps
 import dev.pigalot.cobbleboosters.card.CardData
 import dev.pigalot.cobbleboosters.card.CardStatus
@@ -52,7 +54,7 @@ class CardTrigger : SimpleCriterionTrigger<CardTrigger.Instance>() {
                 } catch (e: Exception) {
                     DataResult.error { "cobbleboosters:card: ${e.message}" }
                 }
-            }, { instance -> com.mojang.serialization.Dynamic(JsonOps.INSTANCE, instance.conditions.json as JsonElement) })
+            }, { instance -> Dynamic(JsonOps.INSTANCE, instance.conditions.json as JsonElement) })
         }
     }
 
@@ -94,7 +96,7 @@ class CardTrigger : SimpleCriterionTrigger<CardTrigger.Instance>() {
         }
 
         private fun info(id: ResourceLocation): SpeciesInfo? =
-            com.cobblemon.mod.common.api.pokemon.PokemonSpecies.getByIdentifier(id)?.let(PokemonCardItem::speciesInfo)
+            PokemonSpecies.getByIdentifier(id)?.let(PokemonCardItem::speciesInfo)
 
         companion object {
             const val OBTAINED = "obtained"

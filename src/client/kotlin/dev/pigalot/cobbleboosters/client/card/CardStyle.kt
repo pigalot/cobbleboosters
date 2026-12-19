@@ -108,6 +108,7 @@ object CardStyle : SimpleSynchronousResourceReloadListener {
         resolved.clear()
         views.clear()
         ModelArtBaker.clear()
+        CardFaceBaker.clear()
         reset()
         manager.getResource(STYLE_FILE).ifPresent { res ->
             try {

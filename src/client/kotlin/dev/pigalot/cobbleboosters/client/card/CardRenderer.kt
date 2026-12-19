@@ -19,6 +19,7 @@ import net.minecraft.ChatFormatting
 import net.minecraft.Util
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
+import net.minecraft.client.renderer.LightTexture
 import net.minecraft.client.renderer.MultiBufferSource
 import net.minecraft.client.renderer.RenderType
 import net.minecraft.locale.Language
@@ -129,9 +130,11 @@ object CardRenderer {
             quad(pose, buffers, image, rect.x, rect.y, rect.w, rect.h, Z_ART, 0xFFFFFF, light)
         } else if (drawModel && known) {
             // Baked off-screen image of the 3D model (null for a frame or two while it is being baked).
-            ModelArtBaker.art(card.species, status.shiny, formAspects(card))?.let { baked ->
+            val baked = ModelArtBaker.art(card.species, status.shiny, formAspects(card))
+            if (baked == null) artMissing = true
+            baked?.let {
                 // Render-target images are stored bottom-up, so flip v.
-                quad(pose, buffers, baked, rect.x, rect.y, rect.w, rect.h, Z_ART, 0xFFFFFF, light, flipV = true)
+                quad(pose, buffers, it, rect.x, rect.y, rect.w, rect.h, Z_ART, 0xFFFFFF, light, flipV = true)
             }
         }
     }
@@ -223,6 +226,22 @@ object CardRenderer {
         quad(pose, buffers, kindGlyph(kind), n.x + n.w - 7f, n.y + 1.5f, 7f, 7f, Z_MARKS, kindColor(kind), light)
     }
 
+    /** Set when a card was drawn without art that is still being baked (CardFaceBaker then doesn't keep that bake). */
+    var artMissing = false
+
+    /** Part of a baked atlas page (CardFaceBaker) as the whole card, in card pixel space: a face, or the back. */
+    fun atlasCard(texture: ResourceLocation, uv: FloatArray, back: Boolean, pose: PoseStack, buffers: MultiBufferSource, light: Int) {
+        // The back is seen from behind: mirrored by swapping its u range.
+        val (u0, u1) = if (back) uv[2] to uv[0] else uv[0] to uv[2]
+        val z = if (back) Z_BACK else Z_BACKGROUND
+        quad(pose, buffers, texture, 0f, 0f, CardStyle.width, CardStyle.height, z, 0xFFFFFF, light, u0 = u0, v0 = uv[1], u1 = u1, v1 = uv[3])
+    }
+
+    /** The card back, unmirrored, for CardFaceBaker's atlas pages (it mirrors it when drawing). */
+    fun atlasBack(pose: PoseStack, buffers: MultiBufferSource) {
+        quad(pose, buffers, CardStyle.BACK, 0f, 0f, CardStyle.width, CardStyle.height, Z_BACKGROUND, 0xFFFFFF, LightTexture.FULL_BRIGHT)
+    }
+
     private fun trainerArt(card: TrainerCardData, kind: CustomCardKind, pose: PoseStack, buffers: MultiBufferSource, light: Int, rect: Rect) {
         val image = CardStyle.trainerArt(card.trainer, kind.id)
         if (image != null) {
@@ -235,6 +254,7 @@ object CardRenderer {
             } else {
                 display?.iconId?.let(ModelArtBaker::itemArt)
             }
+            if (baked == null && (display?.iconId != null || !display?.player.isNullOrEmpty())) artMissing = true
             baked?.let { quad(pose, buffers, it, rect.x, rect.y, rect.w, rect.h, Z_ART, 0xFFFFFF, light, flipV = true) }
         }
     }

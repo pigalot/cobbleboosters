@@ -8,12 +8,11 @@ import net.minecraft.client.renderer.LevelRenderer
 import net.minecraft.client.renderer.MultiBufferSource
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider
-import net.minecraft.world.item.ItemDisplayContext
 import net.minecraft.world.level.block.HorizontalDirectionalBlock
 
 /**
- * Draws a Card Display's card standing above the pedestal: the same drawing as a card in an item frame (art cached,
- * name and types), with its effect lines only up close. Not drawn past [getViewDistance] blocks.
+ * Draws a Card Display's card standing above the pedestal: its baked face (CardFaceBaker, with the effect lines), or
+ * live within [NEAR] blocks. Not drawn past [getViewDistance] blocks.
  */
 class CardDisplayRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRendererProvider.Context) : BlockEntityRenderer<CardDisplayBlockEntity> {
     override fun render(display: CardDisplayBlockEntity, partialTick: Float, pose: PoseStack, buffers: MultiBufferSource, light: Int, overlay: Int) {
@@ -27,11 +26,11 @@ class CardDisplayRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
         pose.mulPose(Axis.YP.rotationDegrees(angle))
         pose.scale(SIZE, SIZE, SIZE)
         pose.translate(-0.5, 0.0, -0.5)
-        // Full text only where it can be read; further away, name and types like an item frame.
+        // Baked (one quad from the shared atlas) except up close, where it is drawn live so the foil moves.
         val camera = Minecraft.getInstance().gameRenderer.mainCamera.position
         val near = display.blockPos.getCenter().distanceToSqr(camera) < NEAR * NEAR
         val cardLight = LevelRenderer.getLightColor(level, display.blockPos.above())
-        CardItemRenderer.render(card, if (near) ItemDisplayContext.NONE else ItemDisplayContext.FIXED, pose, buffers, cardLight, overlay)
+        CardItemRenderer.renderWorld(card, pose, buffers, cardLight, detail = true, live = near)
         pose.popPose()
     }
 
@@ -39,7 +38,7 @@ class CardDisplayRenderer(@Suppress("UNUSED_PARAMETER") context: BlockEntityRend
 
     companion object {
         private const val SIZE = 0.85f
-        private const val NEAR = 6.0
+        private const val NEAR = 3.0
         private const val VIEW_DISTANCE = 32
     }
 }

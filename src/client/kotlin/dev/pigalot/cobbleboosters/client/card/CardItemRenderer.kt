@@ -17,18 +17,41 @@ import net.minecraft.world.item.ItemStack
  * (`builtin/entity` parent) gives the display transforms; this draws the card in the 0..1 item cube.
  */
 object CardItemRenderer : BuiltinItemRendererRegistry.DynamicItemRenderer {
-    override fun render(stack: ItemStack, mode: ItemDisplayContext, pose: PoseStack, buffers: MultiBufferSource, light: Int, overlay: Int) {
-        val style = CardStyle
-        pose.pushPose()
-        // Card stands upright in the cube's middle plane, full height, centred horizontally; thin layers.
-        val scale = 1f / style.height
-        pose.translate((1f - style.width * scale) / 2f, 1f, 0.5f)
+    /** Card pixel space inside the item cube: upright in the middle plane, full height, centred; thin layers. */
+    private fun toCardSpace(pose: PoseStack) {
+        val scale = 1f / CardStyle.height
+        pose.translate((1f - CardStyle.width * scale) / 2f, 1f, 0.5f)
         pose.scale(scale, -scale, scale * 0.1f)
+    }
+
+    /**
+     * A card in the world drawn by a block entity (Card Display), in the item cube: the baked face from the atlas, or
+     * drawn live ([live]: up close, so the foil moves and everything is sharp) with the effect lines if [detail].
+     */
+    fun renderWorld(stack: ItemStack, pose: PoseStack, buffers: MultiBufferSource, light: Int, detail: Boolean, live: Boolean) {
+        pose.pushPose()
+        toCardSpace(pose)
+        if ((live || !CardFaceBaker.draw(stack, detail, pose, buffers, light)) && drawFace(stack, pose, buffers, light)) {
+            CardRenderer.renderStackText(stack, pose, buffers, light, detail)
+            CardRenderer.renderBack(pose, buffers, light)
+        }
+        pose.popPose()
+    }
+
+    override fun render(stack: ItemStack, mode: ItemDisplayContext, pose: PoseStack, buffers: MultiBufferSource, light: Int, overlay: Int) {
+        pose.pushPose()
+        toCardSpace(pose)
         if (mode == ItemDisplayContext.GUI) {
             // Inventory icon: a simpler layout that reads at 16 px.
             val status = CardStatus.of(stack)
             val custom = CustomCardKind.entries.firstNotNullOfOrNull { k -> stack.get(k.component)?.let { it to k } }
             CardRenderer.renderIcon(stack.get(ModComponents.CARD), custom, pose, buffers, light, ClientConfig.current.modelsInInventory, status)
+        } else if (mode == ItemDisplayContext.FIXED || mode == ItemDisplayContext.GROUND) {
+            // In the world (item frames, dropped): the baked face and back from the atlas.
+            if (!CardFaceBaker.draw(stack, detail = false, pose, buffers, light) && drawFace(stack, pose, buffers, light)) {
+                CardRenderer.renderStackText(stack, pose, buffers, light, detail = false)
+                CardRenderer.renderBack(pose, buffers, light)
+            }
         } else if (drawFace(stack, pose, buffers, light)) {
             // In an item frame the card is too small for effect lines; name and types only.
             CardRenderer.renderStackText(stack, pose, buffers, light, detail = mode != ItemDisplayContext.FIXED)

@@ -28,6 +28,7 @@ import dev.pigalot.cobbleboosters.collection.CollectionService
 import dev.pigalot.cobbleboosters.collection.TeamLookup
 import dev.pigalot.cobbleboosters.collection.TeamRef
 import dev.pigalot.cobbleboosters.data.CardDataManager
+import dev.pigalot.cobbleboosters.display.CardDisplayBlockEntity
 import dev.pigalot.cobbleboosters.economy.BinderAddonItem
 import dev.pigalot.cobbleboosters.economy.CardFinishes
 import dev.pigalot.cobbleboosters.economy.EconomyService
@@ -44,11 +45,13 @@ import io.wispforest.accessories.api.AccessoriesCapability
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.Screenshot
 import net.minecraft.client.gui.screens.TitleScreen
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.gui.screens.inventory.InventoryScreen
+import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.core.registries.Registries
 import net.minecraft.network.chat.Component
@@ -102,6 +105,7 @@ object ClientTestHarness : ClientModInitializer {
         ClientLifecycleEvents.CLIENT_STARTED.register { it.options.pauseOnLostFocus = false }
         script()
         ClientTickEvents.END_CLIENT_TICK.register(::tick)
+        WorldRenderEvents.END.register { perfFrames++ }
     }
 
     private fun step(name: String, delay: Int = 10, action: (Minecraft) -> Boolean) {
@@ -137,6 +141,30 @@ object ClientTestHarness : ClientModInitializer {
             steps.removeFirst()
             stepTicks = 0
             waitTicks = steps.firstOrNull()?.delay ?: 0
+        }
+    }
+
+    private var perfBase: BlockPos = BlockPos.ZERO
+    private var perfFrames = 0
+    private var perfStart = 0L
+    private val PERF_SPECIES = listOf("pikachu", "charizard", "bulbasaur", "squirtle", "eevee", "gengar", "lucario", "snorlax", "mew", "dragonite")
+
+    /** 10 x 10 spots on the floor 2..11 blocks in front of the player. */
+    private fun perfGrid() = (0 until 100).map { i -> perfBase.offset(i % 10 - 5, 0, -2 - i / 10) }
+
+    /** Lets the scene settle, then counts rendered frames for 5 s and records the average. */
+    private fun perfMeasure(label: String) {
+        step("settle $label", 60) { _ -> true }
+        step("start $label", 0) { _ ->
+            perfFrames = 0
+            perfStart = System.nanoTime()
+            true
+        }
+        step("read $label", 100) { _ ->
+            val seconds = (System.nanoTime() - perfStart) / 1e9
+            val fps = perfFrames / seconds
+            results += String.format(java.util.Locale.ROOT, "perf %s: %.1f fps, %.2f ms a frame", label, fps, 1000.0 / fps)
+            true
         }
     }
 
@@ -1083,6 +1111,62 @@ object ClientTestHarness : ClientModInitializer {
         step("mentor card tooltip", 5) { mc ->
             shot(mc, "35_perk_mentor_tooltip")
             mc.player!!.closeContainer()
+            true
+        }
+
+        // Card Display cost: frame rate with nothing, 100 cards in item frames (what players use now) and 100 Card
+        // Displays, on the same floor grid in front of the player. Uncapped frame rate, no HUD, vsync off.
+        step("perf setup", 5) { mc ->
+            mc.setScreen(null)
+            mc.options.framerateLimit().set(260)
+            mc.options.enableVsync().set(false)
+            mc.options.hideGui = true
+            onServer(mc) { player ->
+                val level = player.serverLevel()
+                val base = player.blockPosition()
+                for (x in -7..7) {
+                    for (z in -14..1) {
+                        level.setBlock(base.offset(x, -1, z), Blocks.SMOOTH_STONE.defaultBlockState(), 3)
+                        for (y in 0..3) level.setBlock(base.offset(x, y, z), Blocks.AIR.defaultBlockState(), 3)
+                    }
+                }
+                player.teleportTo(level, base.x + 0.5, base.y.toDouble(), base.z + 0.5, 180f, 35f)
+                perfBase = base
+            }
+            true
+        }
+        perfMeasure("nothing")
+        step("place item frames", 5) { mc ->
+            onServer(mc) { player ->
+                val level = player.serverLevel()
+                perfGrid().forEachIndexed { i, pos ->
+                    val frame = ItemFrame(level, pos, Direction.UP)
+                    frame.setItem(card(PERF_SPECIES[i % PERF_SPECIES.size], "rare"), false)
+                    level.addFreshEntity(frame)
+                }
+            }
+            true
+        }
+        perfMeasure("100 item frames")
+        step("place card displays", 5) { mc ->
+            onServer(mc) { player ->
+                val level = player.serverLevel()
+                level.getEntitiesOfClass(ItemFrame::class.java, player.boundingBox.inflate(20.0)).forEach { it.discard() }
+                perfGrid().forEachIndexed { i, pos ->
+                    level.setBlock(pos, ModBlocks.DISPLAY.defaultBlockState(), 3)
+                    (
+                        level.getBlockEntity(
+                            pos
+                        ) as CardDisplayBlockEntity
+                        ).put(card(PERF_SPECIES[i % PERF_SPECIES.size], "rare"))
+                }
+            }
+            true
+        }
+        perfMeasure("100 card displays")
+        step("shot card displays", 5) { mc ->
+            shot(mc, "40_card_displays")
+            mc.options.hideGui = false
             true
         }
 

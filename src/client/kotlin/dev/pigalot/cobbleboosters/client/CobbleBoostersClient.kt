@@ -9,6 +9,7 @@ import dev.pigalot.cobbleboosters.card.TrainerCardItem
 import dev.pigalot.cobbleboosters.card.TrainerCardTooltipData
 import dev.pigalot.cobbleboosters.client.card.BoosterRenderer
 import dev.pigalot.cobbleboosters.client.card.CardDisplayRenderer
+import dev.pigalot.cobbleboosters.client.card.CardFaceBaker
 import dev.pigalot.cobbleboosters.client.card.CardItemRenderer
 import dev.pigalot.cobbleboosters.client.card.CardPreviewTooltip
 import dev.pigalot.cobbleboosters.client.card.CardStyle
@@ -30,6 +31,7 @@ import dev.pigalot.cobbleboosters.economy.WalletPayload
 import dev.pigalot.cobbleboosters.effect.RideBonusPayload
 import dev.pigalot.cobbleboosters.effect.RideBonuses
 import dev.pigalot.cobbleboosters.legacy.LegacyItems
+import dev.pigalot.cobbleboosters.registry.ModBlocks
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModItems
 import dev.pigalot.cobbleboosters.registry.ModMenus
@@ -49,6 +51,7 @@ import net.minecraft.Util
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.MenuScreens
 import net.minecraft.client.gui.screens.Screen
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderers
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.packs.PackType
@@ -98,6 +101,7 @@ object CobbleBoostersClient : ClientModInitializer {
 
         ClientPlayNetworking.registerGlobalReceiver(CardDisplaySyncPayload.TYPE) { payload, _ ->
             CardDisplayRegistry.update(payload)
+            CardFaceBaker.clear()
             ClientCollection.dataRevision++
             JeiHook.dataChanged()
         }
@@ -169,9 +173,10 @@ object CobbleBoostersClient : ClientModInitializer {
 
         ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(CardStyle)
         ModelArtBaker.register()
+        CardFaceBaker.register()
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.POKEMON_CARD, CardItemRenderer)
-        net.minecraft.client.renderer.blockentity.BlockEntityRenderers.register(
-            dev.pigalot.cobbleboosters.registry.ModBlocks.DISPLAY_ENTITY,
+        BlockEntityRenderers.register(
+            ModBlocks.DISPLAY_ENTITY,
             ::CardDisplayRenderer
         )
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.TRAINER_CARD, CardItemRenderer)
