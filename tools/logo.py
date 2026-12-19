@@ -14,7 +14,7 @@ def lerp(a, b, t):
     return tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(len(a)))
 
 
-def draw(tile=True):
+def draw(tile=True, compact=False):
     im = Image.new("RGBA", (N, N), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     if tile:
@@ -62,11 +62,12 @@ def draw(tile=True):
         d.polygon([(cx + x, cy + y) for x, y in pts], fill=c, outline=edge)
 
     # Three cards rising out of the pack: blue and gold either side, the holo one in front.
-    card(7, 11, (70, 130, 220), (120, 200, 255), (40, 90, 170))
-    card(37, 11, (230, 170, 50), (255, 230, 140), (200, 120, 40))
+    side = (10, 34) if compact else (7, 37)
+    card(side[0], 11, (70, 130, 220), (120, 200, 255), (40, 90, 170))
+    card(side[1], 11, (230, 170, 50), (255, 230, 140), (200, 120, 40))
     card(22, 5, (225, 70, 140), (140, 230, 255), (230, 120, 255), emblem=star, shine=True, d=d)
     # The booster pack, torn open at the top.
-    px, py, pw, ph = 14, 35, 36, 25
+    px, py, pw, ph = (14, 33, 36, 22) if compact else (14, 35, 36, 25)
     for x in range(px, px + pw):
         t = (x - px) / (pw - 1)
         d.line([(x, py), (x, py + ph)], fill=lerp((230, 60, 70), (250, 140, 60), t))
@@ -86,7 +87,7 @@ def draw(tile=True):
     d.polygon([(cx, cy - 7), (cx + 2, cy - 2), (cx + 7, cy), (cx + 2, cy + 2), (cx, cy + 7), (cx - 2, cy + 2), (cx - 7, cy), (cx - 2, cy - 2)],
               fill=(255, 252, 235), outline=(150, 30, 50))
     # Sparkles.
-    sparkles = ((6, 8, 2), (56, 6, 2), (55, 30, 1), (8, 30, 1), (46, 2, 1), (4, 50, 1), (58, 50, 2)) if tile else ((58, 8, 2), (60, 30, 1), (50, 2, 1))
+    sparkles = ((6, 8, 2), (56, 6, 2), (55, 30, 1), (8, 30, 1), (46, 2, 1), (4, 50, 1), (58, 50, 2)) if tile else         () if compact else ((58, 8, 2), (60, 30, 1), (50, 2, 1))
     for sx, sy, s in sparkles:
         d.line([(sx - s, sy), (sx + s, sy)], fill=(255, 255, 230))
         d.line([(sx, sy - s), (sx, sy + s)], fill=(255, 255, 230))
@@ -131,12 +132,53 @@ def addon_badge():
     return im
 
 
+FRAMES = ROOT.parent / "reference" / "cobblemon-addon-frames"
+
+
+def official_badge():
+    """Our art in Cobblemon's official add-on frame (from the Cobblemon Discord; kept outside the repo in
+    reference/cobblemon-addon-frames): background, our art at 2x, border, then the MOD tag. 128 x 128, or None
+    without the frame files."""
+    try:
+        bg, border, tag = (Image.open(FRAMES / f).convert("RGBA") for f in ("bg.png", "border.png", "mod.png"))
+    except FileNotFoundError:
+        return None
+    im = bg.copy()
+    art = draw(tile=False, compact=True)
+    # Just the cards and the pack (no glow or sparkles) decide the size; centred in the frame's inner area.
+    box = art.getchannel("A").point(lambda v: 255 if v > 200 else 0).getbbox()
+    art = art.crop(box).resize(((box[2] - box[0]) * 2, (box[3] - box[1]) * 2), Image.NEAREST)
+    inner = (16, 14, 118, 118)
+    x = inner[0] + (inner[2] - inner[0] - art.width) // 2
+    y = inner[1] + (inner[3] - inner[1] - art.height) // 2
+    layer = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+    layer.alpha_composite(art, (x, y))
+    # Only inside the frame's background, so nothing pokes out past the border.
+    inside = bg.getchannel("A").point(lambda v: 255 if v > 0 else 0)
+    alpha = Image.composite(layer.getchannel("A"), Image.new("L", (128, 128), 0), inside)
+    layer.putalpha(alpha)
+    im.alpha_composite(layer)
+    d = ImageDraw.Draw(im)
+    for sx, sy, n in ((108, 24, 3), (112, 60, 2), (22, 20, 2)):
+        if im.getpixel((sx, sy))[:3] == bg.getpixel((sx, sy))[:3]:
+            d.line([(sx - n, sy), (sx + n, sy)], fill=(255, 255, 230))
+            d.line([(sx, sy - n), (sx, sy + n)], fill=(255, 255, 230))
+    im.alpha_composite(border)
+    im.alpha_composite(tag)
+    return im
+
+
 def main():
     im = draw()
     out = ROOT / "branding"
     out.mkdir(exist_ok=True)
     im.resize((512, 512), Image.NEAREST).save(out / "logo_plain.png")
-    addon_badge().resize((504, 504), Image.NEAREST).save(out / "logo.png")
+    official = official_badge()
+    if official is not None:
+        official.resize((512, 512), Image.NEAREST).save(out / "logo.png")
+        addon_badge().resize((504, 504), Image.NEAREST).save(out / "logo_badge_drawn.png")
+    else:
+        addon_badge().resize((504, 504), Image.NEAREST).save(out / "logo.png")
     icon = ROOT / "src/main/resources/assets/cobbleboosters/icon.png"
     im.resize((128, 128), Image.NEAREST).save(icon)
     print("wrote", out / "logo.png", out / "logo_plain.png", "and", icon)
