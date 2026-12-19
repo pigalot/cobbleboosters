@@ -1,0 +1,33 @@
+{
+  "parent": "cobbleboosters:dex_100",
+  "display": {
+    "icon": {
+      "id": "cobbleboosters:binder"
+    },
+    "title": {
+      "translate": "advancements.cobbleboosters.kanto_complete.title"
+    },
+    "description": {
+      "translate": "advancements.cobbleboosters.kanto_complete.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "cobbleboosters:card",
+      "conditions": {
+        "event": "dex",
+        "count": 151,
+        "species": {
+          "generation": 1
+        }
+      }
+    }
+  },
+  "rewards": {
+    "experience": 200
+  }
+}

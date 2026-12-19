@@ -1,0 +1,26 @@
+{
+  "parent": "cobbleboosters:root",
+  "display": {
+    "icon": {
+      "id": "cobbleboosters:pokemon_card"
+    },
+    "title": {
+      "translate": "advancements.cobbleboosters.form_card.title"
+    },
+    "description": {
+      "translate": "advancements.cobbleboosters.form_card.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "cobbleboosters:card",
+      "conditions": {
+        "form": "any"
+      }
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "parent": "cobbleboosters:first_booster",
+  "display": {
+    "icon": {
+      "id": "cobbleboosters:booster_pack"
+    },
+    "title": {
+      "translate": "advancements.cobbleboosters.god_pack.title"
+    },
+    "description": {
+      "translate": "advancements.cobbleboosters.god_pack.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "cobbleboosters:card",
+      "conditions": {
+        "event": "booster_opened",
+        "god_pack": true
+      }
+    }
+  },
+  "rewards": {
+    "experience": 100
+  }
+}

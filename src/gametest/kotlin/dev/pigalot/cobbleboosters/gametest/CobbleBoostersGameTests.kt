@@ -62,6 +62,8 @@ import dev.pigalot.cobbleboosters.effect.WildHooks
 import dev.pigalot.cobbleboosters.legacy.LegacyBlocks
 import dev.pigalot.cobbleboosters.legacy.LegacyConverter
 import dev.pigalot.cobbleboosters.legacy.LegacyItems
+import dev.pigalot.cobbleboosters.progress.CardDex
+import dev.pigalot.cobbleboosters.progress.ModStats
 import dev.pigalot.cobbleboosters.registry.ModBlocks
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModItems
@@ -750,6 +752,46 @@ class CobbleBoostersGameTests : FabricGameTest {
         } finally {
             TeamLookup.override = null
         }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun cardDexStatsAndAdvancements(helper: GameTestHelper) {
+        val player = helper.player()
+        player.inventory.clearContent()
+        val server = player.server
+        fun done(name: String) = server.advancements.get(parseId(name))?.let { player.advancements.getOrStartProgress(it).isDone } == true
+        fun stat(id: ResourceLocation) = player.stats.getValue(net.minecraft.stats.Stats.CUSTOM.get(id))
+        helper.check(!done("root")) { "a new player already has the root advancement" }
+
+        // A card reaching the inventory, the way vanilla reports it (through InventoryChangeTriggerMixin).
+        player.inventory.add(card("vulpix", "rare", "luck" to 0.1))
+        player.inventoryMenu.broadcastChanges()
+        helper.check(CardDex.of(player) == setOf(parseId("cobblemon:vulpix"))) { "Card Dex after one card: ${CardDex.of(player)}" }
+        helper.check(stat(ModStats.CARD_DEX) == 1) { "card_dex stat: ${stat(ModStats.CARD_DEX)}" }
+        helper.check(done("root")) { "the first card didn't grant the root advancement" }
+        helper.check(!done("ultra_rare")) { "a rare card granted the Ultra Rare advancement" }
+
+        // A binder full of cards counts its contents; 25 species reach the first Card Dex goal.
+        val species = listOf(
+            "bulbasaur", "charmander", "squirtle", "caterpie", "weedle", "pidgey", "rattata", "spearow", "ekans", "pikachu",
+            "sandshrew", "clefairy", "jigglypuff", "zubat", "oddish", "paras", "venonat", "diglett", "meowth", "psyduck",
+            "mankey", "growlithe", "poliwag", "abra",
+        )
+        player.inventory.add(binderWith(species.map { card(it, "common", "luck" to 0.1) }, emptyList()))
+        player.inventoryMenu.broadcastChanges()
+        helper.check(CardDex.of(player).size == 25 && stat(ModStats.CARD_DEX) == 25) { "Card Dex after a binder: ${CardDex.of(player).size}" }
+        helper.check(done("dex_25")) { "25 species didn't grant dex_25" }
+
+        // Opening a booster: statistics and the booster advancement.
+        player.inventory.clearContent()
+        player.setItemInHand(InteractionHand.MAIN_HAND, BoosterPackItem.stack(parseId("standard")))
+        ModItems.BOOSTER_PACK.use(helper.level, player, InteractionHand.MAIN_HAND)
+        helper.check(stat(ModStats.BOOSTERS_OPENED) == 1 && stat(ModStats.CARDS_PULLED) > 0) {
+            "booster stats: opened ${stat(ModStats.BOOSTERS_OPENED)}, pulled ${stat(ModStats.CARDS_PULLED)}"
+        }
+        helper.check(done("first_booster")) { "opening a booster didn't grant first_booster" }
+        player.inventory.clearContent()
         helper.succeed()
     }
 

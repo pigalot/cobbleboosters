@@ -16,6 +16,7 @@ import dev.pigalot.cobbleboosters.card.TrainerCardItem
 import dev.pigalot.cobbleboosters.collection.CollectionStore
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.parseId
+import dev.pigalot.cobbleboosters.progress.ModStats
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModItems
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry
@@ -186,13 +187,16 @@ object EconomyService {
     fun dust(player: ServerPlayer, stacks: List<ItemStack>): Long {
         // Long, so a large stack of valuable cards can't overflow into a negative total.
         var total = 0L
+        var cards = 0
         for (stack in stacks) {
             // Locked cards, non-cards and cards with no dust value are left alone.
             val value = dustValue(stack)
             if (value <= 0) continue
             total += value
+            cards += stack.count
             stack.count = 0
         }
+        ModStats.add(player, ModStats.CARDS_DUSTED, cards)
         if (total > 0) addDust(player, total)
         return total
     }

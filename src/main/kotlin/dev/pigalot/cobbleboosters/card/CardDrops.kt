@@ -15,6 +15,7 @@ import dev.pigalot.cobbleboosters.economy.CardFinishes
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
 import dev.pigalot.cobbleboosters.effect.EffectTypes
 import dev.pigalot.cobbleboosters.giveOrDrop
+import dev.pigalot.cobbleboosters.progress.ModStats
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents
 import net.minecraft.network.chat.Component
 import net.minecraft.server.level.ServerPlayer
@@ -99,6 +100,7 @@ object CardDrops {
             val shiny = if (pokemon.shiny && CardDataManager.economy.shiny.fromShinyCatch) true else null
             val stack = CardFinishes.pokemonStack(card, random, shiny)
             deliver(player, stack, if (rule.delivery == DropDelivery.GROUND) at else null)
+            ModStats.add(player, ModStats.CARD_DROPS)
             val rarityName = CardDisplayRegistry.rarityName(card.rarity).withStyle { it.withColor(CardDisplayRegistry.rarity(card.rarity)?.color ?: 0xFFFFFF) }
             player.displayClientMessage(Component.translatable("message.cobbleboosters.card_drop", CardForms.name(card), rarityName), true)
             player.level().playSound(null, player.x, player.y, player.z, SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.4f, 1.6f)

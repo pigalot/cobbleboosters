@@ -1,0 +1,37 @@
+{
+  "fabric:load_conditions": [
+    {
+      "condition": "fabric:all_mods_loaded",
+      "values": [
+        "mega_showdown"
+      ]
+    }
+  ],
+  "parent": "cobbleboosters:form_card",
+  "display": {
+    "icon": {
+      "id": "cobbleboosters:pokemon_card"
+    },
+    "title": {
+      "translate": "advancements.cobbleboosters.gigantamax_card.title"
+    },
+    "description": {
+      "translate": "advancements.cobbleboosters.gigantamax_card.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "cobbleboosters:card",
+      "conditions": {
+        "form": "gigantamax"
+      }
+    }
+  },
+  "rewards": {
+    "experience": 50
+  }
+}

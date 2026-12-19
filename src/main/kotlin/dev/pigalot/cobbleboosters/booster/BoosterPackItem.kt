@@ -10,6 +10,8 @@ import dev.pigalot.cobbleboosters.data.GodPack
 import dev.pigalot.cobbleboosters.data.parseId
 import dev.pigalot.cobbleboosters.economy.CardFinishes
 import dev.pigalot.cobbleboosters.giveOrDrop
+import dev.pigalot.cobbleboosters.progress.CardDex
+import dev.pigalot.cobbleboosters.progress.ModStats
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModItems
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking
@@ -74,6 +76,10 @@ class BoosterPackItem(properties: Properties) : Item(properties) {
             items.filter { it.has(ModComponents.CARD) }.forEach { it.set(ModComponents.CARD_STATUS, CardStatus.of(it).copy(shiny = true)) }
         }
         for (item in items) player.giveOrDrop(item.copy())
+        ModStats.add(player, ModStats.BOOSTERS_OPENED)
+        if (godPack != null) ModStats.add(player, ModStats.GOD_PACKS_OPENED)
+        ModStats.add(player, ModStats.CARDS_PULLED, items.size)
+        CardDex.TRIGGER.boosterOpened(player, godPack != null)
         level.playSound(null, player.x, player.y, player.z, SoundEvents.BOOK_PAGE_TURN, SoundSource.PLAYERS, 1f, 1.2f)
         if (ServerPlayNetworking.canSend(player, BoosterRevealPayload.TYPE)) {
             ServerPlayNetworking.send(player, BoosterRevealPayload(booster.id, items, godPack != null))

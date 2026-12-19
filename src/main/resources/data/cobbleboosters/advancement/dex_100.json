@@ -1,0 +1,30 @@
+{
+  "parent": "cobbleboosters:dex_25",
+  "display": {
+    "icon": {
+      "id": "cobbleboosters:binder"
+    },
+    "title": {
+      "translate": "advancements.cobbleboosters.dex_100.title"
+    },
+    "description": {
+      "translate": "advancements.cobbleboosters.dex_100.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "cobbleboosters:card",
+      "conditions": {
+        "event": "dex",
+        "count": 100
+      }
+    }
+  },
+  "rewards": {
+    "experience": 50
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "parent": "cobbleboosters:root",
+  "display": {
+    "icon": {
+      "id": "cobbleboosters:pokemon_card"
+    },
+    "title": {
+      "translate": "advancements.cobbleboosters.shiny_card.title"
+    },
+    "description": {
+      "translate": "advancements.cobbleboosters.shiny_card.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "cobbleboosters:card",
+      "conditions": {
+        "shiny": true
+      }
+    }
+  },
+  "rewards": {
+    "experience": 30
+  }
+}

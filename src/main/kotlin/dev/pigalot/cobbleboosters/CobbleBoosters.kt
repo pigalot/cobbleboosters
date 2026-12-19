@@ -29,6 +29,8 @@ import dev.pigalot.cobbleboosters.effect.WildHooks
 import dev.pigalot.cobbleboosters.effect.WildLevel
 import dev.pigalot.cobbleboosters.legacy.LegacyConverter
 import dev.pigalot.cobbleboosters.legacy.LegacyItems
+import dev.pigalot.cobbleboosters.progress.CardDex
+import dev.pigalot.cobbleboosters.progress.ModStats
 import dev.pigalot.cobbleboosters.registry.ModBlocks
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModItems
@@ -53,6 +55,8 @@ object CobbleBoosters : ModInitializer {
         ModComponents.init()
         ModBlocks.init()
         ModItems.init()
+        ModStats.register()
+        CardDex.register()
         AccessoriesAPI.registerAccessory(ModItems.BINDER, BinderAccessory)
         ModMenus.init()
         ModRecipes.init()

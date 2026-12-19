@@ -1,0 +1,29 @@
+{
+  "parent": "cobbleboosters:first_booster",
+  "display": {
+    "icon": {
+      "id": "cobbleboosters:pokemon_card"
+    },
+    "title": {
+      "translate": "advancements.cobbleboosters.ultra_rare.title"
+    },
+    "description": {
+      "translate": "advancements.cobbleboosters.ultra_rare.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "done": {
+      "trigger": "cobbleboosters:card",
+      "conditions": {
+        "min_rarity": "ultra_rare"
+      }
+    }
+  },
+  "rewards": {
+    "experience": 30
+  }
+}

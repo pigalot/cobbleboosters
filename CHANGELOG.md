@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Card Dex: every species a player has had a card of, credited from what they already own on joining.
+- Statistics (boosters opened, God Packs, cards pulled, card drops, dusted, graded, crafted, Card Dex size) and a CobbleBoosters advancement tab, with a `cobbleboosters:card` trigger for pack-made goals. FTB Quests' Stat and Advancement tasks use them with no extra setup (see docs/progress.md).
 - Power Spot (Mega Showdown, optional): the `power_spot` effect lets the wearer Dynamax anywhere, as if a Power Spot block were near. Ships on the Power Spot trainer card and the Wild Area Badge team badge (for the whole online team).
 - Mega Showdown support (optional): with it installed, cards can be Mega, Mega X/Y/Z, Primal (16% from Rare up, 20% stronger) or Gigantamax (8% from Double Rare up, 30% stronger), drawn with Mega Showdown's models. Card form groups take `requires`: without those mods a group rolls no new cards, and cards that already have its forms keep their multiplier.
 - Team badges: trainer cards with `team_badge` whose effects also count for the wearer's online FTB Teams party. Four generic badges ship (Explorer, Scholar, Collector, Ranger); a server can add its own clan badges with a logo as the art (see "Player cards and clan cards" in data.md).

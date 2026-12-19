@@ -4,6 +4,7 @@ import dev.pigalot.cobbleboosters.binder.BinderItem
 import dev.pigalot.cobbleboosters.collection.CollectionStore
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.giveOrDrop
+import dev.pigalot.cobbleboosters.progress.ModStats
 import dev.pigalot.cobbleboosters.registry.ModItems
 import dev.pigalot.cobbleboosters.registry.ModMenus
 import io.netty.buffer.ByteBuf
@@ -203,7 +204,11 @@ class WorkbenchMenu(
             BUTTON_CRAFT_RANDOM -> if (!allowed(Tab.CRAFT)) ButtonResult.fail("disabled") else output(server, EconomyService.craftRandom(server))
             BUTTON_MERGE -> if (!allowed(Tab.MERGE)) ButtonResult.fail("disabled") else output(server, EconomyService.merge(server, grid))
             BUTTON_TRADE -> if (!allowed(Tab.TRADE)) ButtonResult.fail("disabled") else output(server, EconomyService.tradeUp(server, grid))
-            BUTTON_GRADE -> if (!allowed(Tab.GRADE)) ButtonResult.fail("disabled") else ButtonResult.of(EconomyService.grade(server, target))
+            BUTTON_GRADE -> if (!allowed(Tab.GRADE)) {
+                ButtonResult.fail("disabled")
+            } else {
+                EconomyService.grade(server, target).also { if (it is Outcome.Ok) ModStats.add(server, ModStats.CARDS_GRADED) }.let { ButtonResult.of(it) }
+            }
             BUTTON_GRADE_UP -> if (!allowed(Tab.GRADE)) {
                 ButtonResult.fail("disabled")
             } else {
@@ -241,6 +246,7 @@ class WorkbenchMenu(
 
     /** Puts a made card in the output slot, or the inventory when the output is full. */
     private fun output(player: ServerPlayer, result: Outcome<ItemStack>): ButtonResult = ButtonResult.of(result) { stack ->
+        ModStats.add(player, ModStats.CARDS_CRAFTED)
         if (container.getItem(OUTPUT).isEmpty) container.setItem(OUTPUT, stack) else player.giveOrDrop(stack)
         ButtonResult.ok("made", stack.hoverName)
     }
