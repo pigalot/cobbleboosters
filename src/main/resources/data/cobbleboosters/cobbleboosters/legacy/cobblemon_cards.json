@@ -214,7 +214,16 @@
     "steel_pack": "type_steel",
     "fairy_pack": "type_fairy",
     "dark_pack": "type_dark",
-    "aps_mystery": "standard"
+    "aps_mystery": "standard",
+    "aps_all_legends": "legendary",
+    "aps_legends": "legendary",
+    "aps_christmas": "type_ice",
+    "aps_ice_early": "type_ice",
+    "aps_ice_endgame": "type_ice",
+    "aps_midwinter": "type_ice",
+    "aps_coal": "type_fire",
+    "aps_planets": "standard",
+    "aps_starters": "standard"
   },
   "holo_finish": "cobbleboosters:holo",
   "fill_effects": true

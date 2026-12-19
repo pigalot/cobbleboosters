@@ -371,13 +371,19 @@ object LegacyConverter {
         val id = Normalizer.normalize(pokemonId.lowercase().trim(), Normalizer.Form.NFD).replace(MARKS, "")
             .replace("♀", "f").replace("♂", "m")
         find(id)?.let { return it to null }
-        val forms = DEFAULT_FORMS + mapping.forms
-        for ((suffix, form) in forms.entries.sortedByDescending { it.key.length }) {
-            if (id.endsWith("_$suffix")) find(id.removeSuffix("_$suffix"))?.let { return it to form }
+        val forms = (DEFAULT_FORMS + mapping.forms).entries.sortedByDescending { it.key.length }
+        // A known form suffix keeps the form; anything else after an underscore (Unown letters, Gigantamax, Cards Plus's
+        // `deerling_winter`, `calyrex_ice_rider`) is dropped for the base form, one part at a time, so
+        // `darmanitan_galarian_zen` is still a Galarian Darmanitan.
+        var rest = id
+        while (true) {
+            for ((suffix, form) in forms) {
+                if (rest.endsWith("_$suffix")) find(rest.removeSuffix("_$suffix"))?.let { return it to form }
+            }
+            if ('_' !in rest) return null
+            rest = rest.substringBeforeLast('_')
+            find(rest)?.let { return it to null }
         }
-        // Anything else after the last underscore (Unown letters, Gigantamax): the species, base form.
-        if ('_' !in id) return null
-        return find(id.substringBeforeLast('_'))?.let { it to null }
     }
 
     private val MARKS = Regex("\\p{M}+")

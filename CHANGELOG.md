@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Cobblemon Cards Plus 1.0.4 (APS Winter Wonderland 1.1): its new APS packs convert to the nearest shipped booster (Legends: legendary; Christmas, Frost, Deep Freeze, Midwinter: Ice; Coal: Fire; Planets, Starter: standard) instead of all becoming the standard booster.
+- Old cards with more than one part after the species (`darmanitan_galarian_zen`, `calyrex_ice_rider`) now convert; before they stayed old cards.
+- No more "missing textures" warnings for the card and booster models in the client log.
+
 ## 0.2.2
 
 **Compatibility:** no network changes: 0.2.1 clients can join a 0.2.2 server, though updating clients too is best.

@@ -17,11 +17,11 @@ What each item becomes is set by data (below). The mod ships a mapping that cove
 
 | Old item | Becomes |
 |---|---|
-| Card | A Pokémon card: same species (regional forms kept), rarity mapped, its stat (and Plus buffs) as effects, topped up to the rarity's number of effects; shiny and grade kept; a holo effect becomes the Holo finish. Values come from CobbleBoosters data. |
+| Card | A Pokémon card: same species (regional forms kept; other forms, such as Cards Plus's `deerling_winter` or `calyrex_ice_rider`, become the base form), rarity mapped, its stat (and Plus buffs) as effects, topped up to the rarity's number of effects; shiny and grade kept; a holo effect becomes the Holo finish. Values come from CobbleBoosters data. |
 | Leather to Netherite Binder | A binder of the same tier with the cards in its pockets. Cards that don't fit go to the player's collection; if that is off or full, into new top-tier binders in their inventory. |
 | Master Album | A Netherite binder, the rest as above. A Card Cabinet item made from an album keeps its cards the same way. |
 | Booster packs (standard, generation, type) | The matching CobbleBoosters booster. A custom booster (fixed cards) gives its cards. |
-| Cards Plus card packs | The booster for that pack (each type pack its type booster, `aps_mystery` the standard booster). |
+| Cards Plus card packs | The booster for that pack: each type pack its type booster; the APS packs of Cards Plus 1.0.4 the nearest shipped booster (Legends packs the legendary booster, Christmas, Frost, Deep Freeze and Midwinter the Ice booster, Coal the Fire booster, Mystery, Planets and Starter the standard booster). A pack maker can recreate a pack's exact Pokémon list as a booster (`species` in [data.md](data.md)) and map the pack to it. |
 | God Pack Ticket | A God Pack Charm. |
 | Card Dust, Pouch, Sack | 1, 9 and 81 dust in the player's dust balance. |
 | Card Cabinet | A Card Cabinet. Grading Station, Recycler and Restorer become a Card Workbench. |

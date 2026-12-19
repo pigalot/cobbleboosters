@@ -56,6 +56,39 @@ object LegacyTools {
         }
     }
 
+    /**
+     * Cards Plus's own data content (1.0.4 added data packs, custom cards and more form cards): every pack opened with
+     * Plus's own code, every custom card, and one pack item per pack. Empty without Plus.
+     */
+    private fun plusContent(): Pair<List<ItemStack>, List<ItemStack>> {
+        val registry = try {
+            Class.forName("com.aps.cardsplus.pack.PackRegistry")
+        } catch (e: ClassNotFoundException) {
+            return emptyList<ItemStack>() to emptyList()
+        }
+        val opening = Class.forName("com.aps.cardsplus.pack.PackOpening")
+        val packItem = Class.forName("com.aps.cardsplus.pack.CardPackItem")
+        val customs = Class.forName("com.aps.cardsplus.custom.CustomCardRegistry")
+        val packDefClass = Class.forName("com.aps.cardsplus.pack.PackDef")
+        val open = opening.getMethod("open", packDefClass)
+        val get = registry.getMethod("get", String::class.java)
+        val ids = (registry.getMethod("ids").invoke(null) as List<*>).map { it as String }
+        val cards = mutableListOf<ItemStack>()
+        val packs = mutableListOf<ItemStack>()
+        val create = packItem.methods.first { it.name == "create" && it.parameterCount == 3 }
+        for (id in ids) {
+            val def = (get.invoke(null, id) as java.util.Optional<*>).orElse(null) ?: continue
+            @Suppress("UNCHECKED_CAST")
+            cards += open.invoke(null, def) as List<ItemStack>
+            packs += create.invoke(null, item("cobblecards_plus", "card_pack"), id, 1) as ItemStack
+        }
+        val make = customs.methods.first { it.name == "makeCard" }
+        for (def in customs.getMethod("all").invoke(null) as Collection<*>) {
+            cards += make.invoke(null, def, false, java.util.Optional.empty<String>(), java.util.Random(7)) as ItemStack
+        }
+        return cards to packs
+    }
+
     /** Fills [player] and a chest at [pos] with old items. Returns a summary with the number of cards placed. */
     fun fill(player: ServerPlayer, pos: BlockPos): String {
         val binderContents = component<List<ItemStack>>("binder_contents") ?: return "no Cobblemon Cards components"
@@ -89,9 +122,17 @@ object LegacyTools {
         val chest = level.getBlockEntity(pos) as Container
         take(15).forEachIndexed { i, c -> chest.setItem(i, c) }
         chest.setItem(20, ItemStack(item(CARDS, "diamond_binder")).also { it.set(binderContents, take(30)) })
+        // Cards Plus data content: its packs' cards and custom cards in a binder, and its APS pack items in the chest
+        // (the inventory must not overflow: conversion drops what doesn't fit at the player's feet, where report can't
+        // count it).
+        val (plusCards, plusPacks) = plusContent()
+        if (plusCards.isNotEmpty()) player.inventory.add(ItemStack(item(CARDS, "leather_binder")).also { it.set(binderContents, plusCards) })
+        val free = (0 until chest.containerSize).filter { chest.getItem(it).isEmpty }
+        plusPacks.filter { it.components.toString().contains("aps_") }.zip(free).forEach { (pack, slot) -> chest.setItem(slot, pack) }
         chest.setChanged()
         val ids = all.take(next).mapNotNull { c -> c.components.toString().let { Regex("pokemon_id[^,]*").find(it)?.value } }.distinct()
-        return "cbtest legacyfill: cards=$next worn=$wornOk sample=${ids.take(12)}"
+        val plusIds = plusCards.mapNotNull { c -> c.components.toString().let { Regex("pokemon_id[^,]*").find(it)?.value } }.distinct()
+        return "cbtest legacyfill: cards=$next worn=$wornOk sample=${ids.take(12)} plus_cards=${plusCards.size} plus_packs=${plusPacks.size} plus_ids=$plusIds"
     }
 
     /** Counts cards: old ones, and ours (loose, in binders, worn, in the chest, in the collection). */
@@ -101,20 +142,32 @@ object LegacyTools {
         var oldCards = 0
         var ourCards = 0
         val notes = mutableListOf<String>()
+        val oldIds = sortedSetOf<String>()
         fun count(stack: ItemStack, where: String) {
             if (stack.isEmpty) return
             val id = BuiltInRegistries.ITEM.getKey(stack.item)
             when {
                 BinderMenu.isCard(stack) -> ourCards += stack.count
                 stack.has(ModComponents.BINDER_CONTENTS) -> BinderMenu.contents(stack).forEach { count(it, "$where/binder") }
-                id.toString() == "$CARDS:card" -> oldCards += stack.count
+                id.toString() == "$CARDS:card" -> {
+                    oldCards += stack.count
+                    Regex("pokemon_id[^,]*").find(stack.components.toString())?.let { oldIds += it.value }
+                }
+                id.namespace == "cobblecards_plus" -> notes += "$where:$id x${stack.count}"
                 legacyItem(stack) -> {
                     val inside =
                         binderContents?.let { stack.get(it) }.orEmpty() + (stack.get(DataComponents.CONTAINER)?.nonEmptyItems()?.toList() ?: emptyList())
                     inside.forEach { count(it, "$where/$id") }
                     notes += "$where:$id x${stack.count}"
                 }
-                else -> if (id.namespace == "cobbleboosters" && !BinderMenu.isAnyCard(stack)) notes += "$where:$id x${stack.count}"
+                // A shulker box the conversion packed leftover old cards into.
+                stack.has(DataComponents.CONTAINER) && id.namespace == "minecraft" -> {
+                    notes += "$where:$id x${stack.count}"
+                    stack.get(DataComponents.CONTAINER)!!.nonEmptyItems().forEach { count(it, "$where/$id") }
+                }
+                else -> if (id.namespace == "cobbleboosters" && !BinderMenu.isAnyCard(stack)) {
+                    notes += "$where:$id${stack.get(ModComponents.BOOSTER)?.let { "[${it.path}]" } ?: ""} x${stack.count}"
+                }
             }
         }
         for (i in 0 until player.inventory.containerSize) count(player.inventory.getItem(i), "inv")
@@ -124,6 +177,7 @@ object LegacyTools {
         (player.serverLevel().getBlockEntity(pos) as? Container)?.let { chest -> for (i in 0 until chest.containerSize) count(chest.getItem(i), "chest") }
         val collection = CollectionStore.get(player.server).list(player.uuid, false).sumOf { if (BinderMenu.isCard(it)) it.count else 0 }
         val dust = CollectionStore.get(player.server).wallet(player.uuid).dust
-        return "cbtest legacyreport: old=$oldCards ours=$ourCards collection=$collection total=${oldCards + ourCards + collection} dust=$dust items=$notes"
+        val total = oldCards + ourCards + collection
+        return "cbtest legacyreport: old=$oldCards ours=$ourCards collection=$collection total=$total dust=$dust items=$notes old_ids=$oldIds"
     }
 }

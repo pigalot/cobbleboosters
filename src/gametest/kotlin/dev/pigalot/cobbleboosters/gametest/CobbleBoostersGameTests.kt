@@ -1122,6 +1122,11 @@ class CobbleBoostersGameTests : FabricGameTest {
             pairGains
         )
         val unmapped = convert.convert(legacyStack("champion_ribbon"), gains)
+        // Cards Plus 1.0.4 form cards: names with more than one part after the species.
+        val plusForms = listOf("darmanitan_galarian_zen", "calyrex_ice_rider", "deerling_winter", "mrmime_galarian").associateWith { id ->
+            convert.convert(oldCard("""{"pokemon_id": "$id", "is_shiny": false, "rarity": "rare", "stat": "luck", "stat_value": 0.1, "grade": 0}"""), gains)
+                ?.get(ModComponents.CARD)?.let { "${it.species.path}/${it.form}" }
+        }
 
         // In the inventory, conversion happens by itself.
         player.inventory.setItem(
@@ -1147,6 +1152,13 @@ class CobbleBoostersGameTests : FabricGameTest {
         }
         helper.check(booster?.get(ModComponents.BOOSTER) == parseId("type_fire")) { "Cards Plus fire pack became ${booster?.get(ModComponents.BOOSTER)}" }
         helper.check(unmapped == null) { "an unmapped item was converted" }
+        val expected = mapOf(
+            "darmanitan_galarian_zen" to "darmanitan/galar",
+            "calyrex_ice_rider" to "calyrex/null",
+            "deerling_winter" to "deerling/null",
+            "mrmime_galarian" to "mrmime/galar",
+        )
+        helper.check(plusForms == expected) { "Cards Plus form cards: $plusForms" }
         helper.check(inInventory == "eevee") { "a card in the inventory wasn't converted: $inInventory" }
         helper.succeed()
     }
