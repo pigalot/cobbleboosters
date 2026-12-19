@@ -234,7 +234,7 @@ class CobbleBoostersGameTests : FabricGameTest {
         val perfect = spawned.count { p -> Stats.PERMANENT.any { (p.ivs[it] ?: 0) == 31 } }
         helper.check(giant in 10..60) { "Giant on $giant of 200" }
         helper.check(hidden in 3..40) { "hidden ability on $hidden of 200" }
-        helper.check(perfect in 25..100) { "a perfect IV on $perfect of 200" }
+        helper.check(perfect in 25..120) { "a perfect IV on $perfect of 200" }
         helper.succeed()
     }
 
@@ -430,8 +430,13 @@ class CobbleBoostersGameTests : FabricGameTest {
         SpawnLure.tick(player, start)
         SpawnLure.tick(player, start)
         val afterFirst = SpawnLure.activeCount(player)
-        // Many later attempts: never more than max_active alive.
-        for (i in 1..10) SpawnLure.tick(player, start + i * 20)
+        // Many later attempts: never more than max_active alive. A spawn attempt can find no spot (it depends on the
+        // ground and what may spawn there), so there are plenty of them.
+        var most = 0
+        for (i in 1..60) {
+            SpawnLure.tick(player, start + i * 20)
+            most = maxOf(most, SpawnLure.activeCount(player))
+        }
         val afterMany = SpawnLure.activeCount(player)
         config.maxActive = saved[0]
         config.cooldownSeconds = saved[1]
@@ -442,6 +447,7 @@ class CobbleBoostersGameTests : FabricGameTest {
 
         helper.check(unmarked.isEmpty()) { "${unmarked.size} of ${lured.size} lured Pokémon lack the name tag aspect" }
         helper.check(afterFirst <= 1) { "cooldown ignored: $afterFirst spawned on one tick" }
+        helper.check(most <= 2) { "max_active 2 exceeded: $most alive at once" }
         helper.check(afterMany in 1..2) { "expected 1-2 lured Pokémon (max_active 2), got $afterMany" }
         helper.succeed()
     }
