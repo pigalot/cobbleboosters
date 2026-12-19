@@ -26,6 +26,10 @@ object PlayerCardDrops {
     /** When each loser, winner and card was last tried (wall clock; forgotten when the server stops). */
     private val lastTry = HashMap<DropKey, Long>()
 
+    /** Game tests: cards to use in place of the loaded ones, so a battle test can make a card about a mock player. */
+    @JvmStatic
+    var cardsForTest: Collection<TrainerCardDefinition>? = null
+
     fun register() {
         ServerLifecycleEvents.SERVER_STOPPED.register { lastTry.clear() }
         CobblemonEvents.BATTLE_VICTORY.subscribe(Priority.NORMAL) { event ->
@@ -35,7 +39,7 @@ object PlayerCardDrops {
             val losers = event.losers.filterIsInstance<PlayerBattleActor>().mapNotNull { it.entity }
             if (winners.isEmpty() || losers.isEmpty()) return@subscribe
             try {
-                handle(winners, losers)
+                handle(winners, losers, cardsForTest ?: CardDataManager.data.trainerCards.values)
             } catch (e: Exception) {
                 CobbleBoosters.LOGGER.warn("Player card drops failed: {}", e.toString())
             }

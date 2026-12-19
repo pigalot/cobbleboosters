@@ -2,8 +2,11 @@ package dev.pigalot.cobbleboosters.gametest
 
 import com.cobblemon.mod.common.Cobblemon
 import com.cobblemon.mod.common.api.battles.model.PokemonBattle
+import com.cobblemon.mod.common.api.events.CobblemonEvents
+import com.cobblemon.mod.common.api.events.battles.BattleVictoryEvent
 import com.cobblemon.mod.common.api.pokemon.PokemonProperties
 import com.cobblemon.mod.common.battles.BattleBuilder
+import com.cobblemon.mod.common.battles.ForfeitActionResponse
 import com.cobblemon.mod.common.battles.SuccessfulBattleStart
 import com.cobblemon.mod.common.battles.runner.ShowdownService
 import com.cobblemon.mod.common.battles.runner.graal.GraalShowdownService
@@ -13,6 +16,7 @@ import dev.pigalot.cobbleboosters.card.CardData
 import dev.pigalot.cobbleboosters.card.CardEffect
 import dev.pigalot.cobbleboosters.card.CardStatus
 import dev.pigalot.cobbleboosters.card.CustomCardKind
+import dev.pigalot.cobbleboosters.card.PlayerCardDrops
 import dev.pigalot.cobbleboosters.card.TrainerCardData
 import dev.pigalot.cobbleboosters.card.TrainerCardItem
 import dev.pigalot.cobbleboosters.collection.CollectionChunkPayload
@@ -21,6 +25,7 @@ import dev.pigalot.cobbleboosters.collection.CollectionMirror
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.data.CardDisplaySyncPayload
+import dev.pigalot.cobbleboosters.data.TrainerCardDefinition
 import dev.pigalot.cobbleboosters.data.parseId
 import dev.pigalot.cobbleboosters.economy.EconomySyncPayload
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
@@ -236,6 +241,71 @@ class RobustnessGameTests : FabricGameTest {
             helper.check(!showdownHolds(battle)) { "Showdown entries cleared after flee" }
             cleanUp(player, wild)
         }
+    }
+
+    /** A survival player with one level 50 Eevee, for player-vs-player battles. */
+    private fun GameTestHelper.pvpPlayer(): ServerPlayer {
+        @Suppress("DEPRECATION") // vanilla marks the mock player "for tests only"
+        val player = makeMockServerPlayerInLevel()
+        player.setGameMode(GameType.SURVIVAL)
+        player.inventory.clearContent()
+        val party = Cobblemon.storage.getParty(player)
+        party.clearParty()
+        party.set(0, PokemonProperties.parse("eevee level=50").create())
+        return player
+    }
+
+    private fun ServerPlayer.trainerCards() = (0 until inventory.containerSize).count { inventory.getItem(it).has(ModComponents.TRAINER_CARD) }
+
+    // A real player-vs-player battle that one side forfeits, through Cobblemon and Showdown: the winner must not get the
+    // loser's card. Then the same victory without the forfeit, to show the drop was stopped by the forfeit check and
+    // not by the event never reaching us.
+    // Cobblemon waits two real seconds before announcing the winner, and the test server runs ticks faster than real
+    // time, so the timeout is generous.
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE, timeoutTicks = 4000, batch = "battles")
+    fun forfeitedBattleDropsNoPlayerCard(helper: GameTestHelper) {
+        val winner = helper.pvpPlayer()
+        val loser = helper.pvpPlayer()
+        val card = CardDataManager.data.trainerCards.getValue(parseId("ball_artisan"))
+            .copy(player = loser.uuid.toString(), defeatDrop = TrainerCardDefinition.DefeatDrop(1.0, 0))
+        PlayerCardDrops.cardsForTest = listOf(card)
+        fun cleanUp() {
+            PlayerCardDrops.cardsForTest = null
+            for (p in listOf(winner, loser)) {
+                for (pokemon in Cobblemon.storage.getParty(p)) pokemon.entity?.discard()
+                p.inventory.clearContent()
+            }
+        }
+        val battle = (BattleBuilder.pvp1v1(winner, loser) as? SuccessfulBattleStart)?.battle
+        if (battle == null) {
+            cleanUp()
+            throw AssertionError("battle did not start")
+        }
+        val loserActor = battle.actors.first { it.uuid == loser.uuid }
+        val winnerActor = battle.actors.first { it.uuid == winner.uuid }
+        var forfeited = false
+        // Wait (retried each tick) until the forfeit ended the battle, then check once.
+        helper.startSequence()
+            .thenWaitUntil {
+                if (!forfeited && loserActor.request != null && loserActor.mustChoose) {
+                    loserActor.setActionResponses(listOf(ForfeitActionResponse()))
+                    forfeited = true
+                }
+                helper.check(forfeited && battle.ended) { "waiting for the forfeit to end the battle (forfeited $forfeited)" }
+            }
+            .thenExecute {
+                try {
+                    helper.check(battle.forfeitedBy === loserActor) { "the battle didn't end by the loser's forfeit" }
+                    helper.check(battle.winners.any { it === winnerActor }) { "the other player didn't win: ${battle.winners}" }
+                    helper.check(winner.trainerCards() == 0) { "a forfeit dropped the loser's card" }
+                    battle.forfeitedBy = null
+                    CobblemonEvents.BATTLE_VICTORY.post(BattleVictoryEvent(battle, listOf(winnerActor), listOf(loserActor), false))
+                    helper.check(winner.trainerCards() == 1) { "the same win without a forfeit didn't drop the card" }
+                } finally {
+                    cleanUp()
+                }
+            }
+            .thenSucceed()
     }
 
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE, timeoutTicks = 300, batch = "battles")
