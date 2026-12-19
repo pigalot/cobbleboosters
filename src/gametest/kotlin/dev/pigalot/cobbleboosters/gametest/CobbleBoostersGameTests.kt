@@ -726,6 +726,22 @@ class CobbleBoostersGameTests : FabricGameTest {
             val (w2, m2) = totals(wearer, mate)
             helper.near(0.025, w2[speed] ?: 0.0, "the same badge twice counts once (wearer)")
             helper.near(0.025, m2[speed] ?: 0.0, "the same badge twice counts once (teammate)")
+            // A curse on a badge stays with its wearer.
+            wear(mate, binderWith(emptyList(), emptyList()))
+            wear(wearer, binderWith(emptyList(), listOf(trainer("explorer_badge", "movement_speed" to 0.025, "curse_heavy" to 0.1))))
+            val (w4, m4) = totals(wearer, mate)
+            val heavy = parseId("curse_heavy")
+            helper.check(w4[heavy] != null && m4[heavy] == null) { "a badge's curse: wearer ${w4[heavy]}, teammate ${m4[heavy]}" }
+            helper.near(0.025, m4[speed] ?: 0.0, "the badge without its curse still reaches the teammate")
+            // The server can cap how many badges one player gets from teammates.
+            wear(wearer, binderWith(emptyList(), listOf(trainer("explorer_badge", "movement_speed" to 0.025), trainer("ranger_badge", "catch_rate" to 0.035))))
+            ModConfig.current.teamBadges.maxShared = 1
+            val m5 = try {
+                totals(mate).single()
+            } finally {
+                ModConfig.current.teamBadges.maxShared = 0
+            }
+            helper.check((m5[speed] != null) != (m5[catch] != null)) { "max_shared 1 should give one badge: $m5" }
             // Taken off: gone from the teammate on the next check.
             wear(wearer, binderWith(emptyList(), emptyList()))
             wear(mate, binderWith(emptyList(), emptyList()))

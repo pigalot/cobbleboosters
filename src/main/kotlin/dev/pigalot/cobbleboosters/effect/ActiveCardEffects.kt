@@ -153,12 +153,34 @@ object ActiveCardEffects {
      * player's own trainer cards: one per card id (the best), under each effect's stacking. Needs a worn binder.
      */
     fun teamBadges(player: ServerPlayer): List<TrainerCardData> {
+        val config = ModConfig.current.teamBadges
+        if (!config.enabled) return emptyList()
         val team = TeamLookup.teamOf(player.uuid) ?: return emptyList()
-        val defs = CardDataManager.data.trainerCards
-        return team.members.asSequence().filter { it != player.uuid }.mapNotNull { player.server.playerList.getPlayer(it) }
-            .flatMap { mate -> wornBinder(mate)?.let(::trainerCards).orEmpty() }
-            .filter { defs[it.trainer]?.teamBadge == true }
-            .toList()
+        val shared = team.members.asSequence().filter { it != player.uuid }.mapNotNull { player.server.playerList.getPlayer(it) }
+            .filter { !config.sameDimension || it.level() === player.level() }
+            .flatMap { badgesWorn(it) }
+            // One per badge (the best, as in the binder), so copies can't add up.
+            .groupBy { it.trainer }.values.map { same -> same.maxBy { c -> c.effects.sumOf { abs(it.value) } } }
+            .sortedByDescending { c -> c.effects.sumOf { abs(it.value) } }
+        return if (config.maxShared > 0) shared.take(config.maxShared) else shared
+    }
+
+    private val badgeCache = WeakHashMap<ServerPlayer, Pair<BinderKey?, List<TrainerCardData>>>()
+
+    /**
+     * The team badges [player] wears, as teammates get them: without curse effects (a badge's curse stays with its
+     * wearer). Cached by the binder, as this runs for every teammate every second.
+     */
+    private fun badgesWorn(player: ServerPlayer): List<TrainerCardData> {
+        val binder = wornBinder(player)
+        val key = keyOf(binder)
+        badgeCache[player]?.let { (k, v) -> if (k == key) return v }
+        val data = CardDataManager.data
+        val badges = binder?.let(::trainerCards).orEmpty()
+            .filter { data.trainerCards[it.trainer]?.teamBadge == true }
+            .map { badge -> badge.copy(effects = badge.effects.filter { data.effects[it.effect]?.curse != true }) }
+        badgeCache[player] = key to badges
+        return badges
     }
 
     fun update(player: ServerPlayer) {

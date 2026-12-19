@@ -482,8 +482,13 @@ object CardRenderer {
         // Then the flavour text, in italics and dimmer, like a card's flavour line. It keeps up to two lines of room;
         // a description too long for the rest ends in "...".
         val flavor = display?.flavor.orEmpty().flatMap { font.split(TrainerCardItem.textOrKey(it).copy().withStyle(ChatFormatting.ITALIC), width) }
-        val room = ((info.h - 8f) / lineH).toInt()
-        val flavorRoom = minOf(flavor.size, maxOf(2, room - description.size), room)
+        val room = ((info.h - 8f) / lineH).toInt().coerceAtLeast(0)
+        // Flavour gets what the description leaves, at least two lines, but never all of it while there is a description.
+        val flavorRoom = if (description.isEmpty()) {
+            minOf(flavor.size, room)
+        } else {
+            minOf(flavor.size, maxOf(room - description.size, minOf(2, room - 1))).coerceAtLeast(0)
+        }
         fun fit(lines: List<FormattedCharSequence>, n: Int) = lines.take(n).mapIndexed { i, line ->
             if (i == n - 1 && lines.size > n) FormattedCharSequence.composite(line, Component.literal("...").visualOrderText) else line
         }

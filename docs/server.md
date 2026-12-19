@@ -15,6 +15,7 @@ Created with the defaults on first start. It is read again on server start and o
   "wild_effects": { "natural_spawns": true },
   "potion_effects": { "show_icons": false, "show_curse_icons": false },
   "riding": { "max_bonus": 0.25 },
+  "team_badges": { "enabled": true, "max_shared": 0, "same_dimension": false },
   "spawn_lure": { "max_active": 3, "max_total": 60, "cooldown_seconds": 60, "radius": 8, "min_distance": 4 },
   "binder_tiers": {
     "leather":   { "name": "Leather Binder",   "color": "#8A5A34", "pages": 1, "trainer_slots": 1, "item_slots": 2 },
@@ -60,6 +61,16 @@ A change applies as effects refresh, within a few seconds; an Absorption from ca
 ### `riding`
 
 - `max_bonus`: the most item cards can raise (or lower) a mount's riding stat in the `multiply` mode of `ride_stat` effects: `0.25` is +25%, past what Aprijuice allows. Keep it modest: very fast mounts can outrun chunk loading or clip through blocks. `boost` mode effects aren't limited by it; they stop at the species' maximum.
+
+### `team_badges`
+
+Trainer cards with `team_badge` share their effects with the wearer's online FTB Teams party ([data.md](data.md#player-cards-and-clan-cards)).
+
+- `enabled`: `false` keeps every badge to its wearer.
+- `max_shared`: the most badges one player gets from teammates (the strongest first); `0` is no limit. The same badge from several teammates counts once either way, and each effect's stacking and cap still apply. A limit stops a party (or one player's alt accounts) stacking many badges onto one player.
+- `same_dimension`: only teammates in the same dimension share.
+
+A badge's curse effects stay with its wearer.
 
 ### `spawn_lure`
 

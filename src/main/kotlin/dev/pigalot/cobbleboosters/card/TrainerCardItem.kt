@@ -54,6 +54,8 @@ class TrainerCardItem(properties: Properties, val kind: CustomCardKind = CustomC
         // The preview prints the description; without it, show it here. A meta card's action says it instead.
         if (!CardStatusText.previewShown() && kind != CustomCardKind.META) {
             display?.description?.forEach { tooltip += textOrKey(it).copy().withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC) }
+        }
+        if (!CardStatusText.previewShown()) {
             display?.flavor?.forEach { tooltip += textOrKey(it).copy().withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC) }
         }
         val lines = CardStatusText.effectLines(CardValues.custom(data, kind).effects, stack) { effect, line ->

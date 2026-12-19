@@ -20,6 +20,7 @@ class ModConfig {
     var potionEffects = PotionEffects()
 
     var riding = Riding()
+    var teamBadges = TeamBadges()
 
     /** Server-wide overrides for perks, for balancing without editing every perk file. */
     var perks = Perks()
@@ -102,6 +103,17 @@ class ModConfig {
         var maxBonus = 0.25
     }
 
+    class TeamBadges {
+        /** Whether team badges reach teammates at all (off: they work for the wearer only). */
+        var enabled = true
+
+        /** Most team badges one player gets from teammates (0: no limit; the same badge counts once anyway). */
+        var maxShared = 0
+
+        /** Only teammates in the same dimension share their badges. */
+        var sameDimension = false
+    }
+
     class PotionEffects {
         /** Whether potion effects from cards show their icon at the top of the screen. */
         var showIcons = false
@@ -180,6 +192,8 @@ class ModConfig {
         if (wildEffects == null) wildEffects = defaults.wildEffects.also { fix("wild_effects", "is missing") }
         if (potionEffects == null) potionEffects = defaults.potionEffects.also { fix("potion_effects", "is missing") }
         if (riding == null) riding = defaults.riding.also { fix("riding", "is missing") }
+        if (teamBadges == null) teamBadges = defaults.teamBadges.also { fix("team_badges", "is missing") }
+        if (teamBadges.maxShared < 0) teamBadges.maxShared = 0.also { fix("team_badges.max_shared", "is below 0") }
         if (!riding.maxBonus.isFinite() || riding.maxBonus < 0) riding.maxBonus = defaults.riding.maxBonus.also { fix("riding.max_bonus", "must be 0 or more") }
         if (binderTiers == null || binderTiers.values.all { it == null }) {
             binderTiers = defaults.binderTiers.also { fix("binder_tiers", "is missing or empty") }
