@@ -330,9 +330,10 @@ object LegacyConverter {
         val dyn = LegacyItems.cardData?.let { stack.get(it) } ?: return null
         val id = dyn.get("pokemon_id").asString("")
         if (!id.startsWith(CUSTOM_PREFIX) || id in mapping.customCards) return null
-        val rarity = mapping.rarities[dyn.get("rarity").asString("").lowercase()] ?: CardDataManager.data.rarities.minByOrNull { it.order }?.id ?: return 0
+        val rarity = mapping.rarities[dyn.get("rarity").asString("").lowercase()] ?: CardDataManager.data.rarities.minByOrNull { it.order }?.id ?: return null
         val status = CardStatus(grade = dyn.get("grade").asInt(0).coerceIn(0, CardStatus.MAX_GRADE), shiny = dyn.get("is_shiny").asBoolean(false))
-        return EconomyService.rules().dustValue("trainer", rarity, status)
+        // Worth nothing (no dust set for it): kept as an old card rather than taken for nothing.
+        return EconomyService.rules().dustValue("trainer", rarity, status).takeIf { it > 0 }
     }
 
     /** Cards Plus's prefix for its custom cards' ids. */

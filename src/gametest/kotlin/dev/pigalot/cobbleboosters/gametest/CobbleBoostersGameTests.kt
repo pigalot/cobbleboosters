@@ -1110,7 +1110,10 @@ class CobbleBoostersGameTests : FabricGameTest {
         val projector = place(4, "holo_projector", listOf(card(2)))
         val fullCabinet = place(6, "card_cabinet", (1..40).map { card(it % 9 + 1) })
         val sack = place(8, "card_dust_sack", emptyList())
-        listOf(emptyCabinet, station, projector, fullCabinet, sack).forEach { LegacyBlocks.convert(level, it) }
+        // A restorer with only stored dust (100: a sack, two pouches and one dust).
+        val restorer = place(10, "card_restorer", emptyList())
+        level.getBlockEntity(restorer)!!.loadCustomOnly(CompoundTag().also { it.putInt("StoredDust", 100) }, registries)
+        listOf(emptyCabinet, station, projector, fullCabinet, sack, restorer).forEach { LegacyBlocks.convert(level, it) }
 
         fun barrel(pos: BlockPos) = (level.getBlockEntity(pos) as? BarrelBlockEntity)?.let { b ->
             (0 until b.containerSize).map { b.getItem(it) }.filter { !it.isEmpty }
@@ -1128,6 +1131,15 @@ class CobbleBoostersGameTests : FabricGameTest {
             "full cabinet: ${full.map(::id)}, $inAlbums in albums"
         }
         helper.check(barrel(sack)?.map(::id) == listOf("cobblemon-cards:card_dust_sack")) { "dust sack: ${barrel(sack)}" }
+        helper.check(
+            barrel(restorer)?.map { "${id(it)} x${it.count}" } ==
+                listOf(
+                    "cobbleboosters:card_workbench x1",
+                    "cobblemon-cards:card_dust_sack x1",
+                    "cobblemon-cards:card_dust_pouch x2",
+                    "cobblemon-cards:card_dust x1"
+                ),
+        ) { "restorer dust: ${barrel(restorer)}" }
         helper.succeed()
     }
 

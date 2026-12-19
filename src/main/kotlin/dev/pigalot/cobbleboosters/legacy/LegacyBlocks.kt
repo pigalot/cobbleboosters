@@ -4,6 +4,7 @@ import com.mojang.serialization.MapCodec
 import dev.pigalot.cobbleboosters.CobbleBoosters
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
@@ -81,7 +82,7 @@ object LegacyBlocks {
     fun register() {
         for (path in BLOCKS) {
             val id = ResourceLocation.fromNamespaceAndPath(LegacyItems.CARDS, path)
-            val block = Registry.register(BuiltInRegistries.BLOCK, id, LegacyBlock(BlockBehaviour.Properties.of().strength(2.5f).noOcclusion()))
+            val block = Registry.register(BuiltInRegistries.BLOCK, id, LegacyBlock(BlockBehaviour.Properties.of().strength(-1f, 3_600_000f).noOcclusion()))
             if (path == NO_ENTITY) continue
             types[block] = Registry.register(
                 BuiltInRegistries.BLOCK_ENTITY_TYPE,
@@ -92,6 +93,7 @@ object LegacyBlocks {
         active = true
         ServerChunkEvents.CHUNK_LOAD.register { level, chunk -> find(level, chunk) }
         ServerTickEvents.END_SERVER_TICK.register(::drain)
+        ServerLifecycleEvents.SERVER_STOPPED.register { pending.clear() }
     }
 
     fun typeFor(block: Block): BlockEntityType<LegacyBlockEntity>? = types[block]
@@ -132,7 +134,11 @@ object LegacyBlocks {
         val state = level.getBlockState(pos)
         val block = state.block as? LegacyBlock ?: return false
         val id = BuiltInRegistries.BLOCK.getKey(block)
-        val contents = (level.getBlockEntity(pos) as? LegacyBlockEntity)?.items(level.registryAccess()).orEmpty()
+        // Null: something it held can't be read back (an item of another removed mod); it stays, so nothing is lost.
+        val contents = (level.getBlockEntity(pos) as? LegacyBlockEntity)?.let {
+            it.items(level.registryAccess())
+                ?: return false.also { CobbleBoosters.LOGGER.warn("Left the old {} at {}: it holds an item that can't be read", id, pos) }
+        }.orEmpty()
         val target = CardDataManager.data.legacy.blocks[id]?.let(BuiltInRegistries.BLOCK::get)?.takeIf { it != Blocks.AIR }
         val facing = state.getValue(HorizontalDirectionalBlock.FACING)
         if (contents.isEmpty() && target != null) {
@@ -141,7 +147,7 @@ object LegacyBlocks {
             level.setBlock(pos, placed, Block.UPDATE_ALL)
         } else {
             val own = (target?.asItem() ?: BuiltInRegistries.ITEM.get(id)).takeIf { it != Items.AIR }?.let(::ItemStack)
-            val items = listOfNotNull(own) + pack(contents, BARREL_SLOTS - (if (own != null) 1 else 0))
+            val items = listOfNotNull(own) + (pack(contents, BARREL_SLOTS - (if (own != null) 1 else 0)) ?: return false)
             level.setBlock(pos, Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, Direction.UP), Block.UPDATE_ALL)
             val barrel = level.getBlockEntity(pos) as? BarrelBlockEntity
             if (barrel == null) {
@@ -155,11 +161,11 @@ object LegacyBlocks {
         return true
     }
 
-    /** [items] as they are if they fit in [slots], else in old Master Albums (which convert to binders). */
-    private fun pack(items: List<ItemStack>, slots: Int): List<ItemStack> {
+    /** [items] as they are if they fit in [slots], else in old Master Albums (which convert to binders); null if it can't. */
+    private fun pack(items: List<ItemStack>, slots: Int): List<ItemStack>? {
         if (items.size <= slots) return items
         val album = BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath(LegacyItems.CARDS, "master_album"))
-        val contents = LegacyItems.binderContents ?: return items.take(slots)
+        val contents = LegacyItems.binderContents ?: return null
         val per = maxOf(PER_ALBUM, (items.size + slots - 1) / slots)
         return items.chunked(per).map { chunk -> ItemStack(album).also { it.set(contents, chunk) } }
     }
@@ -202,10 +208,32 @@ class LegacyBlockEntity(type: BlockEntityType<LegacyBlockEntity>, pos: BlockPos,
         tag.merge(raw)
     }
 
-    /** What it held: its `Items` (every Cards block saves them so), and a restorer's card in progress. */
-    fun items(registries: HolderLookup.Provider): List<ItemStack> {
+    /**
+     * What it held: its `Items` (every Cards block saves them so), a restorer's card in progress and its stored dust (as
+     * old dust items, which pay into the balance of whoever takes them). Null if any item can't be read back.
+     */
+    fun items(registries: HolderLookup.Provider): List<ItemStack>? {
         val list = raw.getList("Items", Tag.TAG_COMPOUND.toInt()).map { it as CompoundTag }
         val restoring = raw.getCompound("RestoreInput").takeIf { !it.isEmpty }
-        return (list + listOfNotNull(restoring)).mapNotNull { ItemStack.parse(registries, it).orElse(null) }.filter { !it.isEmpty }
+        val stacks = (list + listOfNotNull(restoring)).map { ItemStack.parse(registries, it).orElse(null) ?: return null }.filter { !it.isEmpty }
+        return stacks + dust(raw.getInt("StoredDust"))
+    }
+
+    /** [amount] dust as old Card Dust Sacks (81), Pouches (9) and Card Dust (1). */
+    private fun dust(amount: Int): List<ItemStack> {
+        if (amount <= 0) return emptyList()
+        fun item(path: String) = BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath(LegacyItems.CARDS, path))
+        val out = mutableListOf<ItemStack>()
+        var left = amount
+        for ((path, size) in listOf("card_dust_sack" to 81, "card_dust_pouch" to 9, "card_dust" to 1)) {
+            var n = left / size
+            left %= size
+            while (n > 0) {
+                val stack = ItemStack(item(path), minOf(n, 64))
+                n -= stack.count
+                out += stack
+            }
+        }
+        return out.filter { !it.isEmpty }
     }
 }
