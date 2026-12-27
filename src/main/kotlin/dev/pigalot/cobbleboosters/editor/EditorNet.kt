@@ -146,11 +146,12 @@ object EditorNet {
     }
 
     /** The load errors by the entry they start with (`<folder> <id>: ...`, `<folder> <id> level ...`). */
-    private fun problemsByEntry(): List<Triple<String, String, String>> = CardDataManager.loadErrors.mapNotNull { e ->
+    private fun problemsByEntry(): List<Triple<String, String, String>> = CardDataManager.loadErrors.map { e ->
         val parts = e.split(' ', limit = 3)
-        if (parts.size < 3 || parts[0] !in CardDataManager.FOLDERS) return@mapNotNull null
-        val id = parts[1].removeSuffix(":")
-        ResourceLocation.tryParse(id)?.let { Triple(parts[0], it.toString(), e) }
+        val id = parts.getOrNull(1)?.removeSuffix(":")
+        val rl = id?.takeIf { ':' in it }?.let(ResourceLocation::tryParse)
+        // Not about one entry (a bad file, economy settings): folder and id left empty.
+        if (parts.size < 3 || parts[0] !in CardDataManager.FOLDERS || rl == null) Triple("", "", e) else Triple(parts[0], rl.toString(), e)
     }
 
     /** Every broken entry's load errors, for the Problems panel. */
@@ -161,7 +162,7 @@ object EditorNet {
                 JsonObject().apply {
                     addProperty("folder", folder)
                     addProperty("id", id)
-                    addProperty("message", message)
+                    addProperty("message", message.take(500))
                 },
             )
         }
@@ -169,7 +170,7 @@ object EditorNet {
     }
 
     private fun list(player: ServerPlayer, folder: String) {
-        val broken = problemsByEntry().map { it.first to it.second }.toSet()
+        val broken = problemsByEntry().filter { it.first.isNotEmpty() }.map { it.first to it.second }.toSet()
         val a = JsonArray()
         for (id in EditorService.ids(folder)) {
             val o = JsonObject()
@@ -291,7 +292,10 @@ object EditorNet {
         when (p.action) {
             "open" -> open(player)
             "list" -> list(player, p.folder)
-            "get" -> needId()?.let { entry(player, p.folder, it) }
+            "get" -> needId()?.let { i ->
+                // Not there (a new entry since removed): say so instead of opening an empty one.
+                if (i in EditorService.ids(p.folder)) entry(player, p.folder, i) else result(player, false, listOf("${p.folder} $i doesn't exist any more"))
+            }
             "save" -> needId()?.let { i ->
                 val json = try {
                     JsonParser.parseString(p.body.substringAfter('\n'))

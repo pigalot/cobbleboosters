@@ -605,5 +605,14 @@
   "screen.cobbleboosters.editor.conflict.theirs": "Take theirs",
   "screen.cobbleboosters.editor.conflict.mine": "Keep mine",
   "screen.cobbleboosters.editor.history.this": "%s This entry only",
-  "screen.cobbleboosters.editor.history.open": "Click to open this entry"
+  "screen.cobbleboosters.editor.history.open": "Click to open this entry",
+  "screen.cobbleboosters.editor.form.filter": "Filter",
+  "screen.cobbleboosters.editor.form.row_paste": "Paste rows: a JSON list of objects, or one per line",
+  "screen.cobbleboosters.editor.form.json_popup": "Edit on several lines",
+  "screen.cobbleboosters.editor.form.paste_title": "Paste rows into %s (JSON list, or a line each)",
+  "screen.cobbleboosters.editor.popup.done": "Done",
+  "screen.cobbleboosters.editor.form.group.art": "Art",
+  "screen.cobbleboosters.editor.form.group.more": "More",
+  "screen.cobbleboosters.editor.form.group.other": "Other fields",
+  "screen.cobbleboosters.editor.problems.loose": "Not about one entry"
 }

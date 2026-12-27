@@ -424,7 +424,9 @@ class CardDataSet(
                 gate.from?.let { from -> if (set.levels.none { it.id == from }) errors += "$what: set ${set.id} has no level \"$from\"" }
             }
             effects.values.forEach { e -> checkGate(e.setGate, "effect ${e.id}") }
-            (trainerCards.values + itemCards.values).forEach { c -> c.effects.forEach { e -> checkGate(e.gate, "card ${c.id}: effect ${e.effect}") } }
+            // Named by folder, so the editor can tell which entry it is about.
+            trainerCards.values.forEach { c -> c.effects.forEach { e -> checkGate(e.gate, "trainer_card ${c.id}: effect ${e.effect}") } }
+            itemCards.values.forEach { c -> c.effects.forEach { e -> checkGate(e.gate, "item_card ${c.id}: effect ${e.effect}") } }
             // A set booster needs its set.
             val boosters = parsedBoosters.filterValues { b ->
                 (b.set == null || b.set in sets).also { ok -> if (!ok) errors += "booster ${b.id}: unknown set ${b.set}" }

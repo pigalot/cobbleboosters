@@ -6,14 +6,12 @@ package dev.pigalot.cobbleboosters.data
  */
 inline fun <T> located(what: String, index: Int, f: () -> T): T = try {
     f()
-} catch (e: IllegalArgumentException) {
-    throw IllegalArgumentException("$what ${index + 1}: ${e.message}", e)
-} catch (e: IllegalStateException) {
-    throw IllegalArgumentException("$what ${index + 1}: ${e.message}", e)
-} catch (e: UnsupportedOperationException) {
-    throw IllegalArgumentException("$what ${index + 1}: ${e.message}", e)
-} catch (e: ClassCastException) {
-    throw IllegalArgumentException("$what ${index + 1}: ${e.message}", e)
-} catch (e: NumberFormatException) {
+} catch (e: RuntimeException) {
+    // Any parse failure (bad id, wrong JSON type, missing value); checked exceptions such as a skip pass through.
     throw IllegalArgumentException("$what ${index + 1}: ${e.message}", e)
 }
+
+/** [message] without positions (`slot 3: `), so moving rows doesn't make an old error look new. */
+fun withoutPositions(message: String): String = POSITION.replace(message, "")
+
+private val POSITION = Regex("\\b(slot|effect|entry) \\d+: ")

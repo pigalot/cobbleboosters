@@ -236,10 +236,12 @@ object EditorService {
             return Result.Refused(listOf("the data can't be built: $e"))
         }
         // Errors the data doesn't have now (counted, so a second copy of an existing message counts too).
-        val left = CardDataManager.loadErrors.groupingBy { it }.eachCount().toMutableMap()
+        // Positions aside: adding a row above an old broken one renumbers it, which isn't a new error.
+        val left = CardDataManager.loadErrors.groupingBy { dev.pigalot.cobbleboosters.data.withoutPositions(it) }.eachCount().toMutableMap()
         val newErrors = candidate.errors.filter { e ->
-            val n = left[e] ?: 0
-            if (n > 0) left[e] = n - 1
+            val key = dev.pigalot.cobbleboosters.data.withoutPositions(e)
+            val n = left[key] ?: 0
+            if (n > 0) left[key] = n - 1
             n == 0
         }
         if (newErrors.isNotEmpty()) return Result.Refused(newErrors)

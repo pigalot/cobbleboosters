@@ -332,3 +332,106 @@ class LinesPopup(
         return true
     }
 }
+
+/**
+ * A multi-line text popup with Done and Cancel: the base of the JSON and paste popups. Enter adds a line; Ctrl+Enter
+ * is Done; Escape is Cancel. [check] says why the text can't be taken (Done is greyed), or null.
+ */
+abstract class TextPopup(font: Font, private val heading: Component, private val initial: String) : Overlay(font) {
+    protected lateinit var editor: net.minecraft.client.gui.components.MultiLineEditBox
+    private var done: Button? = null
+
+    protected abstract fun check(text: String): String?
+
+    protected abstract fun take(text: String)
+
+    override fun place(screenW: Int, screenH: Int) {
+        w = (screenW - 40).coerceIn(160, 520).let { if (screenW >= 480) it.coerceAtLeast(300) else it }
+        h = (screenH - 40).coerceIn(100, 400).let { if (screenH >= 270) it.coerceAtLeast(170) else it }
+        x = (screenW - w) / 2
+        y = (screenH - h) / 2
+        val old = if (this::editor.isInitialized) editor.value else initial
+        widgets.clear()
+        editor = net.minecraft.client.gui.components.MultiLineEditBox(font, x + 4, y + 15, w - 8, h - 15 - 36, Component.empty(), heading)
+        editor.setCharacterLimit(dev.pigalot.cobbleboosters.editor.EditorNet.MAX_REQUEST - 64)
+        editor.setValue(old)
+        editor.isFocused = true
+        widgets += editor
+        val bw = 60
+        done = button(Component.translatable("screen.cobbleboosters.editor.popup.done"), x + w - 2 * bw - 8, y + h - 22, bw) { submit() }
+        button(Component.translatable("screen.cobbleboosters.editor.popup.cancel"), x + w - bw - 4, y + h - 22, bw) { close() }
+    }
+
+    override fun submit() {
+        val text = editor.value
+        if (check(text) != null) return
+        close()
+        take(text)
+    }
+
+    override fun draw(g: GuiGraphics, mouseX: Int, mouseY: Int) {
+        title(g, heading)
+        val why = check(editor.value)
+        done?.active = why == null
+        why?.let { g.drawString(font, font.plainSubstrByWidth(it, w - 2 * 60 - 20), x + 4, y + h - 16, 0xFF6060, false) }
+    }
+
+    override fun mouseClicked(mx: Double, my: Double, button: Int): Boolean {
+        val r = super.mouseClicked(mx, my, button)
+        // The box keeps the keyboard whatever was clicked.
+        editor.isFocused = true
+        return r
+    }
+
+    override fun mouseScrolled(rows: Int): Boolean {
+        editor.mouseScrolled(editor.x + 1.0, editor.y + 1.0, 0.0, rows.toDouble())
+        return true
+    }
+
+    override fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
+        val ctrl = modifiers and 2 != 0
+        when {
+            keyCode == 256 -> close()
+            (keyCode == 257 || keyCode == 335) && ctrl -> submit()
+            else -> editor.keyPressed(keyCode, scanCode, modifiers)
+        }
+        return true
+    }
+
+    override fun charTyped(c: Char, modifiers: Int): Boolean {
+        editor.charTyped(c, modifiers)
+        return true
+    }
+}
+
+/** A JSON value on several lines; Done is greyed while it doesn't parse. Empty text removes the value (null). */
+class JsonPopup(font: Font, heading: Component, initial: String, private val onDone: (com.google.gson.JsonElement?) -> Unit) :
+    TextPopup(font, heading, initial) {
+    private var lastText: String? = null
+    private var lastWhy: String? = null
+
+    override fun check(text: String): String? {
+        if (text == lastText) return lastWhy
+        lastText = text
+        lastWhy = if (text.isBlank()) {
+            null
+        } else {
+            try {
+                val e = com.google.gson.JsonParser.parseString(text)
+                if (e.isJsonNull && text.trim() != "null") "not JSON" else null
+            } catch (e: Exception) {
+                (e.cause?.message ?: e.message ?: "not JSON").substringBefore(" See https")
+            }
+        }
+        return lastWhy
+    }
+
+    override fun take(text: String) = onDone(if (text.isBlank()) null else com.google.gson.JsonParser.parseString(text))
+}
+
+/** Text to add as table rows: a JSON array of objects, or a line each. */
+class PastePopup(font: Font, heading: Component, private val onDone: (String) -> Unit) : TextPopup(font, heading, "") {
+    override fun check(text: String): String? = null
+
+    override fun take(text: String) = onDone(text)
+}

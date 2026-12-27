@@ -72,6 +72,9 @@ object ClientEditor {
 
     /** Saves sent, and results of saves received; the server answers in order, so the nth result is the nth save's. */
     var savesSent = 0
+
+    /** The request the last result answered (save, disable, find...). */
+    var lastAction = ""
     var saveResults = 0
 
     fun register() {
@@ -105,6 +108,7 @@ object ClientEditor {
                     clearEntry()
                     entries = emptyList()
                     history = emptyList()
+                    problems = emptyList()
                     messages = emptyList()
                     ok = true
                     mc.setScreen(EditorScreen())
@@ -145,7 +149,8 @@ object ClientEditor {
             "result" -> {
                 ok = o.get("ok").asBoolean
                 messages = o.getAsJsonArray("messages").map { it.asString }
-                if (o.get("action")?.asString == "save") saveResults++
+                lastAction = o.get("action")?.asString.orEmpty()
+                if (lastAction == "save") saveResults++
                 results++
             }
         }
@@ -244,6 +249,7 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
                 this@EditorScreen.focused = widget
             }
             override fun changed() {}
+            override fun popup(o: Overlay) = open(o)
         },
     )
     private var formErrors: List<String> = emptyList()
@@ -815,6 +821,8 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         // Tab takes the first suggestion in a form id field; Escape closes the suggestions first.
         if (keyCode == 258 && v == View.FORM && form.tab()) return true
         if (keyCode == 256 && v == View.FORM && form.escape()) return true
+        // Keys in a table row: move the selection or the row, copy it, add one.
+        if (v == View.FORM && form.key(keyCode, modifiers)) return true
         if (hasControlDown() && !hasAltDown() && keyCode == 83) {
             if (saveButton.active && saveButton.visible) save()
             return true
@@ -873,8 +881,8 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
                 }
             }
             if (panelRect(EditorLayout.Panel.HISTORY) != null) e.send("history")
-            // A save may have fixed or broken something.
-            e.send("problems")
+            // A change may have fixed or broken something (not a find, a test or an export).
+            if (e.lastAction in CHANGES) e.send("problems")
         }
         if (seen != e.revision) {
             seen = e.revision
@@ -1146,17 +1154,18 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
             hits += EditorLayout.Rect(nx - 2, r.y, w + 4, r.h) to { if (form.next()) focusForm() }
             right = nx - 8
         }
+        // Clicking the line (or "+N more") opens the full list.
+        val lineRight = right
         more?.let {
             g.drawString(font, it, right - font.width(it), r.y + 2, 0xA0A0A0, false)
             right -= font.width(it) + 6
         }
         val first = font.plainSubstrByWidth(lines[0].first, right - r.x)
         g.drawString(font, first, r.x, r.y + 2, lines[0].second, false)
-        // Clicking the line opens the full list.
         if (lines.size > 1 || first.length < lines[0].first.length) {
-            val over = mx >= r.x && mx < right && my >= r.y && my < r.bottom
-            if (over) g.fill(r.x, r.bottom - 1, right, r.bottom, 0x60FFFFFF)
-            hits += EditorLayout.Rect(r.x, r.y, right - r.x, r.h) to { openLines(lines) }
+            val over = mx >= r.x && mx < lineRight && my >= r.y && my < r.bottom
+            if (over) g.fill(r.x, r.bottom - 1, lineRight, r.bottom, 0x60FFFFFF)
+            hits += EditorLayout.Rect(r.x, r.y, lineRight - r.x, r.h) to { openLines(lines) }
         }
     }
 
@@ -1194,6 +1203,8 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
 
     /** Drops the edit for the server's copy. */
     private fun takeTheirs() {
+        ClientEditor.ok = true
+        ClientEditor.messages = emptyList()
         take(ClientEditor)
         relayout()
     }
@@ -1201,6 +1212,25 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
     /** Keeps the edit and takes the server's new fingerprint, so the next Save goes through over their change. */
     private fun keepMine() {
         val e = ClientEditor
+        e.ok = true
+        e.messages = emptyList()
+        // Disabled or enabled meanwhile (by your own button, say): keep that, so the next Save doesn't quietly undo it.
+        try {
+            val theirs = JsonParser.parseString(e.loadedJson).takeIf { it.isJsonObject }?.asJsonObject
+            val mine = JsonParser.parseString(current()).takeIf { it.isJsonObject }?.asJsonObject
+            if (theirs != null && mine != null && theirs.get("disabled") != mine.get("disabled")) {
+                if (theirs.has("disabled")) mine.add("disabled", theirs.get("disabled")) else mine.remove("disabled")
+                val text = FormPanel.GSON.toJson(mine)
+                drafts = Pair(text, search.value)
+                boxBase = e.loadedJson
+                boxFingerprint = e.fingerprint
+                serverMoved = false
+                rebuildWidgets()
+                return
+            }
+        } catch (ex: Exception) {
+            // Not JSON yet: nothing to carry over.
+        }
         boxBase = e.loadedJson
         boxFingerprint = e.fingerprint
         serverMoved = false
@@ -1285,7 +1315,24 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
     private var problemsScroll = 0
 
     /** This entry's errors, then every broken entry's (click one to open it). */
+    /** The Problems panel's lines, by reply revision, width and edit (built once, not every frame). */
+    private var problemRows: Pair<Triple<Int, Int, Int>, List<Triple<net.minecraft.util.FormattedCharSequence, Int, (() -> Unit)?>>>? = null
+
     private fun renderProblems(g: GuiGraphics, r: EditorLayout.Rect, mx: Int, my: Int) {
+        val key = Triple(ClientEditor.revision, r.w, current().hashCode())
+        val rows = problemRows?.takeIf { it.first == key }?.second ?: buildProblemRows(r).also { problemRows = key to it }
+        val fit = (r.h - 4) / 10
+        problemsScroll = problemsScroll.coerceIn(0, (rows.size - fit).coerceAtLeast(0))
+        for ((n, row) in rows.drop(problemsScroll).take(fit).withIndex()) {
+            val (text, color, action) = row
+            val ly = r.y + 2 + n * 10
+            val over = action != null && mx >= r.x && mx < r.right && my >= ly && my < ly + 10
+            g.drawString(font, text, r.x + 2, ly, if (over) 0xFFFF80 else color, false)
+            if (action != null) hits += EditorLayout.Rect(r.x, ly, r.w, 10) to action
+        }
+    }
+
+    private fun buildProblemRows(r: EditorLayout.Rect): List<Triple<net.minecraft.util.FormattedCharSequence, Int, (() -> Unit)?>> {
         val e = ClientEditor
         val here = e.errors + if (e.ok) emptyList() else e.messages
         // Lines: text, colour, and what a click does.
@@ -1300,23 +1347,22 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
                 for (p in here) add(p, 0xFF6060, if (p in formErrors && form.jumpable(p)) ({ if (showFormFor(p)) focusForm() }) else null)
             }
         }
-        val others = e.problems.filter { it.folder != e.folder || it.id != e.id }
+        val others = e.problems.filter { it.id.isNotEmpty() && (it.folder != e.folder || it.id != e.id) }
         if (others.isNotEmpty()) {
             add(Component.translatable("screen.cobbleboosters.editor.problems.all", others.map { it.folder to it.id }.distinct().size).string, 0xFFFFFF)
             for ((key, ps) in others.groupBy { it.folder to it.id }) {
                 add("${key.first} ${key.second}", 0xFFD050) { guard { openElsewhere(key.first, key.second) } }
-                for (p in ps.take(3)) add("  " + p.message.substringAfter(": ", p.message), 0xC08080)
+                // The message without the "<folder> <id>" it starts with (kept: "level gold: ...").
+                for (p in ps.take(3)) add("  " + p.message.removePrefix("${key.first} ${key.second}").removePrefix(":").trim(), 0xC08080)
             }
         }
-        val fit = (r.h - 4) / 10
-        problemsScroll = problemsScroll.coerceIn(0, (rows.size - fit).coerceAtLeast(0))
-        for ((n, row) in rows.drop(problemsScroll).take(fit).withIndex()) {
-            val (text, color, action) = row
-            val ly = r.y + 2 + n * 10
-            val over = action != null && mx >= r.x && mx < r.right && my >= ly && my < ly + 10
-            g.drawString(font, text, r.x + 2, ly, if (over) 0xFFFF80 else color, false)
-            if (action != null) hits += EditorLayout.Rect(r.x, ly, r.w, 10) to action
+        // Errors not about one entry (a file that isn't JSON, economy settings).
+        val loose = e.problems.filter { it.id.isEmpty() }
+        if (loose.isNotEmpty()) {
+            add(Component.translatable("screen.cobbleboosters.editor.problems.loose").string, 0xFFFFFF)
+            for (p in loose.take(20)) add("  " + p.message, 0xC08080)
         }
+        return rows
     }
 
     /** Jumps the form to [error], switching to the Form view first. */
@@ -1361,7 +1407,8 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         // The "This entry only" toggle, left of Export.
         val toggle = Component.translatable("screen.cobbleboosters.editor.history.this", if (historyThisOnly) "☑" else "☐")
         val tw = font.width(toggle)
-        val overToggle = e.id != null && mx >= r.x && mx < r.x + tw + 4 && my >= r.y && my < r.y + 20
+        val toggleW = (tw + 4).coerceAtMost(r.w - 76)
+        val overToggle = e.id != null && mx >= r.x && mx < r.x + toggleW && my >= r.y && my < r.y + 20
         g.drawString(
             font,
             font.plainSubstrByWidth(toggle.string, r.w - 76),
@@ -1379,12 +1426,12 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
             false
         )
         if (e.id != null) {
-            hits += EditorLayout.Rect(r.x, r.y, tw + 4, 20) to {
+            hits += EditorLayout.Rect(r.x, r.y, toggleW, 20) to {
                 historyThisOnly = !historyThisOnly
                 historyScroll = 0
             }
         }
-        val history = e.history.filter { !historyThisOnly || (it.folder == e.folder && it.id == e.id) }
+        val history = e.history.filter { !historyThisOnly || e.id == null || (it.folder == e.folder && it.id == e.id) }
         val top = r.y + 24
         if (history.isEmpty()) {
             g.drawString(font, Component.translatable("screen.cobbleboosters.editor.no_history"), r.x + 2, top, 0xA0A0A0, false)
@@ -1448,6 +1495,9 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         private var formMode = true
         private var dockFolded = false
         private val sectionChoice = HashMap<String, EditorLayout.Panel>()
+
+        /** Requests that change data, after which the problems list is asked for again. */
+        private val CHANGES = setOf("save", "clear", "disable", "enable", "undo", "undo_force")
 
         /** Folders whose entries have a card or booster preview. */
         private val PREVIEW_FOLDERS = setOf("trainer_card", "item_card", "meta_card", "booster")

@@ -795,6 +795,15 @@ object ClientTestHarness : ClientModInitializer {
         }
         step("editor error jump shot", 5) { mc ->
             shot(mc, "13o_editor_error_jump")
+            // Up in a table row's box selects the row above, cursor in the same column.
+            val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
+            screen.keyPressed(265, 0, 0)
+            true
+        }
+        step("editor table key", 5) { mc ->
+            val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
+            val box = screen.focused as? net.minecraft.client.gui.components.EditBox
+            if (box?.value != "cobbleboosters:experience") results += "FAIL editor table key: focused ${box?.value}"
             true
         }
         step("editor history", 5) { mc ->
@@ -901,7 +910,18 @@ object ClientTestHarness : ClientModInitializer {
         }
         step("editor scale 2 shot", 5) { mc ->
             shot(mc, "13l_editor_960x540")
-            (mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen).showPanel("PROBLEMS")
+            val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
+            screen.showPanel("PROBLEMS")
+            // The JSON popup behind the set cell's … (row 1's set is an object).
+            screen.formSelect("/effects", 0)
+            screen.children().filterIsInstance<net.minecraft.client.gui.components.Button>().firstOrNull { it.message.string == "…" }?.onPress()
+                ?: run { results += "FAIL editor json popup: no … button" }
+            true
+        }
+        step("editor json popup shot", 5) { mc ->
+            shot(mc, "13q_editor_json_popup")
+            // Escape cancels it, changing nothing.
+            mc.screen?.keyPressed(256, 0, 0)
             true
         }
         step("editor problems shot", 5) { mc ->

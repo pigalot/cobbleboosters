@@ -195,4 +195,29 @@ object FormSpecs {
     private val COMMON = listOf(f("disabled", BOOL))
 
     fun of(folder: String): List<FieldSpec> = SPECS[folder].orEmpty() + COMMON
+
+    private val CARD_GROUPS = mapOf(
+        "color" to "art",
+        "icon" to "art",
+        "player" to "art",
+        "player_art" to "art",
+        "weight" to "more",
+        "defeat_drop" to "more",
+        "team_badge" to "more",
+    )
+
+    /** Fields that sit in a group that closes (`art`, `more`), by folder; the rest are always shown. */
+    private val GROUPS: Map<String, Map<String, String>> = mapOf(
+        "trainer_card" to CARD_GROUPS,
+        "item_card" to CARD_GROUPS,
+        "meta_card" to CARD_GROUPS,
+        "booster" to mapOf("color" to "art", "cover" to "art", "species" to "more", "weights" to "more", "duplicates" to "more", "god_pack" to "more"),
+        "set" to mapOf("color" to "art", "fill" to "more", "drop_mark" to "more"),
+    )
+
+    /** The group [key] is in for [folder]: `art`, `more`, or null (always shown). `disabled` is always under More. */
+    fun groupOf(folder: String, key: String): String? = GROUPS[folder]?.get(key) ?: if (key == "disabled") "more" else null
+
+    /** The order groups are shown in; `other` holds fields the spec doesn't know. */
+    val GROUP_ORDER = listOf("art", "more", "other")
 }
