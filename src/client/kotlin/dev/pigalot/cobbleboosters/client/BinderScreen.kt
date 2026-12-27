@@ -1160,7 +1160,7 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         set.def.levels.forEachIndexed { i, level ->
             if (y + 9 > bottom) return
             val done = level.id in view?.claimed.orEmpty() || SetProgress.reached(set, level, fill)
-            val name = level.name ?: level.id.split('_').joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
+            val name = dev.pigalot.cobbleboosters.set.SetService.levelName(set.def, level).string
             val need = "${minOf(fill.count, SetProgress.needed(set, level))}/${SetProgress.needed(set, level)}"
             val right = RIGHT_X + RIGHT_W - 6
             label(g, need, right - width(need, s), y, if (done) 0xFFE8C547.toInt() else Palette.LIGHT, s)

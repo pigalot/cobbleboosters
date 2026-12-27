@@ -1,0 +1,205 @@
+package dev.pigalot.cobbleboosters.editor
+
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import dev.pigalot.cobbleboosters.CobbleBoosters
+import dev.pigalot.cobbleboosters.data.CardDataManager
+import dev.pigalot.cobbleboosters.data.parseId
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking
+import net.minecraft.network.RegistryFriendlyByteBuf
+import net.minecraft.network.codec.ByteBufCodecs
+import net.minecraft.network.codec.StreamCodec
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload
+import net.minecraft.resources.ResourceLocation
+import net.minecraft.server.level.ServerPlayer
+
+/** Client to server: an editor screen action. Every one is checked against the editor permission on the server. */
+data class EditorRequestPayload(val action: String, val folder: String, val id: String, val body: String) : CustomPacketPayload {
+    override fun type() = TYPE
+
+    companion object {
+        val TYPE = CustomPacketPayload.Type<EditorRequestPayload>(parseId("editor_request"))
+        val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, EditorRequestPayload> = StreamCodec.composite(
+            ByteBufCodecs.stringUtf8(64), EditorRequestPayload::action,
+            ByteBufCodecs.stringUtf8(64), EditorRequestPayload::folder,
+            ByteBufCodecs.stringUtf8(512), EditorRequestPayload::id,
+            ByteBufCodecs.stringUtf8(EditorNet.MAX), EditorRequestPayload::body,
+            ::EditorRequestPayload,
+        )
+    }
+}
+
+/** Server to client: an editor reply ([kind]: open, list, entry, result, history) with a JSON body. */
+data class EditorReplyPayload(val kind: String, val body: String) : CustomPacketPayload {
+    override fun type() = TYPE
+
+    companion object {
+        val TYPE = CustomPacketPayload.Type<EditorReplyPayload>(parseId("editor_reply"))
+        val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, EditorReplyPayload> = StreamCodec.composite(
+            ByteBufCodecs.stringUtf8(64),
+            EditorReplyPayload::kind,
+            ByteBufCodecs.stringUtf8(EditorNet.MAX),
+            EditorReplyPayload::body,
+            ::EditorReplyPayload,
+        )
+    }
+}
+
+/** The editor screen's server side: answers [EditorRequestPayload]s through [EditorService]. */
+object EditorNet {
+    const val MAX = 1 shl 20
+
+    fun register() {
+        PayloadTypeRegistry.playC2S().register(EditorRequestPayload.TYPE, EditorRequestPayload.STREAM_CODEC)
+        PayloadTypeRegistry.playS2C().register(EditorReplyPayload.TYPE, EditorReplyPayload.STREAM_CODEC)
+        ServerPlayNetworking.registerGlobalReceiver(EditorRequestPayload.TYPE) { payload, context ->
+            val player = context.player()
+            context.server().execute {
+                try {
+                    handle(player, payload)
+                } catch (e: Exception) {
+                    CobbleBoosters.LOGGER.error("Card data editor: {} from {} failed", payload.action, player.gameProfile.name, e)
+                    result(player, false, listOf("server error: $e"))
+                }
+            }
+        }
+    }
+
+    private fun allowed(player: ServerPlayer) = EditorService.allowed(player.createCommandSourceStack())
+
+    /** Opens the editor screen for [player] (from `/cobbleboosters editor`). */
+    fun open(player: ServerPlayer) {
+        if (!allowed(player) || !ServerPlayNetworking.canSend(player, EditorReplyPayload.TYPE)) return
+        val o = JsonObject()
+        o.add("folders", JsonArray().also { a -> CardDataManager.FOLDERS.forEach(a::add) })
+        o.add("boosters", JsonArray().also { a -> CardDataManager.data.boosters.keys.sortedBy { it.toString() }.forEach { a.add(it.toString()) } })
+        o.add("effects", JsonArray().also { a -> CardDataManager.data.effects.keys.sortedBy { it.toString() }.forEach { a.add(it.toString()) } })
+        send(player, "open", o)
+    }
+
+    private fun send(player: ServerPlayer, kind: String, body: JsonObject) {
+        val text = body.toString()
+        if (text.length > MAX) {
+            result(player, false, listOf("reply too large to send (${text.length} characters)"))
+            return
+        }
+        ServerPlayNetworking.send(player, EditorReplyPayload(kind, text))
+    }
+
+    private fun result(player: ServerPlayer, ok: Boolean, messages: List<String>) {
+        val o = JsonObject()
+        o.addProperty("ok", ok)
+        o.add("messages", JsonArray().also { a -> messages.forEach(a::add) })
+        ServerPlayNetworking.send(player, EditorReplyPayload("result", o.toString()))
+    }
+
+    private fun report(player: ServerPlayer, r: EditorService.Result, folder: String?, id: ResourceLocation?) {
+        when (r) {
+            is EditorService.Result.Ok -> result(player, true, listOf("Saved; live for everyone (${r.changedCards} cards updated)"))
+            is EditorService.Result.Refused -> result(player, false, r.reasons)
+        }
+        if (folder != null) list(player, folder)
+        if (folder != null && id != null) entry(player, folder, id)
+    }
+
+    private fun list(player: ServerPlayer, folder: String) {
+        val a = JsonArray()
+        for (id in EditorService.ids(folder)) {
+            val o = JsonObject()
+            o.addProperty("id", id.toString())
+            o.addProperty("pack", EditorService.datapack(folder, id) != null)
+            o.addProperty("edited", EditorLayer.get(folder, id) != null)
+            val now = EditorService.current(folder, id)
+            o.addProperty("off", now?.isJsonObject == true && now.asJsonObject.get("disabled")?.asBoolean == true)
+            a.add(o)
+        }
+        send(
+            player,
+            "list",
+            JsonObject().apply {
+                addProperty("folder", folder)
+                add("entries", a)
+            }
+        )
+    }
+
+    private fun entry(player: ServerPlayer, folder: String, id: ResourceLocation) {
+        val now = EditorService.current(folder, id)
+        val o = JsonObject()
+        o.addProperty("folder", folder)
+        o.addProperty("id", id.toString())
+        o.addProperty("json", now?.let(EditorLayer::pretty) ?: "")
+        o.addProperty("fingerprint", EditorService.fingerprint(now))
+        o.addProperty("pack", EditorService.datapack(folder, id) != null)
+        o.addProperty("edited", EditorLayer.get(folder, id) != null)
+        val prefix = "$id"
+        o.add("errors", JsonArray().also { a -> CardDataManager.loadErrors.filter { prefix in it }.take(20).forEach(a::add) })
+        send(player, "entry", o)
+    }
+
+    private fun history(player: ServerPlayer) {
+        val a = JsonArray()
+        val undone = EditorService.history(5000).mapNotNull { it.undoes }.toSet()
+        for (c in EditorService.history(100).asReversed()) {
+            a.add(
+                JsonObject().apply {
+                    addProperty("batch", c.batch)
+                    addProperty("time", c.time)
+                    addProperty("who", c.who)
+                    addProperty("action", c.action)
+                    addProperty("folder", c.folder)
+                    addProperty("id", c.id.toString())
+                    addProperty("undone", c.batch in undone)
+                },
+            )
+        }
+        send(player, "history", JsonObject().apply { add("changes", a) })
+    }
+
+    fun handle(player: ServerPlayer, p: EditorRequestPayload) {
+        if (!allowed(player)) return
+        val who = player.gameProfile.name
+        val id = if (p.id.isEmpty()) null else ResourceLocation.tryParse(p.id)
+        fun needId(): ResourceLocation? = id ?: null.also { result(player, false, listOf("not an id: ${p.id}")) }
+        when (p.action) {
+            "open" -> open(player)
+            "list" -> list(player, p.folder)
+            "get" -> needId()?.let { entry(player, p.folder, it) }
+            "save" -> needId()?.let { i ->
+                val json = try {
+                    JsonParser.parseString(p.body.substringAfter('\n'))
+                } catch (e: Exception) {
+                    result(player, false, listOf("bad JSON: ${e.message}"))
+                    return
+                }
+                // The body is "<fingerprint>\n<json>"; an empty fingerprint is a new entry.
+                val fingerprint = p.body.substringBefore('\n').ifEmpty { null }
+                report(player, EditorService.save(who, "save", p.folder, i, json, fingerprint), p.folder, i)
+            }
+            "disable", "enable" -> needId()?.let { report(player, EditorService.setDisabled(who, p.folder, it, p.action == "disable"), p.folder, it) }
+            "clear" -> needId()?.let { report(player, EditorService.save(who, "clear", p.folder, it, null), p.folder, it) }
+            "history" -> history(player)
+            "undo", "undo_force" -> {
+                // id is the entry open on the screen (or empty), to send it again after the undo.
+                report(player, EditorService.undo(who, p.body, force = p.action == "undo_force"), p.folder, id)
+                history(player)
+            }
+            "export" -> {
+                val path = EditorService.export()
+                result(player, path != null, listOf(path?.let { "Exported to $it" } ?: "Nothing to export: no edits"))
+            }
+            "find" -> needId()?.let { i ->
+                val by = AdminTools.FindBy.entries.firstOrNull { it.name.equals(p.body, true) } ?: AdminTools.FindBy.EFFECT
+                result(player, true, listOf("${AdminTools.find(player.server, by, i)} reachable cards with $i"))
+            }
+            "test_booster" -> needId()?.let { i ->
+                val n = p.body.toIntOrNull()?.coerceIn(1, 10000) ?: 100
+                val text = AdminTools.testBooster(i, n)
+                result(player, text != null, listOf(text?.let { "$i: $it" } ?: "Unknown booster $i"))
+            }
+            "refresh_cards" -> result(player, true, listOf("${CardWalker.refresh(player.server)} cards updated"))
+        }
+    }
+}

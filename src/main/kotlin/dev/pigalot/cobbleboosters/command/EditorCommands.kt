@@ -45,6 +45,10 @@ object EditorCommands {
     fun register(root: LiteralArgumentBuilder<CommandSourceStack>) {
         root.then(
             literal("editor").requires(EditorService::allowed)
+                .executes { ctx ->
+                    dev.pigalot.cobbleboosters.editor.EditorNet.open(ctx.source.playerOrException)
+                    1
+                }
                 .then(
                     literal("list").then(
                         argument("folder", StringArgumentType.word()).suggests(FOLDERS).executes { list(it, "") }

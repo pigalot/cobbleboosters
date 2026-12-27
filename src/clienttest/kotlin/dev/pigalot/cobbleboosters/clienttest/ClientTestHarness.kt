@@ -655,6 +655,82 @@ object ClientTestHarness : ClientModInitializer {
             true
         }
 
+        // The card data editor: open, pick an entry, save an edit live, a refused save, history, then put it back.
+        step("open editor", 5) { mc ->
+            mc.player!!.connection.sendCommand("cobbleboosters editor")
+            true
+        }
+        step("editor open", 10) { mc ->
+            val e = dev.pigalot.cobbleboosters.client.ClientEditor
+            if (mc.screen is dev.pigalot.cobbleboosters.client.EditorScreen && e.entries.isNotEmpty()) {
+                e.send("get", id = "cbclient:kanto_professor")
+                true
+            } else {
+                false
+            }
+        }
+        step("editor entry", 10) { mc ->
+            dev.pigalot.cobbleboosters.client.ClientEditor.id == "cbclient:kanto_professor" && ClientEditorWait.settled(mc)
+        }
+        step("editor entry shot", 5) { mc ->
+            shot(mc, "13a_editor_entry")
+            true
+        }
+        step("editor save", 5) { _ ->
+            val e = dev.pigalot.cobbleboosters.client.ClientEditor
+            e.messages = emptyList()
+            e.send("save", id = "cbclient:kanto_professor", body = e.fingerprint + "\n" + e.json.replace("\"value\": 0.05", "\"value\": 0.07"))
+            true
+        }
+        step("editor saved", 10) { _ ->
+            val e = dev.pigalot.cobbleboosters.client.ClientEditor
+            if (e.messages.isEmpty()) return@step false
+            if (!e.ok || "0.07" !in e.json) results += "FAIL editor save: ${e.messages} ${e.json.take(200)}"
+            true
+        }
+        step("editor saved shot", 5) { mc ->
+            shot(mc, "13b_editor_saved")
+            true
+        }
+        step("editor bad save", 5) { _ ->
+            val e = dev.pigalot.cobbleboosters.client.ClientEditor
+            e.messages = emptyList()
+            e.send(
+                "save",
+                id = "cbclient:kanto_professor",
+                body =
+                e.fingerprint + "\n" + e.json.replace("cobbleboosters:catch_rate", "cobbleboosters:no_such_effect")
+            )
+            true
+        }
+        step("editor refused", 10) { _ ->
+            val e = dev.pigalot.cobbleboosters.client.ClientEditor
+            if (e.messages.isEmpty()) return@step false
+            if (e.ok) results += "FAIL editor bad save was accepted"
+            true
+        }
+        step("editor refused shot", 5) { mc ->
+            shot(mc, "13c_editor_refused")
+            true
+        }
+        step("editor history", 5) { mc ->
+            val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
+            screen.children().filterIsInstance<net.minecraft.client.gui.components.Button>()
+                .first { it.message.string == net.minecraft.network.chat.Component.translatable("screen.cobbleboosters.editor.history").string }
+                .onPress()
+            true
+        }
+        step("editor history shot", 20) { mc ->
+            if (dev.pigalot.cobbleboosters.client.ClientEditor.history.isEmpty()) results += "FAIL editor history empty"
+            shot(mc, "13d_editor_history")
+            true
+        }
+        step("editor revert", 5) { mc ->
+            dev.pigalot.cobbleboosters.client.ClientEditor.send("clear", id = "cbclient:kanto_professor")
+            mc.setScreen(null)
+            true
+        }
+
         // Card art in the world: held in hand and in an item frame.
         step("hold mewtwo card + item frame", 5) { mc ->
             mc.player!!.inventory.selected = 2
@@ -1373,5 +1449,20 @@ object ClientTestHarness : ClientModInitializer {
             mc.stop()
             true
         }
+    }
+}
+
+/** Waits a few ticks after the editor's last reply, so the screen has taken it. */
+private object ClientEditorWait {
+    private var rev = -1
+    private var ticks = 0
+
+    fun settled(mc: net.minecraft.client.Minecraft): Boolean {
+        val r = dev.pigalot.cobbleboosters.client.ClientEditor.revision
+        if (r != rev) {
+            rev = r
+            ticks = 0
+        }
+        return ++ticks > 3 && mc.screen != null
     }
 }

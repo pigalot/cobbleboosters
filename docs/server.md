@@ -177,8 +177,21 @@ CobbleBoosters' data can be changed in game, live, without `/reload` or a restar
 - **History.** Every save is logged in `<world>/cobbleboosters/editor_history.jsonl` with an id: who, when, what, and each file before and after. Undo puts a save's files back as they were before it (all of them, for a `clear all`), as a new save. Undo again goes one save further back; it doesn't undo the undo. A save whose files were changed again later is only undone with `force`, so later edits aren't lost by accident.
 - **Export.** Writes the edits as a datapack zip in `<world>/cobbleboosters/editor_exports/`, ready to ship in a modpack. Load it above the datapacks it changes, clear the editor layer, and the data is the same.
 
+### The editor screen
+
+`/cobbleboosters editor` (as a player) opens the editor screen:
+
+- **Folder** (top left) steps through the data folders; Shift-click goes back. **Search** filters the entries. Colours: white from a datapack, yellow edited, green made in the editor, grey disabled.
+- Click an entry to open its JSON on the right, edit it in the box, and **Save**. A refused save shows the loader's errors under the box and changes nothing. "Unsaved" shows while the box differs from the server's copy.
+- **New** starts an empty entry with the id typed under the list; **Duplicate** starts one with a copy of the open entry's JSON.
+- **Disable** / **Enable**, **Revert** (back to the datapack version), **Test x100** (boosters: opens 100 without giving anything), **Export**.
+- **History** shows the latest saves; click **Undo** on one to undo it (Shift-click to undo over later edits).
+
+Every action is checked on the server against `editor.permission_level`; the screen only asks.
+
 | Command | Does |
 |---|---|
+| `/cobbleboosters editor` | Opens the editor screen. |
 | `/cobbleboosters editor list <folder> [filter]` | Entries in a data folder (`set`, `trainer_card`, `effect`, ...). `[edited]` marks an edited datapack entry, `[editor]` one made in the editor, `[off]` a disabled one. |
 | `/cobbleboosters editor get <folder> <id>` | The entry's JSON as it is now, and its fingerprint. |
 | `/cobbleboosters editor set <folder> <id> <json>` | Saves the whole entry (from the console: chat commands are limited to 256 characters). |

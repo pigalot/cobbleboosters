@@ -453,11 +453,18 @@ object SetService {
     fun setName(def: SetDefinition): Component =
         Component.translatableWithFallback("cobbleboosters.set.${def.id.namespace}.${def.id.path}", def.name ?: def.id.path)
 
-    fun levelName(def: SetDefinition, level: SetLevel): Component =
+    /**
+     * A level's name: its `name` (translatable per set), or for a level without one, translated by level id
+     * (`cobbleboosters.set_level.<level>`, so `half` and `complete` read right in every language).
+     */
+    fun levelName(def: SetDefinition, level: SetLevel): Component = if (level.name != null) {
+        Component.translatableWithFallback("cobbleboosters.set_level.${def.id.namespace}.${def.id.path}.${level.id}", level.name)
+    } else {
         Component.translatableWithFallback(
-            "cobbleboosters.set_level.${def.id.namespace}.${def.id.path}.${level.id}",
-            level.name ?: level.id.split('_').joinToString(" ") { it.replaceFirstChar(Char::uppercase) },
+            "cobbleboosters.set_level.${level.id}",
+            level.id.split('_').joinToString(" ") { it.replaceFirstChar(Char::uppercase) },
         )
+    }
 
     // ---- data changes ------------------------------------------------------------------------------------------------
 

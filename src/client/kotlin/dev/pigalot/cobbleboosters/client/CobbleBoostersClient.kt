@@ -111,6 +111,7 @@ object CobbleBoostersClient : ClientModInitializer {
         MenuScreens.register(ModMenus.BINDER, ::BinderScreen)
         MenuScreens.register(ModMenus.WORKBENCH, ::WorkbenchScreen)
         BinderKey.register()
+        ClientEditor.register()
         ClientPlayNetworking.registerGlobalReceiver(SetSyncPayload.TYPE) { payload, context -> context.client().execute { ClientSets.receive(payload) } }
         ClientPlayNetworking.registerGlobalReceiver(dev.pigalot.cobbleboosters.set.SetViewPayload.TYPE) { payload, context ->
             context.client().execute { ClientSets.receive(payload) }
@@ -253,7 +254,7 @@ object CobbleBoostersClient : ClientModInitializer {
         for ((e, gate, cardSet) in gated) {
             val where = ClientSets.gateLevel(gate, cardSet)
             val setName = where?.let { ClientSets.name(it.first.id).string } ?: if (gate.set == null) "its set" else gate.set.toString()
-            val levelName = where?.second?.let { l -> l.name ?: l.id.split('_').joinToString(" ") { it.replaceFirstChar(Char::uppercase) } }
+            val levelName = where?.let { (set, level) -> dev.pigalot.cobbleboosters.set.SetService.levelName(set.def, level).string }
             val m = ClientSets.multiplier(gate, cardSet)
             val effectName = CardDisplayRegistry.effectLine(e.effect, e.value).string
             val needs = if (levelName != null) "$setName: $levelName" else setName
