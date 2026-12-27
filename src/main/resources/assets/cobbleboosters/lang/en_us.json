@@ -598,5 +598,12 @@
   "screen.cobbleboosters.editor.form.row_copy": "Copy the selected row",
   "screen.cobbleboosters.editor.form.row_up": "Move the selected row up",
   "screen.cobbleboosters.editor.form.row_down": "Move the selected row down",
-  "screen.cobbleboosters.editor.form.row_remove": "Remove the selected row"
+  "screen.cobbleboosters.editor.form.row_remove": "Remove the selected row",
+  "screen.cobbleboosters.editor.next": "Next ▸",
+  "screen.cobbleboosters.editor.problems.all": "All problems (%s entries)",
+  "screen.cobbleboosters.editor.conflict": "⚠ Changed on the server while you were editing",
+  "screen.cobbleboosters.editor.conflict.theirs": "Take theirs",
+  "screen.cobbleboosters.editor.conflict.mine": "Keep mine",
+  "screen.cobbleboosters.editor.history.this": "%s This entry only",
+  "screen.cobbleboosters.editor.history.open": "Click to open this entry"
 }

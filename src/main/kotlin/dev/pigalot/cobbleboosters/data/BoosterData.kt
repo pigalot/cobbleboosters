@@ -78,30 +78,32 @@ data class BoosterDefinition(
             cardIds: Map<BoosterSlot.Kind, Set<ResourceLocation>> = emptyMap(),
             skipped: Map<BoosterSlot.Kind, Set<ResourceLocation>> = emptyMap(),
         ): BoosterDefinition {
-            val slots = o.getAsJsonArray("slots")?.map { el ->
-                val s = el.asJsonObject
-                val kind = BoosterSlot.Kind.of(s.get("kind")?.asString ?: "pokemon")
-                val chance = s.get("chance")?.asDouble ?: 1.0
-                require(chance in 0.0..1.0) { "slot chance must be between 0 and 1" }
-                for (other in BoosterSlot.Kind.entries) {
-                    val key = other.listKey ?: continue
-                    require(other == kind || !s.has(key)) { "\"$key\" only goes with \"kind\": \"${other.id}\"" }
-                }
-                val cards = kind.listKey?.let { s.getAsJsonArray(it) }?.map { parseId(it.asString) }?.let { listed ->
-                    val known = cardIds[kind] ?: return@let listed
-                    val quiet = skipped[kind].orEmpty()
-                    listed.filter { card ->
-                        require(card in known || card in quiet) { "unknown ${kind.id} card $card" }
-                        card !in quiet
+            val slots = o.getAsJsonArray("slots")?.mapIndexed { i, el ->
+                located("slot", i) {
+                    val s = el.asJsonObject
+                    val kind = BoosterSlot.Kind.of(s.get("kind")?.asString ?: "pokemon")
+                    val chance = s.get("chance")?.asDouble ?: 1.0
+                    require(chance in 0.0..1.0) { "slot chance must be between 0 and 1" }
+                    for (other in BoosterSlot.Kind.entries) {
+                        val key = other.listKey ?: continue
+                        require(other == kind || !s.has(key)) { "\"$key\" only goes with \"kind\": \"${other.id}\"" }
                     }
+                    val cards = kind.listKey?.let { s.getAsJsonArray(it) }?.map { parseId(it.asString) }?.let { listed ->
+                        val known = cardIds[kind] ?: return@let listed
+                        val quiet = skipped[kind].orEmpty()
+                        listed.filter { card ->
+                            require(card in known || card in quiet) { "unknown ${kind.id} card $card" }
+                            card !in quiet
+                        }
+                    }
+                    BoosterSlot(
+                        count = s.get("count")?.asInt ?: 1,
+                        rarity = RaritySpec.parse(s, rarityIds),
+                        kind = kind,
+                        cards = cards,
+                        chance = chance,
+                    )
                 }
-                BoosterSlot(
-                    count = s.get("count")?.asInt ?: 1,
-                    rarity = RaritySpec.parse(s, rarityIds),
-                    kind = kind,
-                    cards = cards,
-                    chance = chance,
-                )
             }
                 ?: DEFAULT_SLOTS.filter { slot ->
                     slot.rarity.weights.orEmpty().keys.all { it in rarityIds } &&

@@ -277,3 +277,58 @@ class FolderDropdown(
         if (row >= scroll + visibleRows()) scroll = row - visibleRows() + 1
     }
 }
+
+/**
+ * The status strip's full list, growing up from the strip over the form: every line, wrapped, up to 10 rows with a
+ * scroll. A line [canJump] says is about a field is yellow on hover; a click on it calls [onPick].
+ */
+class LinesPopup(
+    font: Font,
+    private val anchorX: Int,
+    private val anchorBottom: Int,
+    private val anchorW: Int,
+    private val lines: List<Pair<String, Int>>,
+    private val canJump: (Int) -> Boolean,
+    private val onPick: (Int) -> Unit,
+) : Overlay(font) {
+    override val dim = false
+    private var rows: List<Pair<Int, net.minecraft.util.FormattedCharSequence>> = emptyList()
+    private var scroll = 0
+    private val rowH = 10
+
+    override fun place(screenW: Int, screenH: Int) {
+        w = anchorW
+        x = anchorX
+        rows = lines.withIndex().flatMap { (i, l) -> font.split(Component.literal(l.first), w - 8).map { i to it } }
+        h = minOf(rows.size, 10) * rowH + 4
+        y = (anchorBottom - h).coerceAtLeast(0)
+    }
+
+    private fun shown() = rows.drop(scroll).take(10)
+
+    override fun draw(g: GuiGraphics, mouseX: Int, mouseY: Int) {
+        val hovered = rowAt(mouseX.toDouble(), mouseY.toDouble())?.first
+        for ((n, row) in shown().withIndex()) {
+            val (i, text) = row
+            val color = if (i == hovered && canJump(i)) 0xFFFF80 else lines[i].second
+            g.drawString(font, text, x + 4, y + 2 + n * rowH, color, false)
+        }
+    }
+
+    private fun rowAt(mx: Double, my: Double): Pair<Int, net.minecraft.util.FormattedCharSequence>? {
+        if (mx < x || mx >= x + w || my < y + 2) return null
+        return shown().getOrNull(((my - y - 2) / rowH).toInt())
+    }
+
+    override fun clickedInside(mx: Double, my: Double) {
+        val i = rowAt(mx, my)?.first ?: return
+        if (!canJump(i)) return
+        close()
+        onPick(i)
+    }
+
+    override fun mouseScrolled(rows: Int): Boolean {
+        scroll = (scroll - rows).coerceIn(0, (this.rows.size - 10).coerceAtLeast(0))
+        return true
+    }
+}

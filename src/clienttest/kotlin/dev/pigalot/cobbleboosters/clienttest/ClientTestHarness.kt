@@ -782,6 +782,21 @@ object ClientTestHarness : ClientModInitializer {
             shot(mc, "13c_editor_refused")
             true
         }
+        step("editor error jump", 5) { mc ->
+            val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
+            // The refusal says "effect 2: unknown effect ...": Next selects that row with the cursor in its effect box.
+            if (!screen.formNext()) {
+                results += "FAIL editor error jump: Next found nothing"
+                return@step true
+            }
+            val box = screen.focused as? net.minecraft.client.gui.components.EditBox
+            if (box?.value != "cobbleboosters:catch_rate") results += "FAIL editor error jump: focused ${box?.value}"
+            true
+        }
+        step("editor error jump shot", 5) { mc ->
+            shot(mc, "13o_editor_error_jump")
+            true
+        }
         step("editor history", 5) { mc ->
             val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
             screen.children().filterIsInstance<net.minecraft.client.gui.components.Button>()
@@ -886,6 +901,12 @@ object ClientTestHarness : ClientModInitializer {
         }
         step("editor scale 2 shot", 5) { mc ->
             shot(mc, "13l_editor_960x540")
+            (mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen).showPanel("PROBLEMS")
+            true
+        }
+        step("editor problems shot", 5) { mc ->
+            shot(mc, "13p_editor_problems")
+            (mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen).showPanel("PREVIEW")
             mc.options.guiScale().set(3)
             mc.resizeDisplay()
             true

@@ -145,7 +145,31 @@ object EditorNet {
         if (r is EditorService.Result.Ok) lists(player)
     }
 
+    /** The load errors by the entry they start with (`<folder> <id>: ...`, `<folder> <id> level ...`). */
+    private fun problemsByEntry(): List<Triple<String, String, String>> = CardDataManager.loadErrors.mapNotNull { e ->
+        val parts = e.split(' ', limit = 3)
+        if (parts.size < 3 || parts[0] !in CardDataManager.FOLDERS) return@mapNotNull null
+        val id = parts[1].removeSuffix(":")
+        ResourceLocation.tryParse(id)?.let { Triple(parts[0], it.toString(), e) }
+    }
+
+    /** Every broken entry's load errors, for the Problems panel. */
+    private fun problems(player: ServerPlayer) {
+        val a = JsonArray()
+        for ((folder, id, message) in problemsByEntry().take(500)) {
+            a.add(
+                JsonObject().apply {
+                    addProperty("folder", folder)
+                    addProperty("id", id)
+                    addProperty("message", message)
+                },
+            )
+        }
+        send(player, "problems", JsonObject().apply { add("problems", a) })
+    }
+
     private fun list(player: ServerPlayer, folder: String) {
+        val broken = problemsByEntry().map { it.first to it.second }.toSet()
         val a = JsonArray()
         for (id in EditorService.ids(folder)) {
             val o = JsonObject()
@@ -154,6 +178,7 @@ object EditorNet {
             o.addProperty("edited", EditorLayer.get(folder, id) != null)
             val now = EditorService.current(folder, id)
             o.addProperty("off", now?.isJsonObject == true && now.asJsonObject.get("disabled")?.asBoolean == true)
+            o.addProperty("broken", folder to id.toString() in broken)
             a.add(o)
         }
         send(
@@ -281,6 +306,7 @@ object EditorNet {
             "disable", "enable" -> needId()?.let { report(player, EditorService.setDisabled(who, p.folder, it, p.action == "disable"), p.folder, it) }
             "clear" -> needId()?.let { report(player, EditorService.save(who, "clear", p.folder, it, null), p.folder, it) }
             "history" -> history(player)
+            "problems" -> problems(player)
             "undo", "undo_force" -> {
                 // id is the entry open on the screen (or empty), to send it again after the undo.
                 report(player, EditorService.undo(who, p.body, force = p.action == "undo_force"), p.folder, id)

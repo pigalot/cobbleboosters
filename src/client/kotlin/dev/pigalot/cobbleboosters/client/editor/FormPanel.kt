@@ -97,6 +97,9 @@ class FormPanel(private val host: Host) {
     /** The scroll that brings it into view, found while building. */
     private var revealTo: Int? = null
 
+    /** Where each field and table row starts, in content px (scroll 0), from the last build: for jumping to errors. */
+    private val positions = HashMap<String, Int>()
+
     /** For each error, the field paths whose value it names. */
     private var errorHits: Map<String, Set<String>> = emptyMap()
 
@@ -180,6 +183,7 @@ class FormPanel(private val host: Host) {
         if (focused is AbstractWidget && focused in widgets) host.focus(null)
         widgets.forEach(host::remove)
         forget()
+        positions.clear()
         if (!shown) return
         errorHits = hits()
         val specs = FormSpecs.of(folder)
@@ -335,6 +339,7 @@ class FormPanel(private val host: Host) {
         val errs = errorsFor(here, spec.key)
         val ex = cx + labelW
         val ew = (cw - labelW).coerceIn(20, 200)
+        positions[here] = cy + scroll
         if (visible(cy)) {
             label(spec.key, cx, cy, labelW, errs.isNotEmpty(), dim)
             add(editor(obj, spec, ex, cy, ew), here)
@@ -377,6 +382,7 @@ class FormPanel(private val host: Host) {
         val ex = x0 + labelW
         val ew = (width - labelW).coerceIn(40, 480)
         val errs = errorsFor(here, key)
+        positions[here] = cy0 + scroll
         val kind = when {
             !primitiveOk(s, value) -> FieldKind.Json
             else -> s.kind
@@ -554,7 +560,9 @@ class FormPanel(private val host: Host) {
             draw { g, _, _ -> g.drawString(font, Component.translatable("screen.cobbleboosters.editor.form.empty"), x0 + 2, ey + 2, 0x909090, false) }
         }
         if (list.size() == 0) cy += textRowH
+        positions[path] = cy0 + scroll
         for (i in 0 until list.size()) {
+            positions["$path/$i/"] = cy + scroll
             val item = list[i]
             val o = item as? JsonObject
             val rowErrs = errors.filter { e -> errorHits[e]?.any { it.startsWith("$path/$i/") } == true }
@@ -699,15 +707,47 @@ class FormPanel(private val host: Host) {
         }
         walk(root, FormSpecs.of(folder), "")
         val ids = values.filter { (_, v) -> v.length >= 3 }
+        val topKeys = FormSpecs.of(folder).map { it.key }
         return errors.associateWith { full ->
-            // Not the "<folder> <id>: " the server starts with: the file's own id would match a field that holds it.
-            val e = full.replaceFirst(Regex("^\\S+ \\S+: "), "")
-            ids.filter { (_, v) ->
-                val name = v.substringAfter(':')
-                Regex("(^|[^A-Za-z0-9_:/.])([a-z0-9_.-]+:)?" + Regex.escape(if (':' in v) v else name) + "($|[^A-Za-z0-9_/.]|\\.($|\\s))")
-                    .containsMatchIn(e)
-            }.map { it.first }.toSet()
+            val rows = located(full)
+            // Inside the row the error names, when it names one (slot 7 and slot 41 may hold the same species).
+            val values = valueHits(full, ids).filter { v -> rows.isEmpty() || rows.any { v.startsWith(it) } }.toSet()
+            val keys = if (rows.isEmpty() && values.isEmpty()) topKeys.filter { "\"$it\"" in full }.map { "/$it" } else emptyList()
+            rows + values + keys
         }
+    }
+
+    /**
+     * Rows an error points at by position: `slot 3:`, `effect 2:`, `entry 4:` (1-based, as the server writes them), and
+     * a set's `level <id>` or `level 2 has`. Paths end in `/`: the row, not a field in it.
+     */
+    private fun located(e: String): Set<String> {
+        val out = mutableSetOf<String>()
+        for (m in LOCATOR.findAll(e)) {
+            val key = TABLE_OF[m.groupValues[1]] ?: continue
+            val n = m.groupValues[2].toInt() - 1
+            if ((root.get(key) as? JsonArray)?.let { n in 0 until it.size() } == true) out += "/$key/$n/"
+        }
+        val levels = root.get("levels") as? JsonArray
+        if (levels != null) {
+            for (m in LEVEL.findAll(e)) {
+                val token = m.groupValues[1]
+                val byId = levels.indexOfFirst { (it as? JsonObject)?.get("id")?.takeIf { v -> v.isJsonPrimitive }?.asString == token }
+                val i = if (byId >= 0) byId else token.toIntOrNull()?.minus(1)?.takeIf { it in 0 until levels.size() } ?: continue
+                out += "/levels/$i/"
+            }
+        }
+        return out
+    }
+
+    /** Fields whose value [full] names, whole (not the "<folder> <id>: " the server starts with: that's the file's own id). */
+    private fun valueHits(full: String, ids: List<Pair<String, String>>): Set<String> {
+        val e = full.replaceFirst(Regex("^\\S+ \\S+: "), "")
+        return ids.filter { (_, v) ->
+            val name = v.substringAfter(':')
+            Regex("(^|[^A-Za-z0-9_:/.])([a-z0-9_.-]+:)?" + Regex.escape(if (':' in v) v else name) + "($|[^A-Za-z0-9_/.]|\\.($|\\s))")
+                .containsMatchIn(e)
+        }.map { it.first }.toSet()
     }
 
     /**
@@ -938,6 +978,54 @@ class FormPanel(private val host: Host) {
 
     // ---- input and drawing ----------------------------------------------------------------------------------------
 
+    /** Errors that point at something in the form. */
+    fun jumpable(error: String): Boolean = hits()[error].orEmpty().isNotEmpty()
+
+    private var nextIndex = -1
+
+    /** Jumps to the next error that points at a field or row, in order, wrapping; false if none does. */
+    fun next(): Boolean {
+        val list = errors.filter { jumpable(it) }
+        if (list.isEmpty()) return false
+        nextIndex = (nextIndex + 1) % list.size
+        return jump(list[nextIndex])
+    }
+
+    /**
+     * Shows the field or row [error] is about: its page, its table row selected, scrolled into view, the cursor in its
+     * box. False if it names nothing here.
+     */
+    fun jump(error: String): Boolean {
+        val hit = hits()[error].orEmpty()
+        // A field if one is named, else the row.
+        val target = hit.filter { !it.endsWith("/") }.minByOrNull { it.length } ?: hit.firstOrNull() ?: return false
+        val segs = target.trim('/').split('/')
+        val pages = FormSpecs.of(folder).filter { (it.kind as? FieldKind.Objects)?.page == true }.map { it.key }
+        if (segs[0] in pages) PAGES[folder] = segs[0] else PAGES.remove(folder)
+        val row = segs.getOrNull(1)?.toIntOrNull()?.takeIf { root.get(segs[0]) is JsonArray }
+        scroll = 0
+        if (row != null) {
+            // Select the row; the build brings it into view.
+            selected["/${segs[0]}"] = row
+            reveal = "/${segs[0]}"
+            pendingFocus = if (target.endsWith("/")) "/${segs[0]}/$row/" else target
+        } else {
+            rebuild()
+            positions[target]?.let { scroll = (it - contentTop - 20).coerceAtLeast(0) }
+            pendingFocus = target
+        }
+        pendingCursor = -1
+        rebuild()
+        if (target.endsWith("/") && row != null) {
+            // The row's first box.
+            paths.entries.filter { it.value.startsWith(target) }.minByOrNull { it.key.x }?.key?.let { w ->
+                host.focus(w)
+                focusTarget = w
+            }
+        }
+        return true
+    }
+
     /** Opens [key]'s page (null: General). */
     fun page(key: String?) {
         if (key == null) PAGES.remove(folder) else PAGES[folder] = key
@@ -1095,6 +1183,13 @@ class FormPanel(private val host: Host) {
 
         /** The `#` column. */
         private const val NUM_COL = 24
+
+        /** `slot 3:`, `effect 2:`, `entry 4:` in an error, and the table each names. */
+        private val LOCATOR = Regex("\\b(slot|effect|entry) (\\d+):")
+        private val TABLE_OF = mapOf("slot" to "slots", "effect" to "effects", "entry" to "entries")
+
+        /** `level <id>` (a set level, by id or number). */
+        private val LEVEL = Regex("\\blevel ([A-Za-z0-9_.-]+)")
 
         /** The page last used, per folder, while the game runs (null: General). */
         private val PAGES = HashMap<String, String>()

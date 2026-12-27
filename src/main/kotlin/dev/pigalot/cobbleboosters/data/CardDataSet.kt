@@ -368,7 +368,7 @@ class CardDataSet(
                             }
                         }
                     } catch (e: Exception) {
-                        errors += "effect_pool $id entry $i: ${e.message}"
+                        errors += "effect_pool $id entry ${i + 1}: ${e.message}"
                         null
                     }
                 } ?: throw IllegalArgumentException("missing \"entries\"")
