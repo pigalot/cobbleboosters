@@ -566,9 +566,8 @@
   "screen.cobbleboosters.editor.mode.bad": "The JSON must be a valid object to edit it as fields",
   "screen.cobbleboosters.editor.form.new_field": "new field",
   "screen.cobbleboosters.editor.form.add_field": "Add field",
-  "screen.cobbleboosters.editor.form.add_line": "+ line",
-  "screen.cobbleboosters.editor.form.add_row": "+ row",
-  "screen.cobbleboosters.editor.form.add_item": "+ add (%s)",
+  "screen.cobbleboosters.editor.form.add_line": "Add a line",
+  "screen.cobbleboosters.editor.form.add_row": "Add a row",
   "screen.cobbleboosters.editor.clear.tooltip_new": "Remove this entry (it was made in the editor)",
   "screen.cobbleboosters.editor.duplicate.none": "Open an entry first",
   "screen.cobbleboosters.editor.tab.form": "Form",
@@ -592,5 +591,12 @@
   "screen.cobbleboosters.editor.popup.discard": "Discard",
   "screen.cobbleboosters.editor.popup.unsaved": "Unsaved changes to %s",
   "screen.cobbleboosters.editor.popup.bad_id": "Not a valid id (namespace:name)",
-  "screen.cobbleboosters.editor.popup.exists": "That id already exists"
+  "screen.cobbleboosters.editor.popup.exists": "That id already exists",
+  "screen.cobbleboosters.editor.form.general": "General",
+  "screen.cobbleboosters.editor.form.empty": "None yet: + adds one",
+  "screen.cobbleboosters.editor.form.row_add": "Add a row after the selected one",
+  "screen.cobbleboosters.editor.form.row_copy": "Copy the selected row",
+  "screen.cobbleboosters.editor.form.row_up": "Move the selected row up",
+  "screen.cobbleboosters.editor.form.row_down": "Move the selected row down",
+  "screen.cobbleboosters.editor.form.row_remove": "Remove the selected row"
 }

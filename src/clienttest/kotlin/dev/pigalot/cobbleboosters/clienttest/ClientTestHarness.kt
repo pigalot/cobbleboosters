@@ -699,8 +699,8 @@ object ClientTestHarness : ClientModInitializer {
         step("editor form edit", 5) { mc ->
             val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
             // The form is the default view: the catch rate value box, changed and saved with the Save button.
-            // Scroll the form down to the effects (the mouse over the form).
-            repeat(12) { screen.mouseScrolled(screen.width - 40.0, 120.0, 0.0, -1.0) }
+            // Select the catch rate effect's row in the effects table; its value box is then in view.
+            screen.formSelect("/effects", 1)
             val boxes = screen.children().filterIsInstance<net.minecraft.client.gui.components.EditBox>()
             val value = boxes.firstOrNull { it.value == "0.07" || it.value == "0.05" }
             if (value == null) {
@@ -732,14 +732,15 @@ object ClientTestHarness : ClientModInitializer {
             repeat(20) { screen.mouseScrolled(screen.width - 40.0, 120.0, 0.0, 1.0) }
             val buttons = { screen.children().filterIsInstance<net.minecraft.client.gui.components.Button>() }
             // Add a description line, then remove it with a real click, then press Space: the removed button must not fire again.
-            buttons().first { it.message.string == "+ line" }.onPress()
-            // Line remove buttons sit at the panel's right edge (list items' are further left); the new line's is the lowest.
-            val crosses = buttons().filter { it.message.string == "✕" }
-            val right = crosses.maxOf { it.x }
-            val remove = crosses.filter { it.x == right }.maxByOrNull { it.y } ?: error("no remove button")
-            val before = crosses.count { it.x == right }
+            // The description's + is the first + (it sits on the last line's row); the new line's ✕ is just left of it.
+            buttons().first { it.message.string == "+" }.onPress()
+            val plus = buttons().first { it.message.string == "+" }
+            val lineX = plus.x - 22
+            val crosses = buttons().filter { it.message.string == "✕" && it.x == lineX }
+            val remove = crosses.maxByOrNull { it.y } ?: error("no remove button")
+            val before = crosses.size
             screen.mouseClicked(remove.x + 5.0, remove.y + 5.0, 0)
-            val after = buttons().count { it.message.string == "✕" && it.x == right }
+            val after = buttons().count { it.message.string == "✕" && it.x == lineX }
             if (after != before - 1) results += "FAIL editor form remove: a click on a line's ✕ left $after of $before"
             screen.keyPressed(32, 0, 0)
             screen.keyPressed(257, 0, 0)
@@ -906,6 +907,14 @@ object ClientTestHarness : ClientModInitializer {
         }
         step("editor set form shot", 5) { mc ->
             shot(mc, "13h_editor_set_form")
+            (mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen).formPage("slots")
+            true
+        }
+        step("editor set slots shot", 5) { mc ->
+            val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
+            screen.formSelect("/slots", 2)
+            shot(mc, "13n_editor_set_slots")
+            screen.formPage(null)
             dev.pigalot.cobbleboosters.client.ClientEditor.folder = "trainer_card"
             true
         }

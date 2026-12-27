@@ -837,6 +837,8 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
             if (focused != null && focused !in children()) focused = null
             return true
         }
+        // Table rows and page tabs in the form.
+        if (shownView == View.FORM && form.click(mouseX, mouseY)) return true
         for ((r, action) in hits.toList()) {
             if (r.contains(mouseX, mouseY)) {
                 action()
@@ -925,6 +927,12 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         }
         overlay?.render(g, mouseX, mouseY, partialTick)
     }
+
+    /** Opens a page of the form (null: General); for tests. */
+    fun formPage(key: String?) = form.page(key)
+
+    /** Selects a table row in the form; for tests. */
+    fun formSelect(path: String, index: Int) = form.select(path, index)
 
     /** Where the preview icon is drawn (under 640 wide, with a preview), for hover; null when it isn't shown. */
     fun previewIcon(): Pair<Int, Int>? {
