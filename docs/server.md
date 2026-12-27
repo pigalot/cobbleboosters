@@ -183,7 +183,8 @@ CobbleBoosters' data can be changed in game, live, without `/reload` or a restar
 `/cobbleboosters editor` (as a player) opens the editor screen:
 
 - **Folder** (top left) steps through the data folders; Shift-click goes back. **Search** filters the entries. Colours: white from a datapack, yellow edited, green made in the editor, grey disabled.
-- Click an entry to open its JSON on the right, edit it in the box, and **Save**. A refused save shows the loader's errors under the box and changes nothing. "Unsaved" shows while the box differs from the server's copy.
+- Click an entry to open it on the right as a form: a field for each of the folder's settings (from this page and data.md), with lists you can add to, reorder (↑ ↓) and remove from, and id fields that suggest ids as you type (Tab or click to take one). Fields a file has that the form doesn't know are listed after the others, so nothing is hidden or lost; **Add field** adds one by name. A field an error names is shown in red; hover its name for the error. **JSON** switches to the whole file as text (and **Form** back), carrying the edit across.
+- Edit, then **Save**. A refused save shows the loader's errors under the box and changes nothing. "Unsaved" shows while the box differs from the server's copy.
 - **New** starts an empty entry with the id typed under the list; **Duplicate** starts one with a copy of the open entry's JSON.
 - **Disable** / **Enable**, **Revert** (back to the datapack version), **Test x100** (boosters: opens 100 without giving anything), **Export**.
 - **History** shows the latest saves (scroll for more); click **Undo** on one to undo it (Shift-click to undo over later edits).

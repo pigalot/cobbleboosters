@@ -565,5 +565,14 @@
   "screen.cobbleboosters.editor.tool": "Command (after /cobbleboosters)",
   "screen.cobbleboosters.editor.run": "Run",
   "commands.cobbleboosters.retire.confirm": "Retiring %s changes every reachable card at once%s, and Undo only brings back the remap file, not the cards. Add confirm to go ahead.",
-  "commands.cobbleboosters.sets.complete_skipped": "No card could be made for slot(s) %s"
+  "commands.cobbleboosters.sets.complete_skipped": "No card could be made for slot(s) %s",
+  "screen.cobbleboosters.editor.mode.json": "JSON",
+  "screen.cobbleboosters.editor.mode.form": "Form",
+  "screen.cobbleboosters.editor.mode.tooltip": "Edit as fields, or as the whole JSON file; the edit carries across",
+  "screen.cobbleboosters.editor.mode.bad": "The JSON must be a valid object to edit it as fields",
+  "screen.cobbleboosters.editor.form.new_field": "new field",
+  "screen.cobbleboosters.editor.form.add_field": "Add field",
+  "screen.cobbleboosters.editor.form.add_line": "+ line",
+  "screen.cobbleboosters.editor.form.add_row": "+ row",
+  "screen.cobbleboosters.editor.form.add_item": "+ add (%s)"
 }

@@ -85,6 +85,30 @@ object EditorNet {
         o.add("boosters", JsonArray().also { a -> CardDataManager.data.boosters.keys.sortedBy { it.toString() }.forEach { a.add(it.toString()) } })
         o.add("effects", JsonArray().also { a -> CardDataManager.data.effects.keys.sortedBy { it.toString() }.forEach { a.add(it.toString()) } })
         send(player, "open", o)
+        lists(player)
+    }
+
+    /** The ids the form's fields suggest, by source; sent on opening and after every save. */
+    private fun lists(player: ServerPlayer) {
+        val data = CardDataManager.data
+        fun ids(c: Collection<ResourceLocation>) = JsonArray().also { a -> c.map { it.toString() }.sorted().forEach(a::add) }
+        val o = JsonObject()
+        o.add("effect", ids(data.effects.keys))
+        o.add("perk", ids(data.perks.keys))
+        o.add("rarity", ids(data.rarities.map { it.id }))
+        o.add("set", ids(data.sets.keys))
+        o.add("booster", ids(data.boosters.keys))
+        o.add("trainer_card", ids(data.trainerCards.keys))
+        o.add("item_card", ids(data.itemCards.keys))
+        o.add("meta_card", ids(dev.pigalot.cobbleboosters.card.CustomCardKind.META.definitions().keys))
+        o.add("card", ids(data.trainerCards.keys + data.itemCards.keys))
+        o.add("species", ids(com.cobblemon.mod.common.api.pokemon.PokemonSpecies.implemented.map { it.resourceIdentifier }))
+        // Effect types as the effect files name them.
+        val types = CardDataManager.currentRaw["effect"].orEmpty().values.mapNotNull {
+            (it as? JsonObject)?.get("type")?.takeIf { t -> t.isJsonPrimitive }?.asString
+        }
+        o.add("effect_type", JsonArray().also { a -> types.distinct().sorted().forEach(a::add) })
+        send(player, "lists", o)
     }
 
     private fun send(player: ServerPlayer, kind: String, body: JsonObject) {
@@ -110,6 +134,7 @@ object EditorNet {
         }
         if (folder != null) list(player, folder)
         if (folder != null && id != null) entry(player, folder, id, saved && r is EditorService.Result.Ok)
+        if (r is EditorService.Result.Ok) lists(player)
     }
 
     private fun list(player: ServerPlayer, folder: String) {

@@ -696,6 +696,37 @@ object ClientTestHarness : ClientModInitializer {
             shot(mc, "13b_editor_saved")
             true
         }
+        step("editor form edit", 5) { mc ->
+            val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
+            // The form is the default view: the catch rate value box, changed and saved with the Save button.
+            // Scroll the form down to the effects (the mouse over the form).
+            repeat(12) { screen.mouseScrolled(screen.width - 40.0, 120.0, 0.0, -1.0) }
+            val boxes = screen.children().filterIsInstance<net.minecraft.client.gui.components.EditBox>()
+            val value = boxes.firstOrNull { it.value == "0.07" || it.value == "0.05" }
+            if (value == null) {
+                results += "FAIL editor form: no value box (${boxes.map { it.value }})"
+                return@step true
+            }
+            value.value = "0.08"
+            dev.pigalot.cobbleboosters.client.ClientEditor.messages = emptyList()
+            screen.children().filterIsInstance<net.minecraft.client.gui.components.Button>()
+                .first { it.message.string == net.minecraft.network.chat.Component.translatable("screen.cobbleboosters.editor.save").string }
+                .onPress()
+            true
+        }
+        step("editor form saved", 5) { mc ->
+            val e = dev.pigalot.cobbleboosters.client.ClientEditor
+            if (e.messages.isEmpty()) return@step false
+            if (!e.ok) {
+                results += "FAIL editor form save: ${e.messages}"
+                return@step true
+            }
+            "0.08" in e.json && ClientEditorWait.settled(mc)
+        }
+        step("editor form shot", 5) { mc ->
+            shot(mc, "13g_editor_form")
+            true
+        }
         step("editor bad save", 5) { _ ->
             val e = dev.pigalot.cobbleboosters.client.ClientEditor
             e.messages = emptyList()
@@ -769,10 +800,24 @@ object ClientTestHarness : ClientModInitializer {
             shot(mc, "13f_editor_preview")
             true
         }
+        step("editor set form", 5) { _ ->
+            val e = dev.pigalot.cobbleboosters.client.ClientEditor
+            e.folder = "set"
+            e.send("get", folder = "set", id = "cbclient:kanto_starters")
+            true
+        }
+        step("editor set form open", 5) { mc ->
+            dev.pigalot.cobbleboosters.client.ClientEditor.id == "cbclient:kanto_starters" && ClientEditorWait.settled(mc)
+        }
+        step("editor set form shot", 5) { mc ->
+            shot(mc, "13h_editor_set_form")
+            dev.pigalot.cobbleboosters.client.ClientEditor.folder = "trainer_card"
+            true
+        }
         step("editor revert", 5) { _ ->
             val e = dev.pigalot.cobbleboosters.client.ClientEditor
             e.messages = emptyList()
-            e.send("clear", id = "cbclient:kanto_professor")
+            e.send("clear", folder = "trainer_card", id = "cbclient:kanto_professor")
             true
         }
         step("editor reverted", 5) { mc ->
