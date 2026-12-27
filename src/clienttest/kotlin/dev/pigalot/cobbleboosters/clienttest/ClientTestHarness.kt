@@ -575,6 +575,40 @@ object ClientTestHarness : ClientModInitializer {
             shot(mc, "05f_sets")
             true
         }
+        step("gated card", 5) { mc ->
+            onServer(mc) { player ->
+                val kind = dev.pigalot.cobbleboosters.card.CustomCardKind.TRAINER
+                player.inventory.setItem(7, TrainerCardItem.create(dev.pigalot.cobbleboosters.data.parseId("cbclient:kanto_professor"), kind)!!)
+            }
+            true
+        }
+        step("hover gated card", 10) { mc ->
+            val screen = mc.screen as AbstractContainerScreen<*>
+            hover(mc, screen, screen.menu.slots.indexOfFirst { it.container is net.minecraft.world.entity.player.Inventory && it.containerSlot == 7 })
+            true
+        }
+        step("gated card off shot", 5) { mc ->
+            shot(mc, "05h_gated_off")
+            true
+        }
+        step("finish the set", 5) { mc ->
+            onServer(mc) { player ->
+                val set = dev.pigalot.cobbleboosters.data.parseId("cbclient:kanto_starters")
+                listOf(
+                    card("ivysaur", "common"),
+                    card("venusaur", "ultra_rare"),
+                    card("charmeleon", "common"),
+                    card("wartortle", "common"),
+                    card("blastoise", "hyper_rare"),
+                    card("pikachu", "common"),
+                ).forEach { dev.pigalot.cobbleboosters.set.SetService.place(player, it, set) }
+            }
+            true
+        }
+        step("gated card on shot", 20) { mc ->
+            shot(mc, "05i_gated_on")
+            true
+        }
         step("owned set", 5) { mc ->
             ClientPlayNetworking.send(
                 dev.pigalot.cobbleboosters.set.SetActionPayload(0, dev.pigalot.cobbleboosters.data.parseId("cbclient:seen_it_all"), -1, false)

@@ -115,6 +115,9 @@ object CobbleBoostersClient : ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(dev.pigalot.cobbleboosters.set.SetViewPayload.TYPE) { payload, context ->
             context.client().execute { ClientSets.receive(payload) }
         }
+        ClientPlayNetworking.registerGlobalReceiver(dev.pigalot.cobbleboosters.set.SetProgressPayload.TYPE) { payload, context ->
+            context.client().execute { ClientSets.receive(payload) }
+        }
         ClientPlayNetworking.registerGlobalReceiver(EconomySyncPayload.TYPE) { payload, context ->
             // In single player the integrated server already holds the same data; only replace it on remote servers.
             if (context.client().singleplayerServer == null) {
@@ -218,6 +221,7 @@ object CobbleBoostersClient : ClientModInitializer {
                 if (set != null && number != null) text.append(" %03d/%03d".format(number, set.size))
                 lines.add(minOf(2, lines.size), text.withStyle { it.withColor(set?.def?.color ?: 0xAAAAAA) })
             }
+            setGateLines(stack, lines)
             val isCard = stack.has(ModComponents.CARD) ||
                 stack.has(ModComponents.TRAINER_CARD) ||
                 stack.has(ModComponents.ITEM_CARD) ||
@@ -226,6 +230,39 @@ object CobbleBoostersClient : ClientModInitializer {
                 lines += Component.translatable("tooltip.cobbleboosters.card.preview_hint").withStyle(ChatFormatting.DARK_GRAY)
             }
             if (lines.any { it.string == CardStatusText.DIVIDER }) TooltipDividers.apply(lines)
+        }
+    }
+
+    /**
+     * Under a card's tooltip, one line per effect tied to a set: the set and level it needs, and whether it is on for
+     * this player (and how strong) or off until then.
+     */
+    private fun setGateLines(stack: ItemStack, lines: MutableList<Component>) {
+        if (ClientSets.effectGates.isEmpty() && ClientSets.cardGates.isEmpty()) return
+        val gated = mutableListOf<Triple<dev.pigalot.cobbleboosters.card.CardEffect, dev.pigalot.cobbleboosters.data.SetGate, ResourceLocation?>>()
+        stack.get(ModComponents.CARD)?.let { card ->
+            card.effects.forEach { e -> ClientSets.effectGates[e.effect]?.let { gated += Triple(e, it, card.set) } }
+        }
+        (stack.get(ModComponents.TRAINER_CARD) ?: stack.get(ModComponents.ITEM_CARD))?.let { card ->
+            val entries = ClientSets.cardGates[card.trainer]
+            card.effects.forEachIndexed { i, e ->
+                val entry = entries?.getOrNull(i)?.takeIf { it.first == e.effect } ?: entries?.firstOrNull { it.first == e.effect }
+                (entry?.second ?: ClientSets.effectGates[e.effect])?.let { gated += Triple(e, it, null) }
+            }
+        }
+        for ((e, gate, cardSet) in gated) {
+            val where = ClientSets.gateLevel(gate, cardSet)
+            val setName = where?.let { ClientSets.name(it.first.id).string } ?: if (gate.set == null) "its set" else gate.set.toString()
+            val levelName = where?.second?.let { l -> l.name ?: l.id.split('_').joinToString(" ") { it.replaceFirstChar(Char::uppercase) } }
+            val m = ClientSets.multiplier(gate, cardSet)
+            val effectName = CardDisplayRegistry.effectLine(e.effect, e.value).string
+            val needs = if (levelName != null) "$setName: $levelName" else setName
+            lines += if (m > 0) {
+                val strength = if (gate.scale == dev.pigalot.cobbleboosters.data.GateScale.NONE) "" else " at ${(m * 100).toInt()}%"
+                Component.literal("◆ $effectName ($needs)$strength").withStyle(ChatFormatting.GOLD)
+            } else {
+                Component.literal("◇ $effectName: off until $needs").withStyle(ChatFormatting.DARK_GRAY)
+            }
         }
     }
 }

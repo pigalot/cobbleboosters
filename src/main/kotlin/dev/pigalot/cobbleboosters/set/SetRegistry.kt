@@ -6,8 +6,10 @@ import com.google.gson.JsonParser
 import dev.pigalot.cobbleboosters.CobbleBoosters
 import dev.pigalot.cobbleboosters.booster.SpeciesEntry
 import dev.pigalot.cobbleboosters.data.CardDataSet
+import dev.pigalot.cobbleboosters.data.GateScale
 import dev.pigalot.cobbleboosters.data.LevelCount
 import dev.pigalot.cobbleboosters.data.SetDefinition
+import dev.pigalot.cobbleboosters.data.SetGate
 import dev.pigalot.cobbleboosters.data.SetLevel
 import dev.pigalot.cobbleboosters.data.SetMode
 import dev.pigalot.cobbleboosters.data.SetReward
@@ -19,8 +21,11 @@ import net.minecraft.network.codec.StreamCodec
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload
 import net.minecraft.resources.ResourceLocation
 
-/** Server -> client: every set with its slots worked out, as JSON (see [SetRegistry.toJson]). */
-data class SetSyncPayload(val json: String) : CustomPacketPayload {
+/**
+ * Server -> client: every set with its slots worked out, as JSON (see [SetRegistry.toJson]), and which effects are
+ * tied to sets ([gates], see [SetRegistry.gatesJson]), for card tooltips.
+ */
+data class SetSyncPayload(val json: String, val gates: String = "{}") : CustomPacketPayload {
     override fun type() = TYPE
 
     companion object {
@@ -28,7 +33,9 @@ data class SetSyncPayload(val json: String) : CustomPacketPayload {
         val STREAM_CODEC: StreamCodec<ByteBuf, SetSyncPayload> = StreamCodec.composite(
             ByteBufCodecs.stringUtf8(MAX_JSON),
             SetSyncPayload::json,
-            ::SetSyncPayload
+            ByteBufCodecs.stringUtf8(MAX_JSON),
+            SetSyncPayload::gates,
+            ::SetSyncPayload,
         )
 
         /** Up to 1 MiB of JSON (the plain string codec stops at 32767 characters: a few big sets). */
@@ -79,7 +86,59 @@ object SetRegistry {
                 if (s.size == 0) CobbleBoosters.LOGGER.warn("Card set {} has no slots", s.id)
             }
         }
-        sync = SetSyncPayload(toJson(sets.values).toString())
+        sync = SetSyncPayload(toJson(sets.values).toString(), gatesJson(data).toString())
+    }
+
+    /**
+     * Set gates for clients: `effects` (effect id to gate, from effect files) and `cards` (trainer or item card id to
+     * its entries' gates, by entry index). A gate is `{"set": id or "own", "from": level, "scale": ...}`.
+     */
+    fun gatesJson(data: CardDataSet): JsonObject = JsonObject().also { root ->
+        fun gate(g: SetGate) = JsonObject().apply {
+            addProperty("set", g.set?.toString() ?: "own")
+            g.from?.let { addProperty("from", it) }
+            addProperty("scale", g.scale.name.lowercase())
+        }
+        root.add("effects", JsonObject().also { o -> data.effects.values.forEach { e -> e.setGate?.let { o.add(e.id.toString(), gate(it)) } } })
+        root.add(
+            "cards",
+            JsonObject().also { o ->
+                (data.trainerCards.values + data.itemCards.values).forEach { c ->
+                    if (c.effects.none { it.gate != null }) return@forEach
+                    o.add(
+                        c.id.toString(),
+                        JsonArray().also { a ->
+                            c.effects.forEach { e ->
+                                a.add(
+                                    JsonObject().apply {
+                                        addProperty("effect", e.effect.toString())
+                                        e.gate?.let { add("gate", gate(it)) }
+                                    },
+                                )
+                            }
+                        },
+                    )
+                }
+            },
+        )
+    }
+
+    /** Reads [gatesJson]: effect gates, and each card's entry gates (null: none) in entry order. */
+    fun gatesFromJson(json: String): Pair<Map<ResourceLocation, SetGate>, Map<ResourceLocation, List<Pair<ResourceLocation, SetGate?>>>> {
+        val root = JsonParser.parseString(json).asJsonObject
+        fun gate(o: JsonObject) = SetGate(
+            o.get("set").asString.let { if (it == "own") null else ResourceLocation.parse(it) },
+            o.get("from")?.asString,
+            GateScale.valueOf(o.get("scale").asString.uppercase()),
+        )
+        val effects = root.getAsJsonObject("effects")?.entrySet()?.associate { (k, v) -> ResourceLocation.parse(k) to gate(v.asJsonObject) }.orEmpty()
+        val cards = root.getAsJsonObject("cards")?.entrySet()?.associate { (k, v) ->
+            ResourceLocation.parse(k) to v.asJsonArray.map { el ->
+                val o = el.asJsonObject
+                ResourceLocation.parse(o.get("effect").asString) to o.getAsJsonObject("gate")?.let(::gate)
+            }
+        }.orEmpty()
+        return effects to cards
     }
 
     /** For game tests: sets as given. */

@@ -1,0 +1,11 @@
+{
+  "name": "Kanto Professor",
+  "category": "Supporter",
+  "rarity": "ultra_rare",
+  "weight": 0,
+  "description": ["Finish the Kanto Starters set to wake this card up."],
+  "effects": [
+    { "effect": "cobbleboosters:experience", "value": 0.2, "set": { "id": "cbclient:kanto_starters", "scale": "rarity" } },
+    { "effect": "cobbleboosters:catch_rate", "value": 0.05 }
+  ]
+}

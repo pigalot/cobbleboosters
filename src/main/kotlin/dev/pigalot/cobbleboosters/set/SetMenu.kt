@@ -101,6 +101,20 @@ data class SetViewPayload(
     }
 }
 
+/**
+ * Server -> client: the player's progress in every set, for card tooltips (whether a set-gated effect is on, and how
+ * strong): JSON `{set: {"levels": [reached ids], "score": rarity score, "completion": share filled}}`.
+ */
+data class SetProgressPayload(val json: String) : CustomPacketPayload {
+    override fun type() = TYPE
+
+    companion object {
+        val TYPE = CustomPacketPayload.Type<SetProgressPayload>(parseId("set_progress"))
+        val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, SetProgressPayload> =
+            StreamCodec.composite(ByteBufCodecs.stringUtf8(SetSyncPayload.MAX_JSON), SetProgressPayload::json, ::SetProgressPayload)
+    }
+}
+
 /** The Sets tab of the binder and Card Cabinet, server side: actions and what the client is sent. */
 object SetMenu {
     private val lastAction = HashMap<UUID, Int>()
@@ -108,11 +122,15 @@ object SetMenu {
     fun register() {
         PayloadTypeRegistry.playC2S().register(SetActionPayload.TYPE, SetActionPayload.STREAM_CODEC)
         PayloadTypeRegistry.playS2C().register(SetViewPayload.TYPE, SetViewPayload.STREAM_CODEC)
+        PayloadTypeRegistry.playS2C().register(SetProgressPayload.TYPE, SetProgressPayload.STREAM_CODEC)
         ServerPlayNetworking.registerGlobalReceiver(SetActionPayload.TYPE) { payload, context ->
             context.server().execute { handle(context.player(), payload) }
         }
         ServerPlayConnectionEvents.DISCONNECT.register { handler, _ -> lastAction.remove(handler.player.uuid) }
-        SetService.onChanged = { refresh(it) }
+        SetService.onChanged = {
+            sendProgress(it)
+            refresh(it)
+        }
     }
 
     /** Whether the menu offers the Sets tab: sets exist, and it has the Collection tab (or is a cabinet). */
@@ -176,6 +194,26 @@ object SetMenu {
                 player.displayClientMessage(Component.translatable("message.cobbleboosters.set_filled", moved), true)
             }
         }
+    }
+
+    /** Sends [player] their progress in every set (on joining, reloads and every change). */
+    fun sendProgress(player: ServerPlayer) {
+        if (!ServerPlayNetworking.canSend(player, SetProgressPayload.TYPE)) return
+        val p = SetStore.get(player.server).peek(player.uuid)
+        val data = CardDataManager.data
+        val root = com.google.gson.JsonObject()
+        for (set in SetRegistry.sets.values) {
+            val fill = p?.let { SetService.fill(it, set) } ?: SetFill.EMPTY
+            root.add(
+                set.id.toString(),
+                com.google.gson.JsonObject().apply {
+                    add("levels", com.google.gson.JsonArray().also { a -> SetProgress.levelsReached(set, fill).forEach(a::add) })
+                    addProperty("score", SetProgress.score(set, fill, data))
+                    addProperty("completion", if (set.size == 0) 0.0 else fill.count.toDouble() / set.size)
+                },
+            )
+        }
+        ServerPlayNetworking.send(player, SetProgressPayload(root.toString()))
     }
 
     /** Sends the viewed set again to [player] if they have the Sets tab open. */
