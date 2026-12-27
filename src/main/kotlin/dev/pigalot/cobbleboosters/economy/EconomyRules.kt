@@ -44,6 +44,20 @@ class EconomyRules(val economy: EconomyData, val data: CardDataSet, val roller: 
     /** True if [species] can be [rarity] (species min/max rarity rules). */
     fun allows(species: SpeciesInfo, rarity: ResourceLocation) = roller.allowedRarities(species).any { it.id == rarity }
 
+    /**
+     * Whether a card marked with [set] would still fit one of its slots at [rarity] (so merging or upgrading doesn't
+     * leave a marked card that no slot takes). True for unmarked cards and for cards that already fit none.
+     */
+    fun setTakes(info: SpeciesInfo, species: ResourceLocation, form: String?, set: ResourceLocation?, rarity: ResourceLocation): Boolean {
+        val def = set?.let { data.sets[it] } ?: return true
+        fun formFits(f: String?) = f == "any" || f == form
+        val listed = def.slots.filter { it.species == species && formFits(it.form) }
+        if (listed.isNotEmpty()) return listed.any { it.rarities == null || rarity in it.rarities }
+        val fill = def.fill ?: return true
+        if (!fill.test(info)) return true
+        return def.fillRarities == null || rarity in def.fillRarities
+    }
+
     // ---- merge -----------------------------------------------------------------------------------------------------
 
     /**
@@ -80,6 +94,7 @@ class EconomyRules(val economy: EconomyData, val data: CardDataSet, val roller: 
         val form = first.form
         // The merged card keeps a set mark all its copies share.
         val set = cards.map { it.card.set }.distinct().singleOrNull()
+        if (!setTakes(species, first.species, form, set, to.id)) return Outcome.Fail("set_rarity")
         val pools = species.withForm(form)
         val effects = when (economy.mergeKeep) {
             MergeKeep.REROLL -> roller.rollEffects(pools, to, random, set)
@@ -233,6 +248,7 @@ class EconomyRules(val economy: EconomyData, val data: CardDataSet, val roller: 
                 rarityOrder(meta.maxRarity)?.let { max -> if (to.order > max) to = data.raritiesById.getValue(meta.maxRarity!!) }
                 if (to.order <= from.order) return Outcome.Fail("meta.too_high")
                 if (!allows(species, to.id)) return Outcome.Fail("species_rarity")
+                if (!setTakes(species, c.species, c.form, c.set, to.id)) return Outcome.Fail("set_rarity")
                 Outcome.Ok(PokemonCard(c.copy(rarity = to.id, effects = roller.rescale(species.withForm(c.form), c.effects, from, to, random, c.set)), s))
             }
             "foil" -> {

@@ -298,6 +298,7 @@
   "message.cobbleboosters.economy.no_dust": "Not enough dust (needs %s)",
   "message.cobbleboosters.economy.nothing": "Nothing to do",
   "message.cobbleboosters.economy.pokedex.unknown": "You need that Pokémon in your Pokédex",
+  "message.cobbleboosters.economy.set_rarity": "Its set has no slot for that rarity, so the card would no longer fit the set",
   "message.cobbleboosters.economy.species_rarity": "That Pokémon can't be that rarity",
   "message.cobbleboosters.economy.trade.mismatch": "Cards must all be the same rarity",
   "message.cobbleboosters.economy.trade.no_step": "Cards of this rarity can't be traded up",

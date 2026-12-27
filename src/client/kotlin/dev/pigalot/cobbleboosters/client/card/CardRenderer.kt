@@ -10,11 +10,13 @@ import dev.pigalot.cobbleboosters.card.CardStatusText
 import dev.pigalot.cobbleboosters.card.CustomCardKind
 import dev.pigalot.cobbleboosters.card.TrainerCardData
 import dev.pigalot.cobbleboosters.card.TrainerCardItem
+import dev.pigalot.cobbleboosters.client.ClientSets
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
 import dev.pigalot.cobbleboosters.data.parseId
 import dev.pigalot.cobbleboosters.economy.FoilPlacement
 import dev.pigalot.cobbleboosters.registry.ModComponents
+import dev.pigalot.cobbleboosters.set.SetRules
 import net.minecraft.ChatFormatting
 import net.minecraft.Util
 import net.minecraft.client.Minecraft
@@ -381,11 +383,11 @@ object CardRenderer {
         draw(t, Component.literal("${status.grade}"), Rect(a.x + a.w - 13f, a.y + 2f, 11f, 7f), 0x3A2A00, Align.CENTER, shadow = false)
     }
 
-    /** The rarity symbol on a small dark chip at the art's bottom-right corner. */
-    private fun raritySymbol(t: Text, rarity: ResourceLocation) {
-        val r = CardDisplayRegistry.rarity(rarity) ?: return
-        if (r.symbol.isEmpty()) return
+    /** The rarity symbol on a small dark chip at the art's bottom-right corner. Returns the chip's left edge. */
+    private fun raritySymbol(t: Text, rarity: ResourceLocation): Float {
         val a = CardStyle.art
+        val r = CardDisplayRegistry.rarity(rarity) ?: return a.x + a.w - 1f
+        if (r.symbol.isEmpty()) return a.x + a.w - 1f
         val text = Component.literal(r.symbol)
         val scale = 0.5f
         val w = t.font.width(text) * scale
@@ -393,6 +395,21 @@ object CardRenderer {
         val y = a.y + a.h - 7f
         quad(t.pose, t.buffers, CardStyle.SOLID, x - 2f, y - 1f, w + 3f, 6f, Z_MARKS, KEY, t.light)
         drawSeq(t, text.visualOrderText, x, y + 0.5f, scale, r.color, shadow = false)
+        return x - 2f
+    }
+
+    /** A set card's number ("003/020") in the set's colour, on a chip left of the rarity symbol ending at [right]. */
+    private fun setNumber(t: Text, card: CardData, right: Float) {
+        val set = ClientSets.get(card.set) ?: return
+        val number = SetRules.number(set, card) ?: return
+        val text = Component.literal(String.format(java.util.Locale.ROOT, "%03d/%03d", number, set.size))
+        val scale = 0.4f
+        val w = t.font.width(text) * scale
+        val a = CardStyle.art
+        val x = right - w - 3f
+        val y = a.y + a.h - 6.5f
+        quad(t.pose, t.buffers, CardStyle.SOLID, x - 1.5f, y - 1f, w + 2.5f, 5f, Z_MARKS, KEY, t.light)
+        drawSeq(t, text.visualOrderText, x, y + 0.3f, scale, set.def.color, shadow = false)
     }
 
     /** A type colour lightened towards white so dark types (Dragon, Ghost, Poison) read on the dark plate. */
@@ -435,7 +452,7 @@ object CardRenderer {
             }
             draw(t, types, Rect(info.x, info.y, info.w, 6f), style.textColor)
         }
-        raritySymbol(t, card.rarity)
+        setNumber(t, card, raritySymbol(t, card.rarity))
         statusText(t, status)
         if (!detail) return
 

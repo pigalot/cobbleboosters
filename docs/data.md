@@ -462,7 +462,7 @@ A reward can have `items` (item stacks as JSON, `{ "id": "minecraft:diamond", "c
 
 A booster with `"set": "<set id>"` is a set booster. Its Pokémon slots only give cards from the set, marked with it. A slot's rolled rarity goes to a set slot that can be that rarity (the slot takes it, the species can be it, and it isn't above `max_rarity`), preferring slots not pulled yet in the pack. If none can, a slot gets its nearest rarity below.
 
-`/cobbleboosters give <player> <species> [rarity] [set]` gives a marked card.
+`/cobbleboosters give <player> <species> [rarity] [set]` gives a marked card. A marked card shows the set's name and its number (`007/010`) in its tooltip and on the card. The Card Workbench won't merge or upgrade a marked card to a rarity its set has no slot for.
 
 If a data change means a card no longer fits its pocket, it moves to another pocket of the same set it fits, or goes back to the player: at once on `/reload`, or when they next join. That also applies to `locked` sets. Cards in a set that has left the data stay saved, and come back if the set does. `owned` progress is kept by what each slot takes, so adding or reordering slots keeps it.
 

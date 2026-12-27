@@ -609,6 +609,23 @@ object ClientTestHarness : ClientModInitializer {
             shot(mc, "05i_gated_on")
             true
         }
+        step("marked card", 5) { mc ->
+            onServer(mc) { player ->
+                val marked = card("squirtle", "rare")
+                marked.set(ModComponents.CARD, marked.get(ModComponents.CARD)!!.copy(set = dev.pigalot.cobbleboosters.data.parseId("cbclient:kanto_starters")))
+                player.inventory.setItem(6, marked)
+            }
+            true
+        }
+        step("hover marked card", 10) { mc ->
+            val screen = mc.screen as AbstractContainerScreen<*>
+            hover(mc, screen, screen.menu.slots.indexOfFirst { it.container is net.minecraft.world.entity.player.Inventory && it.containerSlot == 6 })
+            true
+        }
+        step("marked card shot", 5) { mc ->
+            shot(mc, "05j_marked_card")
+            true
+        }
         step("owned set", 5) { mc ->
             ClientPlayNetworking.send(
                 dev.pigalot.cobbleboosters.set.SetActionPayload(0, dev.pigalot.cobbleboosters.data.parseId("cbclient:seen_it_all"), -1, false)
