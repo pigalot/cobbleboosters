@@ -36,7 +36,8 @@ object Suggestions {
 /**
  * The data editor's form: the open entry's JSON as fields ([FormSpecs]), edited in place in [root]. Fields the spec
  * doesn't know are shown after the known ones, typed by their value, so a file round-trips unchanged. Only rows inside
- * the panel get widgets; scrolling or a change of shape (rows added, removed, moved) builds them again.
+ * the panel get widgets; scrolling or a change of shape (rows added, removed, moved) builds them again, and the text
+ * box that had focus gets it back by its field path.
  */
 class FormPanel(private val host: Host) {
     interface Host {
@@ -44,6 +45,7 @@ class FormPanel(private val host: Host) {
         fun add(widget: AbstractWidget)
         fun remove(widget: AbstractWidget)
         fun focused(): GuiEventListener?
+        fun focus(widget: GuiEventListener?)
         fun changed()
     }
 
@@ -60,28 +62,45 @@ class FormPanel(private val host: Host) {
     private var scroll = 0
     private var contentHeight = 0
     private val widgets = mutableListOf<AbstractWidget>()
+    private val paths = HashMap<AbstractWidget, String>()
     private val labels = mutableListOf<Label>()
     private val idBoxes = HashMap<EditBox, Pair<String, Boolean>>()
-    private var newKey: EditBox? = null
+
+    /** Id-to-number rows by field path, so a row just added (no id yet) stays until it gets one. */
+    private val rowCache = HashMap<String, MutableList<Row>>()
+    private var cachedText: String? = null
+
+    /** The suggestion popup closed with Escape, for this box, until its text changes. */
+    private var popupClosed: Pair<EditBox, String>? = null
     private var shown = false
 
     private class Label(val text: String, val x: Int, val y: Int, val errors: List<String>, val dim: Boolean)
+    private class Row(var key: String, var value: JsonElement)
 
     private val font get() = host.font
     private val rowH = 22
     private val labelW get() = (w / 3).coerceIn(70, 120)
 
-    /** Loads [json]; [keepScroll] for a new copy of the same entry (after a save), so the form stays where it was. */
-    fun load(json: String, keepScroll: Boolean = false) {
-        root = try {
-            JsonParser.parseString(json).takeIf { it.isJsonObject }?.asJsonObject ?: JsonObject()
+    /** Loads [json]; false if it isn't a JSON object (the form can't show it). [keepScroll] for a new copy of the same entry. */
+    fun load(json: String, keepScroll: Boolean = false): Boolean {
+        val parsed = try {
+            JsonParser.parseString(json).takeIf { it.isJsonObject }?.asJsonObject
         } catch (e: Exception) {
-            JsonObject()
+            null
         }
+        root = parsed ?: JsonObject()
+        rowCache.clear()
+        cachedText = null
         if (!keepScroll) scroll = 0
+        return parsed != null
     }
 
-    fun text(): String = GSON.toJson(root)
+    fun text(): String = cachedText ?: GSON.toJson(root).also { cachedText = it }
+
+    private fun changed() {
+        cachedText = null
+        host.changed()
+    }
 
     /** Shows or hides the form; hidden, it has no widgets. */
     fun show(on: Boolean) {
@@ -92,33 +111,39 @@ class FormPanel(private val host: Host) {
     /** Forgets widgets the screen already removed (a resize clears them all). */
     fun forget() {
         widgets.clear()
+        paths.clear()
         idBoxes.clear()
         labels.clear()
     }
 
     fun rebuild() {
+        // The focused text box, to focus its replacement; a focused button just loses focus (it may be gone).
+        val focused = host.focused()
+        val focusPath = (focused as? EditBox)?.let { paths[it] }
+        val cursor = (focused as? EditBox)?.cursorPosition ?: 0
+        if (focused is AbstractWidget && focused in widgets) host.focus(null)
         widgets.forEach(host::remove)
         forget()
         if (!shown) return
         var cy = y + 2 - scroll
-        for (spec in FormSpecs.of(folder)) cy = field(root, spec, x + 2, cy)
-        val extra = root.keySet().filter { k -> FormSpecs.of(folder).none { it.key == k } }
-        for (k in extra) cy = field(root, generic(k, root.get(k)), x + 2, cy, dim = true)
+        val specs = FormSpecs.of(folder)
+        for (spec in specs) cy = field(root, spec, x + 2, cy, "")
+        for (k in root.keySet().filter { k -> specs.none { it.key == k } }.toList()) cy = field(root, generic(k, root.get(k)), x + 2, cy, "", dim = true)
         // A new field by name.
         if (visible(cy)) {
             val box = EditBox(font, x + 2, cy + 1, labelW - 4, 18, Component.literal("field"))
             box.setHint(Component.translatable("screen.cobbleboosters.editor.form.new_field"))
-            newKey = box
-            add(box)
+            add(box, "+field")
             add(
                 Button.builder(Component.translatable("screen.cobbleboosters.editor.form.add_field")) {
                     val k = box.value.trim()
                     if (k.isNotEmpty() && !root.has(k)) {
                         root.addProperty(k, "")
-                        host.changed()
+                        changed()
                         rebuild()
                     }
                 }.bounds(x + labelW, cy, 80, 20).build(),
+                null,
             )
         }
         cy += rowH
@@ -127,13 +152,21 @@ class FormPanel(private val host: Host) {
         if (scroll > max) {
             scroll = max
             rebuild()
+            return
+        }
+        if (focusPath != null) {
+            paths.entries.firstOrNull { it.value == focusPath }?.key?.let { w ->
+                host.focus(w)
+                if (w is EditBox) w.cursorPosition = cursor.coerceAtMost(w.value.length)
+            }
         }
     }
 
     private fun visible(rowY: Int) = rowY >= y && rowY + 20 <= y + h
 
-    private fun add(widget: AbstractWidget) {
+    private fun add(widget: AbstractWidget, path: String?) {
         widgets += widget
+        if (path != null) paths[widget] = path
         host.add(widget)
     }
 
@@ -149,9 +182,12 @@ class FormPanel(private val host: Host) {
     )
 
     private fun errorsFor(key: String, value: JsonElement?): List<String> {
-        val word = Regex("(^|[\\s.:\\[])" + Regex.escape(key) + "($|[\\s.:\\]=])")
-        val values = strings(value).filter { it.length >= 3 }
-        return errors.filter { e -> word.containsMatchIn(e) || values.any { v -> e.contains(v) || e.contains("cobbleboosters:$v") } }
+        if (errors.isEmpty()) return emptyList()
+        val word = Regex("(^|[\\s.:\\[\"])" + Regex.escape(key) + "($|[\\s.:\\]=\"])")
+        // Id-like values only (not numbers or booleans), matched as whole ids.
+        val values = strings(value).filter { it.length >= 3 && it.toDoubleOrNull() == null && it != "true" && it != "false" }
+            .map { Regex("(^|[^a-z0-9_:/.])(cobbleboosters:)?" + Regex.escape(it) + "($|[^a-z0-9_/.])") }
+        return errors.filter { e -> word.containsMatchIn(e) || values.any { it.containsMatchIn(e) } }
     }
 
     private fun strings(value: JsonElement?): List<String> = when {
@@ -162,48 +198,72 @@ class FormPanel(private val host: Host) {
     }
 
     private fun label(text: String, lx: Int, ly: Int, errors: List<String> = emptyList(), dim: Boolean = false) {
-        if (visible(ly)) labels += Label(text, lx, ly + 6, errors, dim)
+        labels += Label(text, lx, ly + 6, errors, dim)
     }
 
-    /** Lays out [spec] of [obj] from [cy]; returns the next row's y. */
-    private fun field(obj: JsonObject, spec: FieldSpec, fx: Int, cy0: Int, dim: Boolean = false): Int {
+    /** Lays out [spec] of [obj] (at [path]) from [cy0]; returns the next row's y. */
+    private fun field(obj: JsonObject, spec: FieldSpec, fx: Int, cy0: Int, path: String, dim: Boolean = false): Int {
         var cy = cy0
         val key = spec.key
         val value = obj.get(key)
+        val here = "$path/$key"
         val ex = x + labelW + (fx - x - 2)
         val ew = (x + w - 4 - ex).coerceAtLeast(40)
-        label(key, fx, cy, errorsFor(key, value), dim)
-        when (val kind = spec.kind) {
-            FieldKind.Text, FieldKind.Number, FieldKind.Int, FieldKind.Json, is FieldKind.Id, is FieldKind.Ids -> {
-                if (visible(cy)) add(box(obj, key, kind, ex, cy, ew))
+        if (visible(cy)) label(key, fx, cy, errorsFor(key, value), dim)
+        // A value of another shape than the spec expects is edited as JSON, so nothing is lost or misread.
+        val primitiveOnly = spec.kind == FieldKind.Bool || spec.kind is FieldKind.Choice || spec.kind == FieldKind.Lines
+        val kind = if (primitiveOnly &&
+            value != null &&
+            !value.isJsonNull &&
+            !value.isJsonPrimitive &&
+            !(spec.kind == FieldKind.Lines && value.isJsonArray)
+        ) {
+            FieldKind.Json
+        } else {
+            spec.kind
+        }
+        when (kind) {
+            FieldKind.Text, FieldKind.Number, FieldKind.Int, FieldKind.Json, FieldKind.Scalar, is FieldKind.Id, is FieldKind.Ids -> {
+                if (visible(cy)) add(box(obj, key, kind, ex, cy, ew), here)
                 cy += rowH
             }
             FieldKind.Bool -> {
-                if (visible(cy)) add(cycle(obj, key, listOf("true", "false"), ex, cy, ew, bool = true))
+                if (visible(cy)) add(cycle(obj, key, listOf("true", "false"), ex, cy, ew, bool = true), here)
                 cy += rowH
             }
             is FieldKind.Choice -> {
-                if (visible(cy)) add(cycle(obj, key, kind.options, ex, cy, ew, bool = false))
+                if (visible(cy)) add(cycle(obj, key, kind.options, ex, cy, ew, bool = false), here)
                 cy += rowH
             }
-            FieldKind.Lines -> cy = lines(obj, key, ex, cy, ew)
-            is FieldKind.IdNumbers -> cy = idNumbers(obj, key, kind.source, ex, cy, ew)
-            is FieldKind.Objects -> cy = objects(obj, key, kind.fields, fx, cy, ew)
+            FieldKind.Lines -> cy = lines(obj, key, ex, cy, ew, here)
+            is FieldKind.IdNumbers -> cy = idNumbers(obj, key, kind.source, ex, cy, ew, here)
+            is FieldKind.Objects -> cy = objects(obj, key, kind.fields, fx, cy, ew, here)
         }
         return cy
     }
 
+    /** A finite number, or null. */
+    private fun finite(t: String): Double? = t.toDoubleOrNull()?.takeIf { it.isFinite() && t.none { c -> c.isLetter() && c != 'e' && c != 'E' } }
+
+    /** [t] as a JSON value: a number, else any JSON, else plain text. */
+    private fun scalar(t: String): JsonElement = finite(t)?.let { number(t, it) } ?: try {
+        JsonParser.parseString(t).takeUnless { it.isJsonNull && t != "null" } ?: JsonPrimitive(t)
+    } catch (e: Exception) {
+        JsonPrimitive(t)
+    }
+
+    private fun shown(value: JsonElement?, kind: FieldKind): String = when {
+        value == null || value.isJsonNull -> if (kind == FieldKind.Json && value != null) "null" else ""
+        kind is FieldKind.Ids && value.isJsonArray -> value.asJsonArray.joinToString(", ") { if (it.isJsonPrimitive) it.asString else it.toString() }
+        kind == FieldKind.Json -> value.toString()
+        value.isJsonPrimitive -> value.asString
+        else -> value.toString()
+    }
+
     private fun box(obj: JsonObject, key: String, kind: FieldKind, bx: Int, by: Int, bw: Int): EditBox {
-        val value = obj.get(key)
         val box = EditBox(font, bx, by + 1, bw, 18, Component.literal(key))
         box.setMaxLength(20000)
-        box.value = when {
-            value == null || value.isJsonNull -> ""
-            kind is FieldKind.Ids && value.isJsonArray -> value.asJsonArray.joinToString(", ") { if (it.isJsonPrimitive) it.asString else it.toString() }
-            kind == FieldKind.Json -> value.toString()
-            value.isJsonPrimitive -> value.asString
-            else -> value.toString()
-        }
+        box.value = shown(obj.get(key), kind)
         box.moveCursorToStart(false)
         when (kind) {
             is FieldKind.Id -> idBoxes[box] = kind.source to false
@@ -217,8 +277,9 @@ class FormPanel(private val host: Host) {
                 obj.remove(key)
             } else {
                 when (kind) {
-                    FieldKind.Number -> t.toDoubleOrNull()?.let { obj.add(key, number(t, it)) } ?: run { ok = false }
+                    FieldKind.Number -> finite(t)?.let { obj.add(key, number(t, it)) } ?: run { ok = false }
                     FieldKind.Int -> t.toLongOrNull()?.let { obj.addProperty(key, it) } ?: run { ok = false }
+                    FieldKind.Scalar -> obj.add(key, scalar(t))
                     FieldKind.Json -> try {
                         obj.add(key, JsonParser.parseString(t))
                     } catch (e: Exception) {
@@ -232,7 +293,7 @@ class FormPanel(private val host: Host) {
                 }
             }
             box.setTextColor(if (ok) 0xE0E0E0 else 0xFF6060)
-            if (ok) host.changed()
+            if (ok) changed()
         }
         return box
     }
@@ -241,28 +302,30 @@ class FormPanel(private val host: Host) {
     private fun number(text: String, v: Double): JsonPrimitive = text.toLongOrNull()?.let { JsonPrimitive(it) } ?: JsonPrimitive(v)
 
     private fun cycle(obj: JsonObject, key: String, options: List<String>, bx: Int, by: Int, bw: Int, bool: Boolean): Button {
-        val now = obj.get(key)?.takeIf { it.isJsonPrimitive }?.asString
-        // Unset, the options, and a value already there that isn't one of them.
-        val values = listOf<String?>(null) + options + listOfNotNull(now?.takeIf { it !in options })
-        var i = values.indexOf(now).coerceAtLeast(0)
+        val now = obj.get(key)?.takeIf { it.isJsonPrimitive }
+        val nowText = now?.asString
+        // Unset, the options, and a value already there that isn't one of them (kept as it was, number or text).
+        val values = listOf<String?>(null) + options + listOfNotNull(nowText?.takeIf { it !in options })
+        var i = values.indexOf(nowText).coerceAtLeast(0)
         fun text(v: String?) = Component.literal(v ?: "—")
         return Button.builder(text(values[i])) { b ->
             i = (i + 1) % values.size
             val v = values[i]
             when {
                 v == null -> obj.remove(key)
+                v == nowText && v !in options -> obj.add(key, now)
                 bool -> obj.addProperty(key, v == "true")
                 else -> obj.addProperty(key, v)
             }
             b.message = text(v)
-            host.changed()
+            changed()
         }.bounds(bx, by, bw, 20).build()
     }
 
     private fun small(text: String, bx: Int, by: Int, action: () -> Unit): Button =
         Button.builder(Component.literal(text)) { action() }.bounds(bx, by, 20, 20).build()
 
-    private fun lines(obj: JsonObject, key: String, bx: Int, cy0: Int, bw: Int): Int {
+    private fun lines(obj: JsonObject, key: String, bx: Int, cy0: Int, bw: Int, path: String): Int {
         var cy = cy0
         val value = obj.get(key)
         val list = when {
@@ -272,7 +335,7 @@ class FormPanel(private val host: Host) {
         }
         fun write() {
             if (list.isEmpty()) obj.remove(key) else obj.add(key, JsonArray().also { a -> list.forEach(a::add) })
-            host.changed()
+            changed()
         }
         for (i in list.indices) {
             if (visible(cy)) {
@@ -284,13 +347,14 @@ class FormPanel(private val host: Host) {
                     list[i] = it
                     write()
                 }
-                add(box)
+                add(box, "$path/$i")
                 add(
                     small("✕", bx + bw - 20, cy) {
                         list.removeAt(i)
                         write()
                         rebuild()
                     },
+                    null,
                 )
             }
             cy += rowH
@@ -302,57 +366,65 @@ class FormPanel(private val host: Host) {
                     write()
                     rebuild()
                 }.bounds(bx, cy, 80, 20).build(),
+                null,
             )
         }
         return cy + rowH
     }
 
-    private fun idNumbers(obj: JsonObject, key: String, source: String, bx: Int, cy0: Int, bw: Int): Int {
+    private fun idNumbers(obj: JsonObject, key: String, source: String, bx: Int, cy0: Int, bw: Int, path: String): Int {
         var cy = cy0
         val value = obj.get(key)?.takeIf { it.isJsonObject }?.asJsonObject
         if (obj.has(key) && value == null) {
             // Not an object (a single id, say): edit it as JSON.
-            if (visible(cy)) add(box(obj, key, FieldKind.Json, bx, cy, bw))
+            if (visible(cy)) add(box(obj, key, FieldKind.Json, bx, cy, bw), path)
             return cy + rowH
         }
-        val rows = value?.entrySet()?.map { it.key to it.value.toString() }?.toMutableList() ?: mutableListOf()
+        // The rows as last shown, if they still match the file (they may hold a row with no id yet).
+        val fromFile = value?.entrySet()?.map { Row(it.key, it.value) }.orEmpty()
+        val cached = rowCache[path]?.takeIf { c ->
+            val named = c.filter { it.key.isNotBlank() }
+            named.size == fromFile.size && named.zip(fromFile).all { (a, b) -> a.key == b.key && a.value == b.value }
+        }
+        val rows = cached ?: fromFile.toMutableList()
+        rowCache[path] = rows
         fun write() {
             val o = JsonObject()
-            for ((k, v) in rows) {
-                if (k.isBlank()) continue
-                val t = v.trim()
-                o.add(k.trim(), t.toDoubleOrNull()?.let { number(t, it) } ?: JsonPrimitive(t))
-            }
+            for (r in rows) if (r.key.isNotBlank()) o.add(r.key.trim(), r.value)
             if (o.size() == 0) obj.remove(key) else obj.add(key, o)
-            host.changed()
+            changed()
         }
         val idW = (bw - 24) * 2 / 3
-        for (i in rows.indices) {
+        for ((i, row) in rows.withIndex()) {
             if (visible(cy)) {
                 val idBox = EditBox(font, bx, cy + 1, idW - 2, 18, Component.literal(key))
                 idBox.setMaxLength(200)
-                idBox.value = rows[i].first
+                idBox.value = row.key
                 idBox.moveCursorToStart(false)
                 idBox.setResponder {
-                    rows[i] = it to rows[i].second
+                    row.key = it
                     write()
                 }
                 idBoxes[idBox] = source to false
                 val numBox = EditBox(font, bx + idW, cy + 1, bw - idW - 24, 18, Component.literal(key))
-                numBox.value = rows[i].second
+                numBox.setMaxLength(2000)
+                numBox.value = if (row.value.isJsonPrimitive) row.value.asString else row.value.toString()
+                numBox.moveCursorToStart(false)
                 numBox.setResponder {
-                    numBox.setTextColor(if (it.trim().toDoubleOrNull() != null) 0xE0E0E0 else 0xFF6060)
-                    rows[i] = rows[i].first to it
+                    // A number, or any JSON (a [min, max] range); only this row changes.
+                    row.value = scalar(it.trim())
+                    numBox.setTextColor(if (row.value.isJsonPrimitive && row.value.asJsonPrimitive.isString) 0xFF6060 else 0xE0E0E0)
                     write()
                 }
-                add(idBox)
-                add(numBox)
+                add(idBox, "$path/$i/k")
+                add(numBox, "$path/$i/v")
                 add(
                     small("✕", bx + bw - 20, cy) {
-                        rows.removeAt(i)
+                        rows.remove(row)
                         write()
                         rebuild()
                     },
+                    null,
                 )
             }
             cy += rowH
@@ -360,63 +432,64 @@ class FormPanel(private val host: Host) {
         if (visible(cy)) {
             add(
                 Button.builder(Component.translatable("screen.cobbleboosters.editor.form.add_row")) {
-                    rows += "" to "1"
-                    write()
+                    rows += Row("", JsonPrimitive(1))
                     rebuild()
                 }.bounds(bx, cy, 80, 20).build(),
+                null,
             )
         }
         return cy + rowH
     }
 
-    private fun objects(obj: JsonObject, key: String, fields: List<FieldSpec>, fx: Int, cy0: Int, bw: Int): Int {
+    private fun objects(obj: JsonObject, key: String, fields: List<FieldSpec>, fx: Int, cy0: Int, bw: Int, path: String): Int {
         var cy = cy0
         val value = obj.get(key)
+        val ex = x + labelW + (fx - x - 2)
         if (value != null && !value.isJsonArray) {
-            if (visible(cy)) add(box(obj, key, FieldKind.Json, x + labelW + (fx - x - 2), cy, bw))
+            if (visible(cy)) add(box(obj, key, FieldKind.Json, ex, cy, bw), path)
             return cy + rowH
         }
         val list = value?.asJsonArray ?: JsonArray()
-        val ex = x + labelW + (fx - x - 2)
         if (visible(cy)) {
             add(
                 Button.builder(Component.translatable("screen.cobbleboosters.editor.form.add_item", list.size())) {
                     list.add(JsonObject())
                     obj.add(key, list)
-                    host.changed()
+                    changed()
                     rebuild()
                 }.bounds(ex, cy, 120, 20).build(),
+                null,
             )
         }
         cy += rowH
         for (i in 0 until list.size()) {
             val item = list[i]
             // The item's header: its number, and move and remove.
-            label("#${i + 1}", fx + 10, cy)
             if (visible(cy)) {
+                label("#${i + 1}", fx + 10, cy)
                 var bx = ex
-                if (i > 0) {
-                    add(small("↑", bx, cy) { swap(list, i, i - 1) })
-                }
+                if (i > 0) add(small("↑", bx, cy) { swap(list, i, i - 1) }, null)
                 bx += 22
-                if (i < list.size() - 1) {
-                    add(small("↓", bx, cy) { swap(list, i, i + 1) })
-                }
+                if (i < list.size() - 1) add(small("↓", bx, cy) { swap(list, i, i + 1) }, null)
                 bx += 22
                 add(
                     small("✕", bx, cy) {
                         list.remove(i)
                         if (list.isEmpty) obj.remove(key)
-                        host.changed()
+                        changed()
                         rebuild()
                     },
+                    null,
                 )
             }
             cy += rowH
             if (item.isJsonObject) {
                 val o = item.asJsonObject
-                for (spec in fields) cy = field(o, spec, fx + 12, cy)
-                for (k in o.keySet().filter { k -> fields.none { it.key == k } }) cy = field(o, generic(k, o.get(k)), fx + 12, cy, dim = true)
+                for (spec in fields) cy = field(o, spec, fx + 12, cy, "$path/$i")
+                for (k in o.keySet().filter { k -> fields.none { it.key == k } }.toList()) {
+                    cy =
+                        field(o, generic(k, o.get(k)), fx + 12, cy, "$path/$i", dim = true)
+                }
             } else {
                 // Not an object: as JSON in place.
                 if (visible(cy)) {
@@ -427,12 +500,12 @@ class FormPanel(private val host: Host) {
                         try {
                             list.set(i, JsonParser.parseString(t))
                             box.setTextColor(0xE0E0E0)
-                            host.changed()
+                            changed()
                         } catch (e: Exception) {
                             box.setTextColor(0xFF6060)
                         }
                     }
-                    add(box)
+                    add(box, "$path/$i")
                 }
                 cy += rowH
             }
@@ -444,7 +517,7 @@ class FormPanel(private val host: Host) {
         val t = list[a]
         list.set(a, list[b])
         list.set(b, t)
-        host.changed()
+        changed()
         rebuild()
     }
 
@@ -459,9 +532,9 @@ class FormPanel(private val host: Host) {
         }
     }
 
+    /** Field names (red where an error names them) and the scroll bar; the panel's background is drawn under the widgets. */
     fun render(g: GuiGraphics, mouseX: Int, mouseY: Int) {
         if (!shown) return
-        g.fill(x, y, x + w, y + h, 0x80000000.toInt())
         var hover: Label? = null
         for (l in labels) {
             val color = when {
@@ -472,7 +545,6 @@ class FormPanel(private val host: Host) {
             g.drawString(font, font.plainSubstrByWidth(l.text, labelW - 6), l.x, l.y, color, false)
             if (l.errors.isNotEmpty() && mouseX >= l.x && mouseX < l.x + labelW - 6 && mouseY >= l.y - 4 && mouseY < l.y + 12) hover = l
         }
-        // Scroll bar.
         if (contentHeight > h) {
             val barH = (h * h / contentHeight).coerceAtLeast(10)
             val barY = y + (h - barH) * scroll / (contentHeight - h).coerceAtLeast(1)
@@ -483,16 +555,33 @@ class FormPanel(private val host: Host) {
 
     // ---- suggestions ---------------------------------------------------------------------------------------------
 
-    private fun suggestionBox(): EditBox? = (host.focused() as? EditBox)?.takeIf { it in idBoxes && it.visible }
+    private fun suggestionBox(): EditBox? {
+        val box = (host.focused() as? EditBox)?.takeIf { it in idBoxes && it.visible && it in widgets } ?: return null
+        popupClosed?.let { (b, text) -> if (b === box && text == box.value) return null }
+        return box
+    }
 
+    private fun token(box: EditBox): String {
+        val multi = idBoxes[box]?.second == true
+        return (if (multi) box.value.substringAfterLast(',') else box.value).trim().lowercase()
+    }
+
+    /** Ids for what's typed so far; nothing for an empty box or an id already complete. */
     private fun matches(box: EditBox): List<String> {
-        val (source, multi) = idBoxes[box] ?: return emptyList()
-        val token = (if (multi) box.value.substringAfterLast(',') else box.value).trim().lowercase()
+        val source = idBoxes[box]?.first ?: return emptyList()
+        val token = token(box)
+        if (token.isEmpty()) return emptyList()
         val all = Suggestions.of(source)
-        if (token.isNotEmpty() && all.any { it == token || it.substringAfter(':') == token }) return emptyList()
+        if (all.any { it == token || it.substringAfter(':') == token }) return emptyList()
         val starts = all.filter { it.startsWith(token) || it.substringAfter(':').startsWith(token) }
-        val rest = if (token.isEmpty()) emptyList() else all.filter { token in it && it !in starts }
+        val rest = all.filter { token in it && it !in starts }
         return (starts + rest).take(8)
+    }
+
+    /** Where the popup goes: under the box, or above it when it would run past the panel. */
+    private fun popupTop(box: EditBox, count: Int): Int {
+        val below = box.y + box.height
+        return if (below + count * 10 + 2 > y + h) box.y - count * 10 - 2 else below
     }
 
     private fun pick(box: EditBox, id: String) {
@@ -505,7 +594,7 @@ class FormPanel(private val host: Host) {
         val box = suggestionBox() ?: return
         val list = matches(box)
         if (list.isEmpty()) return
-        val top = box.y + box.height
+        val top = popupTop(box, list.size)
         g.pose().pushPose()
         g.pose().translate(0f, 0f, 400f)
         g.fill(box.x, top, box.x + box.width, top + list.size * 10 + 2, 0xF0101010.toInt())
@@ -534,7 +623,8 @@ class FormPanel(private val host: Host) {
     fun clickSuggestion(mx: Double, my: Double): Boolean {
         val box = suggestionBox() ?: return false
         val list = matches(box)
-        val top = box.y + box.height + 1
+        if (list.isEmpty()) return false
+        val top = popupTop(box, list.size) + 1
         if (mx < box.x || mx >= box.x + box.width || my < top || my >= top + list.size * 10) return false
         list.getOrNull(((my - top) / 10).toInt())?.let { pick(box, it) }
         return true
@@ -545,6 +635,14 @@ class FormPanel(private val host: Host) {
         val box = suggestionBox() ?: return false
         val first = matches(box).firstOrNull() ?: return false
         pick(box, first)
+        return true
+    }
+
+    /** Escape closes an open popup (true), instead of the screen. */
+    fun escape(): Boolean {
+        val box = suggestionBox() ?: return false
+        if (matches(box).isEmpty()) return false
+        popupClosed = box to box.value
         return true
     }
 

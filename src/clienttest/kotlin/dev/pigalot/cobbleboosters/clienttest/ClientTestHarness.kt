@@ -727,6 +727,39 @@ object ClientTestHarness : ClientModInitializer {
             shot(mc, "13g_editor_form")
             true
         }
+        step("editor form remove line", 5) { mc ->
+            val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
+            repeat(20) { screen.mouseScrolled(screen.width - 40.0, 120.0, 0.0, 1.0) }
+            val buttons = { screen.children().filterIsInstance<net.minecraft.client.gui.components.Button>() }
+            // Add a description line, then remove it with a real click, then press Space: the removed button must not fire again.
+            buttons().first { it.message.string == "+ line" }.onPress()
+            // Line remove buttons sit at the panel's right edge (list items' are further left); the new line's is the lowest.
+            val crosses = buttons().filter { it.message.string == "✕" }
+            val right = crosses.maxOf { it.x }
+            val remove = crosses.filter { it.x == right }.maxByOrNull { it.y } ?: error("no remove button")
+            val before = crosses.size
+            screen.mouseClicked(remove.x + 5.0, remove.y + 5.0, 0)
+            val after = buttons().count { it.message.string == "✕" }
+            if (after != before - 1) results += "FAIL editor form remove: a click on ✕ left $after of $before"
+            screen.keyPressed(32, 0, 0)
+            screen.keyPressed(257, 0, 0)
+            dev.pigalot.cobbleboosters.client.ClientEditor.messages = emptyList()
+            buttons().first { it.message.string == net.minecraft.network.chat.Component.translatable("screen.cobbleboosters.editor.save").string }.onPress()
+            true
+        }
+        step("editor form removed line saved", 5) { mc ->
+            val e = dev.pigalot.cobbleboosters.client.ClientEditor
+            if (e.messages.isEmpty() || !ClientEditorWait.settled(mc)) return@step false
+            val lines = com.google.gson.JsonParser.parseString(e.json).asJsonObject.get("description")
+            if (!e.ok ||
+                lines == null ||
+                !lines.isJsonArray ||
+                lines.asJsonArray.size() != 1
+            ) {
+                results += "FAIL editor form lines: ok=${e.ok} ${e.messages} $lines"
+            }
+            true
+        }
         step("editor bad save", 5) { _ ->
             val e = dev.pigalot.cobbleboosters.client.ClientEditor
             e.messages = emptyList()

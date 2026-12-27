@@ -8,6 +8,9 @@ sealed interface FieldKind {
     /** A list of strings, one box each (description lines); a single string is read as one line. */
     data object Lines : FieldKind
     data object Number : FieldKind
+
+    /** A number, or failing that any JSON value or plain text (`count`: `3`, `0.5` or `"all"`; a `[min, max]` value). */
+    data object Scalar : FieldKind
     data object Int : FieldKind
     data object Bool : FieldKind
 
@@ -50,7 +53,7 @@ object FormSpecs {
 
     private val CARD_EFFECT = listOf(
         f("effect", id("effect")),
-        f("value", NUM),
+        f("value", FieldKind.Scalar),
         f("perk", id("perk")),
         f("level", INT),
         f("set", JSON),
@@ -59,7 +62,7 @@ object FormSpecs {
     private val CUSTOM_CARD = listOf(
         f("name", TEXT), f("category", TEXT), f("rarity", id("rarity")), f("description", FieldKind.Lines), f("flavor", FieldKind.Lines),
         f("effects", FieldKind.Objects(CARD_EFFECT)), f("weight", NUM), f("color", TEXT), f("icon", id("item")),
-        f("player", TEXT), f("player_art", choice("body", "head")), f("defeat_drop", NUM), f("team_badge", BOOL),
+        f("player", TEXT), f("player_art", choice("body", "head")), f("defeat_drop", FieldKind.Scalar), f("team_badge", BOOL),
     )
 
     private val BOOSTER_SLOT = listOf(
@@ -76,7 +79,7 @@ object FormSpecs {
         f("weight", NUM),
     )
 
-    private val SET_LEVEL = listOf(f("id", TEXT), f("name", TEXT), f("count", TEXT), f("reward", JSON))
+    private val SET_LEVEL = listOf(f("id", TEXT), f("name", TEXT), f("count", FieldKind.Scalar), f("reward", JSON))
 
     private val SPECS: Map<String, List<FieldSpec>> = mapOf(
         "rarity" to listOf(

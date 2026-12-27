@@ -190,14 +190,30 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
                 removeWidget(widget)
             }
             override fun focused() = this@EditorScreen.focused
+            override fun focus(widget: net.minecraft.client.gui.components.events.GuiEventListener?) {
+                this@EditorScreen.focused = widget
+            }
             override fun changed() {}
         },
     )
     private lateinit var modeButton: Button
     private var formErrors: List<String> = emptyList()
 
+    /** The open entry can be shown as a form (it is a JSON object). */
+    private var formUsable = true
+    private val formOn get() = formMode && formUsable
+
     /** The entry as edited now: the form's or the box's. */
-    private fun current(): String = if (formMode) form.text() else box.value
+    private fun current(): String = if (formOn) form.text() else box.value
+
+    private var unsavedCache: Triple<String, String, Boolean>? = null
+
+    /** Whether the edit differs from the server's copy (cached: it parses both). */
+    private fun unsaved(): Boolean {
+        val text = current()
+        unsavedCache?.let { (t, b, r) -> if (t == text && b == boxBase) return r }
+        return (!same(text, boxBase)).also { unsavedCache = Triple(text, boxBase, it) }
+    }
 
     /** Same JSON (formatting aside). */
     private fun same(a: String?, b: String?): Boolean {
@@ -244,6 +260,7 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
                 e.clearEntry()
                 scroll = 0
                 b.message = folderLabel()
+                applyView()
                 e.send("list")
                 updateButtons()
             }.bounds(listX, 22, listW, 20).build(),
@@ -273,7 +290,7 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         if (draft != null) {
             // A resize rebuilds the widgets: keep what was typed.
             box.setValue(draft.first)
-            form.load(draft.first)
+            form.load(draft.first, keepScroll = true)
             search.value = draft.second
             newId.value = draft.third
             drafts = null
@@ -352,10 +369,17 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
     private var toolTop = 120
 
     private fun applyView() {
-        box.visible = view == View.JSON && !formMode
-        modeButton.visible = view == View.JSON && ClientEditor.id != null
+        box.visible = view == View.JSON && !formOn
+        // A hidden MultiLineEditBox still takes clicks and focus (vanilla doesn't check visible), so it leaves the screen while hidden.
+        if (box.visible && box !in children()) {
+            addRenderableWidget(box)
+        } else if (!box.visible && box in children()) {
+            if (focused === box) focused = null
+            removeWidget(box)
+        }
+        modeButton.visible = view == View.JSON && ClientEditor.id != null && formUsable
         toolWidgets.forEach { it.visible = view == View.TOOLS }
-        form.show(view == View.JSON && formMode && ClientEditor.id != null)
+        form.show(view == View.JSON && formOn && ClientEditor.id != null)
     }
 
     private fun modeLabel(): Component = Component.translatable(
@@ -372,12 +396,11 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
             } catch (e: Exception) {
                 false
             }
-            if (!ok) {
+            if (!ok || !form.load(box.value, keepScroll = true)) {
                 ClientEditor.ok = false
                 ClientEditor.messages = listOf(Component.translatable("screen.cobbleboosters.editor.mode.bad").string)
                 return
             }
-            form.load(box.value)
         }
         formMode = !formMode
         modeButton.message = modeLabel()
@@ -386,7 +409,7 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
 
     override fun renderBackground(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         super.renderBackground(g, mouseX, mouseY, partialTick)
-        if (view == View.JSON && formMode && ClientEditor.id != null) g.fill(form.x, form.y, form.x + form.w, form.y + form.h, 0x80000000.toInt())
+        if (view == View.JSON && formOn && ClientEditor.id != null) g.fill(form.x, form.y, form.x + form.w, form.y + form.h, 0x80000000.toInt())
     }
 
     private fun runTool() {
@@ -398,7 +421,9 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
 
     override fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
         // Tab takes the first suggestion in a form id field.
-        if (keyCode == 258 && view == View.JSON && formMode && form.tab()) return true
+        if (keyCode == 258 && view == View.JSON && formOn && form.tab()) return true
+        // Escape closes the suggestions first.
+        if (keyCode == 256 && view == View.JSON && formOn && form.escape()) return true
         if (view == View.TOOLS && toolBox.isFocused && (keyCode == 257 || keyCode == 335)) {
             runTool()
             return true
@@ -419,7 +444,8 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
     private fun take(e: ClientEditor) {
         box.setValue(e.json)
         form.folder = e.folder
-        form.load(e.json, keepScroll = editingJsonFor == e.id && e.id != null)
+        // A file that isn't a JSON object (or no file) opens as JSON only.
+        formUsable = form.load(e.json, keepScroll = editingJsonFor == e.id && e.id != null)
         editingJsonFor = e.id
         boxBase = e.loadedJson
         boxFingerprint = e.fingerprint
@@ -526,12 +552,21 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
     }
 
     override fun mouseClicked(mouseX: Double, mouseY: Double, button: Int): Boolean {
-        if (view == View.JSON && formMode && form.clickSuggestion(mouseX, mouseY)) return true
-        if (super.mouseClicked(mouseX, mouseY, button)) return true
+        if (view == View.JSON && formOn && form.clickSuggestion(mouseX, mouseY)) return true
+        if (super.mouseClicked(mouseX, mouseY, button)) {
+            // A click that rebuilt the form (remove, move, add) mustn't leave focus on a widget that's gone.
+            if (focused != null && focused !in children()) focused = null
+            return true
+        }
         val list = shown()
         if (mouseX >= listX && mouseX < listX + listW && mouseY >= listTop && mouseY < listTop + rows() * rowH) {
             val i = ((mouseY - listTop) / rowH).toInt() + scroll
             list.getOrNull(i)?.let {
+                // Another entry: the last save's messages were about the old one.
+                if (it.id != ClientEditor.id) {
+                    ClientEditor.ok = true
+                    ClientEditor.messages = emptyList()
+                }
                 ClientEditor.send("get", id = it.id)
                 editingJsonFor = null
                 view = View.JSON
@@ -561,7 +596,7 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         } else {
             0
         }
-        if (view == View.JSON && formMode && form.contains(mouseX, mouseY)) {
+        if (view == View.JSON && formOn && form.contains(mouseX, mouseY)) {
             form.scroll(rows)
             return true
         }
@@ -625,7 +660,7 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
             Component.literal("$id  ").append(Component.translatable(state))
         } ?: Component.translatable("screen.cobbleboosters.editor.pick")
         g.drawString(font, header, rightX, 30, 0xFFFFFF, false)
-        if (e.id != null && (serverMoved || !same(current(), boxBase))) {
+        if (e.id != null && (serverMoved || unsaved())) {
             val note = Component.translatable(if (serverMoved) "screen.cobbleboosters.editor.moved" else "screen.cobbleboosters.editor.unsaved")
             val right = rightX + rightW - 24 - (if (modeButton.visible) 48 else 0)
             g.drawString(font, note, right - font.width(note), 30, if (serverMoved) 0xFF6060 else 0xFFD050, false)
@@ -644,7 +679,7 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
             }
         }
 
-        if (view == View.JSON && formMode) {
+        if (view == View.JSON && formOn) {
             form.render(g, mouseX, mouseY)
             form.renderSuggestions(g, mouseX, mouseY)
         }
