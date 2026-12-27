@@ -38,6 +38,8 @@ class BoosterOpener(
     private val roller: CardRoller = CardRoller(data),
     /** Meta card definitions for `"kind": "meta"` slots (from the economy data, `EconomyData.metaTrainerCards`). */
     private val metaCards: Map<ResourceLocation, TrainerCardDefinition> = emptyMap(),
+    /** A set's slots already worked out (SetRegistry); null: worked out from the species given to [open]. */
+    private val resolvedSlots: (ResourceLocation) -> List<SetSlotSpec>? = { null },
 ) {
 
     fun pool(booster: BoosterDefinition, species: List<SpeciesEntry>) = species.filter { booster.selector.test(it.info) }
@@ -60,8 +62,8 @@ class BoosterOpener(
         val usedTrainers = mutableSetOf<ResourceLocation>()
         // A set booster pulls its Pokémon from the set's slots (that the booster's species selector allows).
         val byId = pool.associateBy { it.id }
-        val setSlots = booster.set?.let { data.sets[it] }?.let { set ->
-            set.resolve(species).withIndex().filter { (_, s) ->
+        val setSlots = booster.set?.let { id -> resolvedSlots(id) ?: data.sets[id]?.resolve(species) }?.let { slots ->
+            slots.withIndex().filter { (_, s) ->
                 s.species != null && s.species in byId
             }.map { (i, s) -> SetPick(i, s, byId.getValue(s.species!!)) }
         }
@@ -135,19 +137,39 @@ class BoosterOpener(
         used: MutableSet<Int>,
         random: Random,
     ): CardData? {
-        if (slots.isEmpty()) return null
-        var candidates = if (booster.duplicates) slots else slots.filter { it.index !in used }
-        if (candidates.isEmpty()) candidates = slots
+        val maxRarity = booster.set?.let { data.sets[it]?.maxRarity }
+        // Only slots that some rarity both the slot and its species allow can be pulled.
+        val possible = slots.filter { SetRules.slotRarity(it.slot, null, data, allowed.getValue(it.entry.id), maxRarity) != null }
+        if (possible.isEmpty()) return null
+        var candidates = if (booster.duplicates) possible else possible.filter { it.index !in used }
+        if (candidates.isEmpty()) candidates = possible
         if (rarity != null) {
-            val fitting = candidates.filter { p -> (p.slot.rarities == null || rarity.id in p.slot.rarities) && rarity.id in allowed.getValue(p.entry.id) }
+            val fitting = candidates.filter { p -> SetRules.slotRarity(p.slot, rarity.id, data, allowed.getValue(p.entry.id), maxRarity) == rarity.id }
             if (fitting.isNotEmpty()) candidates = fitting
         }
-        val pick = weighted(candidates, random) { weight.getValue(it.entry.id) } ?: return null
-        val r = SetRules.slotRarity(pick.slot, rarity?.id, data)?.let { data.raritiesById[it] }
-        val anyForm = pick.slot.form == "any"
-        val card = roller.roll(pick.entry.info, pick.entry.id, random, r, form = pick.slot.form.takeUnless { anyForm }, rollForm = anyForm, set = booster.set)
-        if (card != null) used += pick.index
-        return card
+        // A slot for a form the roller won't give at that rarity is tried no more than a few times.
+        repeat(3) {
+            val pick = weighted(candidates, random) { weight.getValue(it.entry.id) } ?: return null
+            val r = SetRules.slotRarity(pick.slot, rarity?.id, data, allowed.getValue(pick.entry.id), maxRarity)?.let { data.raritiesById[it] }
+            val anyForm = pick.slot.form == "any"
+            val card = roller.roll(
+                pick.entry.info,
+                pick.entry.id,
+                random,
+                r,
+                form = pick.slot.form.takeUnless {
+                    anyForm
+                },
+                rollForm = anyForm,
+                set = booster.set
+            )
+            if (card != null && (anyForm || card.form == pick.slot.form)) {
+                used += pick.index
+                return card
+            }
+            candidates = (candidates - pick).ifEmpty { return card?.copy(set = null) }
+        }
+        return null
     }
 
     /** A trainer card for a trainer slot: from the slot's list (or all), within its rarity limits, by weight. */

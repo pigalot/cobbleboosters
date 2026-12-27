@@ -38,6 +38,7 @@ import dev.pigalot.cobbleboosters.registry.ModItems
 import dev.pigalot.cobbleboosters.registry.ModMenus
 import dev.pigalot.cobbleboosters.registry.ModRecipes
 import dev.pigalot.cobbleboosters.set.SetRegistry
+import dev.pigalot.cobbleboosters.set.SetService
 import dev.pigalot.cobbleboosters.set.SetSyncPayload
 import io.wispforest.accessories.api.AccessoriesAPI
 import net.fabricmc.api.ModInitializer
@@ -67,6 +68,7 @@ object CobbleBoosters : ModInitializer {
         EconomyService.register()
         OpenBinderPayload.register()
         EffectSwitches.register()
+        SetService.register()
 
         ResourceManagerHelper.get(PackType.SERVER_DATA).registerReloadListener(CardDataManager)
 
@@ -91,6 +93,7 @@ object CobbleBoosters : ModInitializer {
             ActiveCardEffects.invalidateAll()
             CollectionService.forgetSentCopies()
             refreshDisplay()
+            server.playerList.players.forEach { SetService.reconcile(it) }
             server.playerList.players.forEach {
                 ServerPlayNetworking.send(it, CardDisplayRegistry.current)
                 ServerPlayNetworking.send(it, CardDataManager.economySync)

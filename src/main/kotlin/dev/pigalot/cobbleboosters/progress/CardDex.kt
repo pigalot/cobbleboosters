@@ -1,11 +1,13 @@
 package dev.pigalot.cobbleboosters.progress
 
 import dev.pigalot.cobbleboosters.CobbleBoosters
+import dev.pigalot.cobbleboosters.binder.BinderMenu
 import dev.pigalot.cobbleboosters.card.CardStatus
 import dev.pigalot.cobbleboosters.collection.CollectionStore
 import dev.pigalot.cobbleboosters.data.parseId
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
 import dev.pigalot.cobbleboosters.registry.ModComponents
+import dev.pigalot.cobbleboosters.set.SetService
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents
 import net.minecraft.core.HolderLookup
 import net.minecraft.core.Registry
@@ -51,7 +53,12 @@ object CardDex {
         val cards = mutableListOf<ItemStack>()
         collect(stack, cards)
         if (cards.isNotEmpty()) record(player, cards)
+        SetService.see(player, anyCards(stack))
     }
+
+    /** Every card [stack] is or holds, trainer and item cards too (for `owned` sets). */
+    private fun anyCards(stack: ItemStack): List<ItemStack> =
+        if (BinderMenu.isAnyCard(stack)) listOf(stack) else stack.get(ModComponents.BINDER_CONTENTS)?.nonEmptyItems()?.filter(BinderMenu::isAnyCard).orEmpty()
 
     /** The Pokémon cards [stack] is or holds (a binder's contents, read in place: no copies). */
     private fun collect(stack: ItemStack, into: MutableList<ItemStack>) {
@@ -69,6 +76,11 @@ object CardDex {
         ActiveCardEffects.wornBinder(player)?.let { collect(it, cards) }
         CollectionStore.get(player.server).list(player.uuid, false).forEach { collect(it, cards) }
         record(player, cards, always = true)
+        val any = mutableListOf<ItemStack>()
+        for (i in 0 until player.inventory.containerSize) any += anyCards(player.inventory.getItem(i))
+        ActiveCardEffects.wornBinder(player)?.let { any += anyCards(it) }
+        CollectionStore.get(player.server).list(player.uuid, false).forEach { any += anyCards(it) }
+        SetService.see(player, any)
     }
 
     private fun record(player: ServerPlayer, stacks: List<ItemStack>, always: Boolean = false) {

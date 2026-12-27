@@ -30,6 +30,10 @@
       {
         "adapter": "kotlin",
         "value": "dev.pigalot.cobbleboosters.gametest.LoadGameTests"
+      },
+      {
+        "adapter": "kotlin",
+        "value": "dev.pigalot.cobbleboosters.gametest.SetGameTests"
       }
     ]
   },

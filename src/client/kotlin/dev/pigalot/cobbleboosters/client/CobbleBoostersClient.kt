@@ -132,6 +132,7 @@ object CobbleBoostersClient : ClientModInitializer {
             if (bonus.isEmpty) RideBonuses.client.remove(payload.entityId) else RideBonuses.client[payload.entityId] = bonus
         }
         ClientEntityEvents.ENTITY_UNLOAD.register { entity, _ -> RideBonuses.client.remove(entity.id) }
+        ClientPlayConnectionEvents.DISCONNECT.register { _, _ -> ClientSets.clear() }
         ClientPlayConnectionEvents.DISCONNECT.register { _, _ ->
             RideBonuses.client.clear()
             PlayerSkins.clear()

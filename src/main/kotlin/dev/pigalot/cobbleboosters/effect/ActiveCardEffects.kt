@@ -15,6 +15,7 @@ import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDataSet
 import dev.pigalot.cobbleboosters.data.EffectDefinition
 import dev.pigalot.cobbleboosters.registry.ModComponents
+import dev.pigalot.cobbleboosters.set.SetService
 import io.wispforest.accessories.api.AccessoriesCapability
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
@@ -140,7 +141,7 @@ object ActiveCardEffects {
         binder?.let { BinderKey(it.get(ModComponents.BINDER_CONTENTS), it.get(ModComponents.BINDER_TIER), generation, ModConfig.current) }
 
     /** What a player's totals depend on: the worn binder, teammates' badges, and the effects they switched off. */
-    private data class TotalsKey(val binder: BinderKey?, val shared: List<TrainerCardData>, val off: Set<ResourceLocation>)
+    private data class TotalsKey(val binder: BinderKey?, val shared: List<TrainerCardData>, val off: Set<ResourceLocation>, val sets: Int)
 
     private val totalsCache = WeakHashMap<ServerPlayer, Pair<TotalsKey, Map<ResourceLocation, Double>>>()
 
@@ -152,19 +153,30 @@ object ActiveCardEffects {
         val binder = wornBinder(player)
         val shared = if (binder != null) teamBadges(player) else emptyList()
         val off = CollectionStore.get(player.server).wallet(player.uuid).offEffects.toSet()
-        val key = TotalsKey(keyOf(binder), shared, off)
+        val key = TotalsKey(keyOf(binder), shared, off, SetService.version(player))
         val cached = totalsCache[player]
         cached?.let { (k, v) -> if (k == key) return v }
         // A teammate put a badge on or took one off: an open binder's summary shows it.
         if (cached != null && cached.first.shared != shared) (player.containerMenu as? BinderMenu)?.onContentsChanged?.invoke()
         val totals = binder?.let {
-            val pokemon = cards(it)
-            val trainers = trainerCards(it) + shared
+            val (pokemon, own) = SetService.gate(player, cards(it), trainerCards(it))
+            val trainers = own + shared
             val data = CardDataManager.data
             limit(pokemon, trainers, computeTotals(pokemon, data, ModConfig.current.stacking, trainers), data, ModConfig.current.effectLimit, off).active
         } ?: emptyMap()
         totalsCache[player] = key to totals
         return totals
+    }
+
+    /**
+     * The cards of [binder] as they count for [player]: set-gated effects scaled by their sets, and, when [binder] is
+     * the one they wear, the team badges teammates share.
+     */
+    fun counted(player: ServerPlayer, binder: ItemStack): Pair<List<CardData>, List<TrainerCardData>> {
+        val (pokemon, own) = SetService.gate(player, cards(binder), trainerCards(binder))
+        val worn = wornBinder(player)
+        val shared = if (worn != null && ItemStack.matches(worn, binder)) teamBadges(player) else emptyList()
+        return pokemon to own + shared
     }
 
     /** How an effect in a binder stands under the player's switches and the `effect_limit` config. */
@@ -245,7 +257,7 @@ object ActiveCardEffects {
         return if (config.maxShared > 0) shared.take(config.maxShared) else shared
     }
 
-    private val badgeCache = WeakHashMap<ServerPlayer, Pair<BinderKey?, List<TrainerCardData>>>()
+    private val badgeCache = WeakHashMap<ServerPlayer, Pair<Pair<BinderKey?, Int>, List<TrainerCardData>>>()
 
     private class TeamBadges(val tick: Int, val members: Set<UUID>, val worn: List<Pair<ServerPlayer, List<TrainerCardData>>>)
 
@@ -272,11 +284,12 @@ object ActiveCardEffects {
      */
     private fun badgesWorn(player: ServerPlayer): List<TrainerCardData> {
         val binder = wornBinder(player)
-        val key = keyOf(binder)
+        val key = keyOf(binder) to SetService.version(player)
         badgeCache[player]?.let { (k, v) -> if (k == key) return v }
         val data = CardDataManager.data
-        val badges = binder?.let(::trainerCards).orEmpty()
-            .filter { data.trainerCards[it.trainer]?.teamBadge == true }
+        val worn = binder?.let(::trainerCards).orEmpty().filter { data.trainerCards[it.trainer]?.teamBadge == true }
+        // A badge's set-gated effects follow its wearer's sets.
+        val badges = SetService.gate(player, emptyList(), worn).second
             .map { badge -> badge.copy(effects = badge.effects.filter { data.effects[it.effect]?.curse != true }) }
         badgeCache[player] = key to badges
         return badges

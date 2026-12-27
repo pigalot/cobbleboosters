@@ -6,5 +6,6 @@
   "effect_rolls": 2,
   "effect_scale": 1.5,
   "perk_level": 2,
-  "reveal": "glow"
+  "reveal": "glow",
+  "set_weight": 1.5
 }

@@ -1,0 +1,6 @@
+{
+  "name": "Shore Master",
+  "rarity": "ultra_rare",
+  "weight": 0,
+  "effects": [ { "effect": "cobbleboosters:experience", "value": 0.3, "set": { "id": "cbtest:slotted", "scale": "rarity" } } ]
+}

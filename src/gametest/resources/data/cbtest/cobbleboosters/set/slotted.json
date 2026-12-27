@@ -1,0 +1,12 @@
+{
+  "name": "Test Shore",
+  "series": "test",
+  "mode": "slotted",
+  "marked_only": false,
+  "slots": [ { "species": "squirtle" }, { "species": "wartortle" }, { "species": "blastoise", "rarity": "ultra_rare" } ],
+  "max_rarity": "ultra_rare",
+  "levels": [
+    { "id": "half", "count": 2, "reward": { "boosters": { "cobbleboosters:standard": 1 }, "dust": 10 } },
+    { "id": "complete", "count": "all" }
+  ]
+}

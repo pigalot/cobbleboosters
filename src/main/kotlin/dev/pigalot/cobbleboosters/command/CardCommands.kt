@@ -24,6 +24,7 @@ import dev.pigalot.cobbleboosters.economy.EconomyService
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
 import dev.pigalot.cobbleboosters.effect.SpawnLure
 import dev.pigalot.cobbleboosters.giveOrDrop
+import dev.pigalot.cobbleboosters.set.SetRegistry
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands.argument
 import net.minecraft.commands.Commands.literal
@@ -81,6 +82,8 @@ object CardCommands {
     private val ADDON_SUGGESTIONS = SuggestionProvider<CommandSourceStack> { _, builder ->
         SharedSuggestionProvider.suggestResource(CardDataManager.economy.addons.keys, builder)
     }
+    private val UNKNOWN_SET = DynamicCommandExceptionType { Component.translatable("commands.cobbleboosters.unknown_set", it) }
+    private val NOT_IN_SET = DynamicCommandExceptionType { Component.translatable("commands.cobbleboosters.not_in_set", it) }
     private val UNKNOWN_ECONOMY = DynamicCommandExceptionType { Component.translatable("commands.cobbleboosters.unknown_economy", it) }
 
     private fun dustGet(ctx: CommandContext<CommandSourceStack>): Int {
@@ -242,7 +245,7 @@ object CardCommands {
 
     private fun setArgument(ctx: CommandContext<CommandSourceStack>): ResourceLocation {
         val id = idArgument(ctx, "set")
-        if (id !in CardDataManager.data.sets) throw UNKNOWN_ECONOMY.create(id.toString())
+        if (id !in CardDataManager.data.sets) throw UNKNOWN_SET.create(id.toString())
         return id
     }
 
@@ -250,6 +253,9 @@ object CardCommands {
         val species = species(ctx)
         val targets = EntityArgument.getPlayers(ctx, "targets")
         for (player in targets) {
+            if (set != null && SetRegistry.get(set)?.slots?.none { it.species == species.resourceIdentifier } != false) {
+                throw NOT_IN_SET.create(set.toString())
+            }
             val card = PokemonCardItem.create(species, rarity = rarity, set = set) ?: return noData(ctx)
             player.giveOrDrop(card)
         }

@@ -5,5 +5,6 @@
   "weight": 5000,
   "effect_rolls": 1,
   "effect_scale": 1.0,
-  "perk_level": 1
+  "perk_level": 1,
+  "set_weight": 1
 }

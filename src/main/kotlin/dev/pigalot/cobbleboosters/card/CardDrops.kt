@@ -88,7 +88,11 @@ object CardDrops {
      */
     fun markForSet(card: CardData, info: SpeciesInfo, dimension: ResourceLocation, random: Random): CardData {
         val set = SetRules.dropMark(SetRegistry.sets.values, card, dimension, random) ?: return card
-        val rarity = CardDataManager.data.raritiesById[card.rarity] ?: return card.copy(set = set)
+        val data = CardDataManager.data
+        // Only rolled again when the set has its own pool entries; otherwise the drop's roll stands.
+        val setPools = data.pools.any { p -> p.set == set || p.entries.any { it.set == set } }
+        val rarity = data.raritiesById[card.rarity]
+        if (!setPools || rarity == null) return card.copy(set = set)
         return card.copy(set = set, effects = CardDataManager.roller.rollEffects(info.withForm(card.form), rarity, random, set))
     }
 

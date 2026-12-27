@@ -64,7 +64,9 @@ class BoosterPackItem(properties: Properties) : Item(properties) {
             booster.godPack != null && Random.nextDouble() < booster.godPack.chance -> booster.godPack
             else -> null
         }
-        val cards = BoosterOpener(CardDataManager.data, CardDataManager.roller, CardDataManager.economy.metaTrainerCards)
+        val cards = BoosterOpener(CardDataManager.data, CardDataManager.roller, CardDataManager.economy.metaTrainerCards) {
+            dev.pigalot.cobbleboosters.set.SetRegistry.get(it)?.slots
+        }
             .open(booster, SpeciesCatalog.all, Random.Default, godPack)
         if (cards.isEmpty()) {
             player.displayClientMessage(Component.translatable("message.cobbleboosters.booster.empty").withStyle(ChatFormatting.RED), true)

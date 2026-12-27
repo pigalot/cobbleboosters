@@ -42,7 +42,9 @@ object SetRules {
     fun dropMark(sets: Collection<ResolvedSet>, card: CardData, dimension: ResourceLocation, random: Random): ResourceLocation? {
         val options = sets.filter { s ->
             val mark = s.def.dropMark ?: return@filter false
-            mark.dimensions.test(dimension) && mark.weight > 0 && s.slots.any { fits(s, it, card.copy(set = s.id)) }
+            if (!mark.dimensions.test(dimension) || mark.weight <= 0) return@filter false
+            val marked = card.copy(set = s.id)
+            s.slots.any { it.species == card.species && fits(s, it, marked) }
         }
         if (options.isEmpty()) return null
         val total = options.sumOf { it.def.dropMark!!.weight }
@@ -58,10 +60,20 @@ object SetRules {
      * The rarity a set slot gets in a set booster: [rolled] if the slot takes it, else the slot's rarity nearest to it
      * (a slot without rarities takes any). [data] gives the rarity order.
      */
-    fun slotRarity(slot: SetSlotSpec, rolled: ResourceLocation?, data: CardDataSet): ResourceLocation? {
-        val allowed = slot.rarities ?: return rolled
-        if (rolled != null && rolled in allowed) return rolled
+    fun slotRarity(
+        slot: SetSlotSpec,
+        rolled: ResourceLocation?,
+        data: CardDataSet,
+        speciesAllows: Set<ResourceLocation>? = null,
+        maxRarity: ResourceLocation? = null,
+    ): ResourceLocation? {
+        val max = maxRarity?.let { data.raritiesById[it]?.order } ?: Int.MAX_VALUE
+        // What the slot takes (any: every rarity up to the set's max_rarity), and what the species may be.
+        val options = (slot.rarities ?: data.rarities.filter { it.order <= max }.map { it.id }.toSet())
+            .filter { speciesAllows == null || it in speciesAllows }
+        if (rolled != null && rolled in options) return rolled
+        if (rolled == null && slot.rarities == null && speciesAllows == null) return null
         val order = rolled?.let { data.raritiesById[it]?.order } ?: Int.MIN_VALUE
-        return allowed.mapNotNull { data.raritiesById[it] }.minByOrNull { kotlin.math.abs(it.order.toLong() - order) }?.id
+        return options.mapNotNull { data.raritiesById[it] }.minByOrNull { kotlin.math.abs(it.order.toLong() - order) }?.id
     }
 }

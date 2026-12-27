@@ -267,11 +267,9 @@ object CollectionService {
         if (!ServerPlayNetworking.canSend(player, BinderSummaryPayload.TYPE)) return
         val tier = BinderTiers.of(binder)
         val items = BinderMenu.contents(binder)
-        val pokemon = ActiveCardEffects.cards(binder)
         // The worn binder also gets the team badges teammates wear; their count isn't the binder's.
         val own = ActiveCardEffects.trainerCards(binder)
-        val worn = ActiveCardEffects.wornBinder(player)
-        val trainers = own + if (worn != null && ItemStack.matches(worn, binder)) ActiveCardEffects.teamBadges(player) else emptyList()
+        val (pokemon, trainers) = ActiveCardEffects.counted(player, binder)
         val partyCards = (0 until tier.itemSlots).count { !items[BinderMenu.ITEM_START + it].isEmpty }
         // Perks are listed by name and level (first), then every effect's real total, perks' share included.
         val data = CardDataManager.data

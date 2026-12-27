@@ -3,6 +3,7 @@ package dev.pigalot.cobbleboosters.set
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import dev.pigalot.cobbleboosters.CobbleBoosters
 import dev.pigalot.cobbleboosters.booster.SpeciesEntry
 import dev.pigalot.cobbleboosters.data.CardDataSet
 import dev.pigalot.cobbleboosters.data.LevelCount
@@ -24,7 +25,14 @@ data class SetSyncPayload(val json: String) : CustomPacketPayload {
 
     companion object {
         val TYPE = CustomPacketPayload.Type<SetSyncPayload>(parseId("sets"))
-        val STREAM_CODEC: StreamCodec<ByteBuf, SetSyncPayload> = StreamCodec.composite(ByteBufCodecs.STRING_UTF8, SetSyncPayload::json, ::SetSyncPayload)
+        val STREAM_CODEC: StreamCodec<ByteBuf, SetSyncPayload> = StreamCodec.composite(
+            ByteBufCodecs.stringUtf8(MAX_JSON),
+            SetSyncPayload::json,
+            ::SetSyncPayload
+        )
+
+        /** Up to 1 MiB of JSON (the plain string codec stops at 32767 characters: a few big sets). */
+        const val MAX_JSON = 1 shl 20
     }
 }
 
@@ -47,7 +55,22 @@ object SetRegistry {
     fun bySeries(): Map<String, List<ResolvedSet>> = sets.values.sortedBy { it.id.toString() }.groupBy { it.def.series ?: "" }
 
     fun rebuild(data: CardDataSet, species: List<SpeciesEntry>) {
+        val known = species.map { it.id }.toSet()
         sets = data.sets.values.sortedBy { it.id.toString() }.associate { it.id to ResolvedSet(it, it.resolve(species)) }
+        // A slot for a species that isn't in the game can never be filled, so `all` levels would be out of reach.
+        if (known.isNotEmpty()) {
+            for (s in sets.values) {
+                val missing = s.slots.mapNotNull { it.species }.filter { it !in known }
+                if (missing.isNotEmpty()) CobbleBoosters.LOGGER.warn("Card set {}: slots for species that aren't in the game: {}", s.id, missing)
+                for (l in s.def.levels) {
+                    val count = l.count
+                    if (count is LevelCount.Slots && count.n > s.size) {
+                        CobbleBoosters.LOGGER.warn("Card set {} level {}: needs {} slots but the set has {}", s.id, l.id, count.n, s.size)
+                    }
+                }
+                if (s.size == 0) CobbleBoosters.LOGGER.warn("Card set {} has no slots", s.id)
+            }
+        }
         sync = SetSyncPayload(toJson(sets.values).toString())
     }
 

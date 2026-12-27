@@ -58,9 +58,7 @@ object EffectSwitches {
      */
     fun toggle(player: ServerPlayer, binder: ItemStack, effect: ResourceLocation): Component? {
         val data = CardDataManager.data
-        val pokemon = ActiveCardEffects.cards(binder)
-        val trainers = ActiveCardEffects.trainerCards(binder) +
-            if (ActiveCardEffects.wornBinder(player)?.let { ItemStack.matches(it, binder) } == true) ActiveCardEffects.teamBadges(player) else emptyList()
+        val (pokemon, trainers) = ActiveCardEffects.counted(player, binder)
         val totals = ActiveCardEffects.computeTotals(pokemon, data, ModConfig.current.stacking, trainers)
         if (effect !in totals) return null
         if (data.effects[effect]?.curse == true) return Component.translatable("message.cobbleboosters.effect_curse")

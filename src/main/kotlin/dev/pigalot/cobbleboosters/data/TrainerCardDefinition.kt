@@ -6,7 +6,7 @@ import net.minecraft.resources.ResourceLocation
 import java.util.UUID
 
 /** One effect on a trainer or item card, at a fixed value. */
-data class TrainerEffect(val effect: ResourceLocation, val value: Double)
+data class TrainerEffect(val effect: ResourceLocation, val value: Double, val gate: SetGate? = null)
 
 /**
  * A trainer card: a hand-designed card with fixed effect values, worn in the binder's trainer slots.
@@ -76,7 +76,8 @@ data class TrainerCardDefinition(
                 require(effect in effectIds) { "unknown effect $effect" }
                 // A legacy [min, max] range counts as its midpoint: values are fixed.
                 val r = parseRange(e.get("value") ?: throw IllegalArgumentException("effect $effect missing \"value\""))
-                TrainerEffect(effect, Math.round((r.start + r.endInclusive) / 2 * 10_000) / 10_000.0)
+                val gate = e.get("set")?.let(SetGate::parse)?.also { require(it.set != null) { "\"own\" sets are for Pokémon cards only" } }
+                TrainerEffect(effect, Math.round((r.start + r.endInclusive) / 2 * 10_000) / 10_000.0, gate)
             } ?: emptyList()
             return TrainerCardDefinition(
                 id = id,

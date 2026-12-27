@@ -30,7 +30,8 @@ Created with the defaults on first start. It is read again on server start and o
     "binder_tab_without_addon": false,
     "workshop_without_addons": false
   },
-  "item_cards": { "pvp": false, "battle_effects": true }
+  "item_cards": { "pvp": false, "battle_effects": true },
+  "effect_limit": { "max": 0, "kinds": ["pokemon", "trainer"], "effects": "player" }
 }
 ```
 
@@ -107,6 +108,18 @@ The upgrade keeps the cards and add-ons in the binder. If you make a tier smalle
 - `workshop_without_addons`: give every binder a Workshop with all the Card Workbench actions.
 
 The collection, dust balances and pity counters are saved with the world in `data/cobbleboosters_collection.dat`.
+
+Set progress is saved in `data/cobbleboosters_sets.dat`.
+
+### `effect_limit`
+
+A limit on how many different effects a binder gives at once. Off with `max: 0` (the default).
+
+- `max`: how many different effects count. The rest wait, in the binder's order, and show greyed out.
+- `kinds`: which cards the limit covers, `pokemon` and/or `trainer`.
+- `effects`: which effects count: `player` (player effects: attributes, potion effects, gear repair, magnet and throw power), `cobblemon` (the rest) or `all`.
+
+Curses always count and never take a place. A player can switch an effect off by clicking it in the binder's effect list, which frees its place for a waiting one, and switch it back on while there is room.
 
 ### `item_cards`
 

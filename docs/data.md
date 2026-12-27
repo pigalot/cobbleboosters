@@ -46,6 +46,7 @@ Effect values are fixed by data, not rolled: two cards with the same effect, rar
 | `effect_scale` | Multiplies an effect's `value` on cards of this rarity. |
 | `perk_level` | The level of a perk on a card of this rarity (default 1), up to the perk's `max_level`. The defaults: Common and Uncommon 1, Rare and Double Rare 2, Illustration and Ultra Rare 3, Special Illustration Rare 4, Hyper Rare 5. |
 | `color`, `symbol` | Frame colour and the symbol printed on the card. |
+| `set_weight` | How much a card of this rarity counts towards a set's rarity score (default 1; see [Sets](#sets-setnamejson)). The defaults go from 1 for Common up to 4 for Hyper Rare. |
 | `reveal` | How the booster reveal shows a card of this rarity: `none` (default), `glow` (a short pause and a glow in the rarity colour) or `pulse` (the same with a pulsing outer glow). The defaults: Rare to Illustration Rare glow, Ultra Rare and up pulse. |
 
 The name comes from the lang key `cobbleboosters.rarity.<namespace>.<name>`.
@@ -71,6 +72,7 @@ An effect file says what an effect does. Pools and cards then refer to it by id.
 | `cap` | The most all of a binder's cards together can give, by absolute value. Negative totals are capped too. |
 | `stacking` | Optional `{ "max_cards": 5, "falloff": 0.85 }`. Overrides the server's `stacking` setting for this effect (see [server.md](server.md#stacking)). |
 | `elemental_type` | Optional, for every player effect type except `attribute`, `mob_effect`, `fishing_lure`, `gear_repair`, `magnet`, `bait` and the curse types (`binder_lock`, `throw_power`, `rain_damage`, `storm_lightning`): only counts for Pokémon of that type (the one caught, spawned, defeated or gaining EXP). |
+| `set` | Optional. Ties the effect to a card set: it does nothing until the player reaches a level of that set. See [Set-gated effects](#set-gated-effects). |
 | `curse` | Optional, default false. Marks the effect as a curse: the card shows it in red. Curses are meant to be bad, so give them negative values where that applies. |
 
 The text on the card is the lang key `cobbleboosters.effect.<namespace>.<name>`, with `%s` where the value goes, for example `"%s Fire Catch Rate"`.
@@ -208,6 +210,10 @@ An entry can name a `perk` instead of an `effect`: `{ "perk": "fire_rate_up", "w
 A new card gathers the entries of every pool whose selector matches its species, then picks `effect_rolls` different effects by weight.
 
 For effects whose file gives no `value` or `values`, an entry can still give its own `base` range (scaled by `effect_scale`) or `values` per rarity, and the value is rolled in that range. This is the one exception to fixed values: such values are rolled once and don't follow later data changes. It is only for older data packs; give effects a `value` instead.
+
+`"guaranteed": true` gives every card the pool covers that effect (still within the entry's `min_rarity` and `max_rarity`), on top of its `effect_rolls`. It can't be combined with `foil_only`. With `effect_rolls: 0` on every rarity, cards get only their guaranteed effects. The server log lists any species and rarity that would get a card with no effects at all.
+
+`"set"` on a pool or on an entry limits it to cards marked with that set. Unmarked cards never roll it.
 
 `"foil_only": true` marks an entry as a foil effect: it is only rolled when a card gets a finish, never as a normal effect. See [economy.md](economy.md#what-a-card-can-have).
 
@@ -363,6 +369,7 @@ Rules for Pokémon dropping their own card.
 | `rarity`, `min_rarity`, `max_rarity` | The dropped card's rarity, as in booster slots. |
 | `include_npc` | `defeat` only: whether NPC trainers' Pokémon count. Default `true`. |
 | `deliver` | `inventory`, or `ground` where the Pokémon was. Default: `ground` for `kill`, `inventory` otherwise. |
+| `dimensions`, `exclude_dimensions` | Optional lists of dimension ids or regexes (`"the_nether"`, `"mymod:.*"`; no namespace means `minecraft:`). The rule only rolls in those dimensions, or not in the excluded ones. |
 
 Every matching rule rolls separately. The defaults are capture 3% (×5 shiny, ×3 legendary or mythical), defeat 1.5% (×5 shiny) and kill 1%. To turn one off, override its file with `"chance": 0`.
 
@@ -386,6 +393,7 @@ Where boosters drop, besides commands, quest rewards and shops. Two kinds:
 | `trigger` | `loot` (the default, with `tables`) or `npc_battle_win`: each player who wins a battle against an NPC trainer, from any trainer mod, has a `chance` of a booster. |
 | `chance` | 0 to 1. |
 | `boosters` | Booster id to weight. A key with `*` gives the weight to every booster it matches (`"generation_*"`, `"type_*"`). |
+| `dimensions`, `exclude_dimensions` | Optional, as on card drops: only in these dimensions (where the chest is, or where the player is for `npc_battle_win`). |
 
 The mod ships the sources Cobblemon Cards had: chests (2%; tables that other chest tables pull in, such as trial chamber vault rewards, are excluded so one chest can't roll twice) and CobbledGacha capsules (1% to 5% by capsule, only when CobbledGacha is installed). It also ships `npc_battles` turned off (`"chance": 0`), because player-placed trainers such as battle clones could be farmed; give it a chance in a datapack to use it. To turn a source off, put a file at the same path in a datapack with `"chance": 0`.
 
@@ -413,6 +421,65 @@ Offers added to wandering traders. Vanilla can't add trader offers from a datapa
 | `xp`, `price_multiplier` | Passed to the offer as vanilla offers have them (default 1 and 0.05); wandering traders make little use of either. |
 
 The mod ships `cards.json`, Cobblemon Cards' card offers: on average about one card per trader, mostly commons, priced in Card Dust by rarity. To turn it off, put a file at the same path in a datapack with `"rolls": 0`. It is paid in Card Dust items, so it needs `dust.item_value` above 0 (see [economy.md](economy.md)). Offers are made when a trader first appears: `/reload` doesn't change traders that already have theirs, and traders from saves made before the mod was added get offers the first time they load.
+
+## Sets: `set/<name>.json`
+
+A set is a numbered list of cards to collect, like a real card set. Players fill it from the Sets tab of their collection. Sets give nothing by themselves: reaching a level can give a reward, and effects can be tied to a set (see below).
+
+```json
+{
+  "name": "Tidal Shore",
+  "series": "Overworld",
+  "mode": "slotted",
+  "color": "#3D8BD9",
+  "slots": [
+    { "species": "squirtle" },
+    { "species": "lapras", "rarity": ["ultra_rare", "special_illustration_rare"] },
+    { "card": "mypack:shore_master" }
+  ],
+  "fill": { "selector": { "type": "water", "label": "gen1" } },
+  "drop_mark": { "dimensions": ["overworld"], "chance": 0.5 },
+  "levels": [
+    { "id": "half", "count": 0.5, "reward": { "boosters": { "mypack:tidal": 1 } } },
+    { "id": "complete", "count": "all", "reward": { "cards": ["mypack:shore_master"], "dust": 200 } }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `name`, `series` | Shown in the Sets tab. Sets with the same `series` are listed together. The name can also come from the lang key `cobbleboosters.set.<namespace>.<name>`. |
+| `mode` | `slotted` (default): cards go in the set's pockets and can be taken out again, but a level only counts while its cards are in. `locked`: the same, but a card never comes out once it is in. `owned`: no pockets; a slot fills the first time the player has a fitting card, and stays filled. |
+| `marked_only` | Default `true`: only cards marked with this set fit its slots. `false`: any card of the species fits. |
+| `slots` | The set's cards, in order. Each is a `species` (no namespace means `cobblemon:`), optionally with a `form` (or `"any"`), a `rarity` (one or a list) and a `weight` for set boosters; or a `card`: a trainer or item card's id. |
+| `fill` | Optional. Adds a slot for every species its `selector` matches that isn't listed, by Pokédex number, after `slots`. `rarity` limits those slots like a slot's `rarity`. |
+| `max_rarity` | Optional. The highest rarity a set booster gives, and the best rarity the rarity score expects for slots without a `rarity`. |
+| `drop_mark` | Optional. Cards that drop (see [Card drops](#card-drops-card_dropnamejson)) and fit a slot are marked with the set, in the `dimensions` given (or all dimensions), with `chance` (default 1). When several sets could mark a card, `weight` (default 1) decides. |
+| `levels` | The set's levels, in order. `count` is a number of slots, a share below 1 (`0.5` is half the set), `"all_species"` (every species at least once) or `"all"` (every slot; the default). The default is one level, `complete`. A level's `reward` is given once, the first time it is reached. |
+
+A reward can have `items` (item stacks as JSON, `{ "id": "minecraft:diamond", "count": 2 }`), `boosters` (booster id to count), `cards` (trainer, item or meta card ids), `dust` and `commands` (run by the server at permission level 2; `{player}` becomes the player's name). Anything that doesn't fit the inventory drops at the player's feet.
+
+A booster with `"set": "<set id>"` is a set booster. Its Pokémon slots only give cards from the set, marked with it, at a rarity the slot and the species allow.
+
+`/cobbleboosters give <player> <species> [rarity] [set]` gives a marked card.
+
+If a data change means a card no longer fits its pocket, it moves to another pocket of the same set it fits, or goes back to the player when they next join.
+
+### Set-gated effects
+
+`"set"` on an effect file, or on an effect in a trainer card's `effects`, ties the effect to a set:
+
+```json
+"set": { "id": "mypack:tidal_shore", "from": "complete", "scale": "rarity" }
+```
+
+The effect does nothing until the player reaches the `from` level (default: the set's last level). Then its value is multiplied by `scale`:
+
+- `rarity` (default): the set's rarity score. Each slot scores its card's rarity `set_weight` against the best rarity the slot takes. A full set of the best rarities scores 1.
+- `completion`: the share of slots filled.
+- `none`: 1.
+
+A perk ignores the scale and is either on or off. `"set": "<set id>"` is short for the default. On Pokémon cards' effects, `"id": "own"` means the set the card is marked with.
 
 ## Retiring ids: `remap/<name>.json`
 

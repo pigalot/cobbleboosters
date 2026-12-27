@@ -3,6 +3,7 @@ package dev.pigalot.cobbleboosters.data
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import dev.pigalot.cobbleboosters.booster.SpeciesEntry
+import dev.pigalot.cobbleboosters.card.CardForms
 import dev.pigalot.cobbleboosters.data.SpeciesSelector.Companion.selector
 import net.minecraft.resources.ResourceLocation
 
@@ -94,6 +95,31 @@ data class SetReward(
     }
 }
 
+/** How a set-gated effect's value follows the set: the rarity score, the share of slots filled, or not at all. */
+enum class GateScale { RARITY, COMPLETION, NONE }
+
+/**
+ * An effect tied to a set (`"set"` on an effect file or a trainer card's effect entry): it does nothing until the
+ * player reaches [from] (a level id; null: the set's last level), then counts times [scale]. [set] null means the
+ * set the card is marked with (`"own"`, Pokémon cards only).
+ */
+data class SetGate(val set: ResourceLocation?, val from: String?, val scale: GateScale) {
+    companion object {
+        fun parse(el: JsonElement): SetGate {
+            if (el.isJsonPrimitive) return SetGate(own(el.asString), null, GateScale.RARITY)
+            val o = el.asJsonObject
+            val set = own(o.get("id")?.asString ?: throw IllegalArgumentException("set needs an \"id\""))
+            val scale = o.get("scale")?.asString?.let { s ->
+                GateScale.entries.firstOrNull { it.name.equals(s, ignoreCase = true) }
+                    ?: throw IllegalArgumentException("set scale must be rarity, completion or none, not \"$s\"")
+            } ?: GateScale.RARITY
+            return SetGate(set, o.get("from")?.asString, scale)
+        }
+
+        private fun own(s: String): ResourceLocation? = if (s == "own") null else parseId(s)
+    }
+}
+
 data class SetLevel(val id: String, val count: LevelCount, val name: String?, val reward: SetReward?)
 
 /** Cards that drop in [dimensions] and fit the set get its mark, with [chance]; [weight] picks between sets that fit. */
@@ -131,6 +157,10 @@ data class SetDefinition(
             list.map(::parseId).onEach { require(it in rarityIds) { "unknown rarity $it" } }.toSet()
         }
 
+        /** A species id; no namespace means `cobblemon:`. */
+        private fun speciesId(s: String): ResourceLocation =
+            if (':' in s) ResourceLocation.parse(s.lowercase()) else ResourceLocation.fromNamespaceAndPath("cobblemon", s.lowercase())
+
         fun parse(
             id: ResourceLocation,
             o: JsonObject,
@@ -143,20 +173,12 @@ data class SetDefinition(
                 try {
                     val s = el.asJsonObject
                     val card = s.get("card")?.asString?.let(::parseId)
-                    val species = s.get("species")?.asString?.let {
-                        if (':' in
-                            it
-                        ) {
-                            ResourceLocation.parse(it)
-                        } else {
-                            ResourceLocation.fromNamespaceAndPath("cobblemon", it)
-                        }
-                    }
+                    val species = s.get("species")?.asString?.let(::speciesId)
                     require((card == null) != (species == null)) { "a slot needs either \"species\" or \"card\"" }
                     card?.let { require(it in customCards) { "unknown trainer or item card $it" } }
                     SetSlotSpec(
                         species = species,
-                        form = s.get("form")?.asString?.lowercase(),
+                        form = s.get("form")?.asString?.let { f -> if (f.equals("any", ignoreCase = true)) "any" else CardForms.normalize(f) },
                         rarities = rarities(s.get("rarity"), rarityIds),
                         card = card,
                         weight = s.get("weight")?.asDouble?.also { require(it >= 0) { "weight can't be negative" } },

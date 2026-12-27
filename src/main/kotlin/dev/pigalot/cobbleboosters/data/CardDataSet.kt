@@ -46,6 +46,8 @@ data class Rarity(
     val symbol: String,
     val perkLevel: Int = 1,
     val reveal: RevealStyle = RevealStyle.NONE,
+    /** What a card of this rarity scores in a set's rarity score (see SetProgress). */
+    val setWeight: Double = 1.0,
 ) {
     companion object {
         fun parse(id: ResourceLocation, o: JsonObject) = Rarity(
@@ -61,6 +63,7 @@ data class Rarity(
                 RevealStyle.entries.firstOrNull { it.name.equals(r, ignoreCase = true) }
                     ?: throw IllegalArgumentException("reveal must be none, glow or pulse, not \"$r\"")
             } ?: RevealStyle.NONE,
+            setWeight = (o.get("set_weight")?.asDouble ?: 1.0).also { require(it >= 0) { "set_weight can't be negative" } },
         )
     }
 }
@@ -100,6 +103,8 @@ data class EffectDefinition(
     val elementalType: String? = null,
     /** A downside (`"curse": true`): shown in red. */
     val curse: Boolean = false,
+    /** Tied to a set (`"set"`): off until the player reaches its level, then scaled (see SetGate). */
+    val setGate: SetGate? = null,
 ) {
     /** Whether the definition gives values (rather than leaving them to legacy pool ranges). */
     val hasValues: Boolean get() = value != null || values.isNotEmpty()
@@ -131,6 +136,7 @@ data class EffectDefinition(
                 values = o.getAsJsonObject("values")?.entrySet()?.associate { (k, v) -> parseId(k) to v.asDouble } ?: emptyMap(),
                 step = o.get("step")?.asDouble?.also { require(it > 0) { "step must be above 0" } },
                 curse = o.get("curse")?.asBoolean ?: false,
+                setGate = o.get("set")?.let(SetGate::parse),
                 elementalType = o.get("elemental_type")?.let { t ->
                     require(t.isJsonPrimitive && t.asJsonPrimitive.isString) { "elemental_type must be one type name, like \"fire\"" }
                     t.asString.lowercase()
@@ -231,6 +237,17 @@ class CardDataSet(
         val bad = boosters.values.mapNotNull { b ->
             val unknown = b.slots.filter { it.kind == BoosterSlot.Kind.META }.flatMap { it.cards.orEmpty() }.firstOrNull { it !in metaCardIds }
             unknown?.let { b.id to it }
+        }
+        // Set rewards: cards must exist now that meta cards are known, and boosters must have loaded.
+        for (s in sets.values) {
+            for (level in s.levels) {
+                val r = level.reward ?: continue
+                r.cards.filter { it !in trainerCards && it !in itemCards && it !in metaCardIds }.forEach {
+                    errors +=
+                        "set ${s.id} level ${level.id}: unknown reward card $it"
+                }
+                r.boosters.keys.filter { it !in boosters }.forEach { errors += "set ${s.id} level ${level.id}: unknown reward booster $it" }
+            }
         }
         if (bad.isEmpty()) return this
         bad.forEach { (id, meta) -> errors += "booster $id: unknown meta card $meta" }
@@ -400,6 +417,14 @@ class CardDataSet(
             val sets = each("set", setJson) { id, o ->
                 SetDefinition.parse(id, o, rarityIds, customCards, parsedBoosters.keys) { it in customCards || metaCardExists(it) }
             }.associateBy { it.id }
+
+            // Set gates must name a set that exists (an effect gated on an unknown set would never work).
+            fun checkGate(gate: SetGate?, what: String) {
+                val set = gate?.set?.let { id -> sets[id] ?: null.also { errors += "$what: unknown set $id" } } ?: return
+                gate.from?.let { from -> if (set.levels.none { it.id == from }) errors += "$what: set ${set.id} has no level \"$from\"" }
+            }
+            effects.values.forEach { e -> checkGate(e.setGate, "effect ${e.id}") }
+            (trainerCards.values + itemCards.values).forEach { c -> c.effects.forEach { e -> checkGate(e.gate, "card ${c.id}: effect ${e.effect}") } }
             // A set booster needs its set.
             val boosters = parsedBoosters.filterValues { b ->
                 (b.set == null || b.set in sets).also { ok -> if (!ok) errors += "booster ${b.id}: unknown set ${b.set}" }
