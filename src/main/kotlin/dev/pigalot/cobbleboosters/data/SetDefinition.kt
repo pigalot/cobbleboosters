@@ -192,6 +192,8 @@ data class SetDefinition(
             val levels = o.getAsJsonArray("levels")?.mapIndexed { i, el ->
                 val l = el.asJsonObject
                 val levelId = l.get("id")?.asString ?: "level_${i + 1}"
+                // Rewards are remembered by level id: one made up from the position would move when levels are added.
+                require(l.has("id") || !l.has("reward")) { "level ${i + 1} has a reward, so it needs an \"id\"" }
                 SetLevel(
                     id = levelId,
                     count = LevelCount.parse(l.get("count")),
@@ -204,7 +206,7 @@ data class SetDefinition(
                         }
                     },
                 )
-            } ?: listOf(SetLevel("complete", LevelCount.All, null, null))
+            }?.ifEmpty { null } ?: listOf(SetLevel("complete", LevelCount.All, null, null))
             require(levels.map { it.id }.distinct().size == levels.size) { "two levels have the same id" }
             val mark = o.getAsJsonObject("drop_mark")?.let { m ->
                 val chance = m.get("chance")?.asDouble ?: 1.0

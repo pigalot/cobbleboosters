@@ -130,4 +130,69 @@ class SetGameTests : FabricGameTest {
         helper.check(player.inventory.countItem(ModItems.POKEMON_CARD) == 1) { "Charizard should be back in the inventory" }
         helper.succeed()
     }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun fillingFromAListSkipsLockedSetsAndShrinksStacks(helper: GameTestHelper) {
+        val player = helper.player()
+        val cards = mutableListOf(card("charmander"), card("squirtle"), card("pikachu"))
+        val moved = SetService.fillFrom(player, cards)
+        helper.check(moved == 1) { "only Squirtle should go in (Charmander's set is locked), moved $moved" }
+        helper.check(cards.size == 2 && cards.none { it.get(ModComponents.CARD)?.species?.path == "squirtle" }) { "left $cards" }
+        helper.check(fill(player, locked).count == 0) { "auto-fill put a card in a locked set" }
+        val stack = card("charmander")
+        helper.check(SetService.place(player, stack, locked) == locked && stack.isEmpty) { "placing by name takes the card from the stack" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun progressSurvivesSaveAndLoad(helper: GameTestHelper) {
+        val player = helper.player()
+        SetService.place(player, card("squirtle"), slotted)
+        SetService.see(player, listOf(card("ivysaur", "rare")))
+        val registries = player.server.registryAccess()
+        val tag = SetStore.get(player.server).save(net.minecraft.nbt.CompoundTag(), registries)
+        // A card that can't be read (a removed mod's item) is kept as it was.
+        val pockets = tag.getCompound("players").getCompound(player.uuid.toString()).getCompound("pockets").getCompound(slotted.toString())
+        pockets.put(
+            "1",
+            net.minecraft.nbt.CompoundTag().also {
+                it.putString("id", "gonemod:gone_card")
+                it.putInt("count", 1)
+            }
+        )
+        val loaded = SetStore.load(tag, registries).of(player.uuid)
+        helper.check(loaded.pockets[slotted]?.get(0)?.get(ModComponents.CARD)?.species?.path == "squirtle") { "pocket lost: ${loaded.pockets}" }
+        helper.check(loaded.owned[owned]?.values?.single() == "cobbleboosters:rare") { "owned lost: ${loaded.owned}" }
+        helper.check(loaded.unreadable.size == 1 && loaded.pockets[slotted]?.containsKey(1) != true) { "unreadable card: ${loaded.unreadable}" }
+        val again = SetStore.load(
+            SetStore().also {
+                it.of(player.uuid).unreadable.addAll(loaded.unreadable)
+            }.save(net.minecraft.nbt.CompoundTag(), registries),
+            registries
+        )
+        helper.check(again.of(player.uuid).unreadable.size == 1) { "unreadable card lost on the second save" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun rewardCommandsRunAsThePlayer(helper: GameTestHelper) {
+        val player = helper.player()
+        SetService.place(player, card("squirtle"), slotted)
+        SetService.place(player, card("wartortle"), slotted)
+        SetService.place(player, card("blastoise", "ultra_rare"), slotted)
+        helper.check(player.tags.contains("cbtest_set_done")) { "the complete level's command (tag @s add) didn't run as the player: ${player.tags}" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun cardsLeftInASetThatBecameOwnedGoBack(helper: GameTestHelper) {
+        val player = helper.player()
+        // Bulbasaur in a pocket of the owned set, as if the set had been slotted before.
+        SetService.store(player).pockets.getOrPut(owned) { HashMap() }[0] = card("bulbasaur", "uncommon")
+        SetService.reconcile(player)
+        helper.check(SetService.store(player).pockets[owned] == null) { "pocket still there" }
+        helper.check(player.inventory.countItem(ModItems.POKEMON_CARD) == 1) { "card not returned" }
+        helper.check(fill(player, owned).filled[0] == parseId("uncommon")) { "the returned card should count as seen" }
+        helper.succeed()
+    }
 }

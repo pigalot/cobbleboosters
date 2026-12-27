@@ -125,8 +125,9 @@ class BoosterOpener(
     private class SetPick(val index: Int, val slot: SetSlotSpec, val entry: SpeciesEntry)
 
     /**
-     * One card from a set booster: a slot of the set that takes [rarity] (and whose species can be that rarity), picked
-     * by the booster's species weights; if none does, any slot, at its rarity nearest to [rarity]. Marked with the set.
+     * One card from a set booster, marked with the set. Slots that can be [rarity] (the slot takes it, the species can
+     * be it, and it isn't above the set's `max_rarity`) come first, slots not pulled yet in this pack before those
+     * pulled; only if no slot can be [rarity] does a slot get its nearest rarity below. By the booster's species weights.
      */
     private fun pullFromSet(
         booster: BoosterDefinition,
@@ -138,19 +139,15 @@ class BoosterOpener(
         random: Random,
     ): CardData? {
         val maxRarity = booster.set?.let { data.sets[it]?.maxRarity }
-        // Only slots that some rarity both the slot and its species allow can be pulled.
-        val possible = slots.filter { SetRules.slotRarity(it.slot, null, data, allowed.getValue(it.entry.id), maxRarity) != null }
+        fun options(p: SetPick) = SetRules.slotOptions(p.slot, data, allowed.getValue(p.entry.id), maxRarity)
+        val possible = slots.filter { options(it).isNotEmpty() }
         if (possible.isEmpty()) return null
-        var candidates = if (booster.duplicates) possible else possible.filter { it.index !in used }
-        if (candidates.isEmpty()) candidates = possible
-        if (rarity != null) {
-            val fitting = candidates.filter { p -> SetRules.slotRarity(p.slot, rarity.id, data, allowed.getValue(p.entry.id), maxRarity) == rarity.id }
-            if (fitting.isNotEmpty()) candidates = fitting
-        }
+        var candidates = rarity?.let { r -> possible.filter { r.id in options(it) }.ifEmpty { null } } ?: possible
+        if (!booster.duplicates) candidates = candidates.filter { it.index !in used }.ifEmpty { candidates }
         // A slot for a form the roller won't give at that rarity is tried no more than a few times.
         repeat(3) {
             val pick = weighted(candidates, random) { weight.getValue(it.entry.id) } ?: return null
-            val r = SetRules.slotRarity(pick.slot, rarity?.id, data, allowed.getValue(pick.entry.id), maxRarity)?.let { data.raritiesById[it] }
+            val r = SetRules.slotRarity(pick.slot, rarity?.id, data, allowed.getValue(pick.entry.id), maxRarity, random)?.let { data.raritiesById[it] }
             val anyForm = pick.slot.form == "any"
             val card = roller.roll(
                 pick.entry.info,
@@ -167,7 +164,7 @@ class BoosterOpener(
                 used += pick.index
                 return card
             }
-            candidates = (candidates - pick).ifEmpty { return card?.copy(set = null) }
+            candidates = (candidates - pick).ifEmpty { return null }
         }
         return null
     }

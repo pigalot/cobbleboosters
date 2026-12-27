@@ -11,6 +11,13 @@ import kotlin.random.Random
 data class ResolvedSet(val def: SetDefinition, val slots: List<SetSlotSpec>) {
     val id: ResourceLocation get() = def.id
     val size: Int get() = slots.size
+
+    /** Each slot's key (see [SetRules.slotKeys]), and the slot of each key. */
+    val keys: List<String> by lazy { SetRules.slotKeys(slots) }
+    val indexOfKey: Map<String, Int> by lazy { keys.withIndex().associate { (i, k) -> k to i } }
+
+    /** Slot indices by species, for quick lookups. */
+    val bySpecies: Map<ResourceLocation, List<Int>> by lazy { slots.indices.filter { slots[it].species != null }.groupBy { slots[it].species!! } }
 }
 
 /** Pure set logic: which cards fit which slots, and drop marks. No game state, unit tested. */
@@ -27,7 +34,21 @@ object SetRules {
     fun fitsCustom(slot: SetSlotSpec, cardId: ResourceLocation): Boolean = slot.card != null && slot.card == cardId
 
     /** The slots of [set] that [card] fits, in order. */
-    fun slotsFor(set: ResolvedSet, card: CardData): List<Int> = set.slots.indices.filter { fits(set, set.slots[it], card) }
+    fun slotsFor(set: ResolvedSet, card: CardData): List<Int> = set.bySpecies[card.species].orEmpty().filter { fits(set, set.slots[it], card) }
+
+    /**
+     * A key for each slot that stays the same when slots are added or moved: what the slot takes (species, form and
+     * rarities, or the card), with `#2`, `#3` on repeats. `owned` progress is saved by these keys.
+     */
+    fun slotKeys(slots: List<SetSlotSpec>): List<String> {
+        val seen = HashMap<String, Int>()
+        return slots.map { s ->
+            val base =
+                s.card?.let { "card:$it" } ?: "${s.species}|${s.form.orEmpty()}|${s.rarities?.map { it.toString() }?.sorted()?.joinToString(",").orEmpty()}"
+            val n = seen.merge(base, 1, Int::plus)!!
+            if (n == 1) base else "$base#$n"
+        }
+    }
 
     /** The card number printed on a marked card: its first fitting slot, 1-based, or null. */
     fun number(set: ResolvedSet, card: CardData): Int? = set.slots.indices.firstOrNull { i ->
@@ -57,8 +78,19 @@ object SetRules {
     }
 
     /**
-     * The rarity a set slot gets in a set booster: [rolled] if the slot takes it, else the slot's rarity nearest to it
-     * (a slot without rarities takes any). [data] gives the rarity order.
+     * The rarities a set slot can have in a set booster: what the slot takes (any: every rarity), no higher than the
+     * set's [maxRarity], and that the species may be ([speciesAllows], null: any).
+     */
+    fun slotOptions(slot: SetSlotSpec, data: CardDataSet, speciesAllows: Set<ResourceLocation>?, maxRarity: ResourceLocation?): List<ResourceLocation> {
+        val max = maxRarity?.let { data.raritiesById[it]?.order } ?: Int.MAX_VALUE
+        val takes = slot.rarities ?: data.rarities.map { it.id }.toSet()
+        return data.rarities.filter { it.id in takes && it.order <= max && (speciesAllows == null || it.id in speciesAllows) }.map { it.id }
+    }
+
+    /**
+     * The rarity a set slot gets in a set booster: [rolled] if it is one of the slot's [slotOptions]; else the nearest
+     * option below it, or above if there is none below. With nothing rolled, one of the options by rarity weight
+     * (options all of weight 0: the lowest). Null if the slot has no options.
      */
     fun slotRarity(
         slot: SetSlotSpec,
@@ -66,14 +98,22 @@ object SetRules {
         data: CardDataSet,
         speciesAllows: Set<ResourceLocation>? = null,
         maxRarity: ResourceLocation? = null,
+        random: Random = Random.Default,
     ): ResourceLocation? {
-        val max = maxRarity?.let { data.raritiesById[it]?.order } ?: Int.MAX_VALUE
-        // What the slot takes (any: every rarity up to the set's max_rarity), and what the species may be.
-        val options = (slot.rarities ?: data.rarities.filter { it.order <= max }.map { it.id }.toSet())
-            .filter { speciesAllows == null || it in speciesAllows }
-        if (rolled != null && rolled in options) return rolled
-        if (rolled == null && slot.rarities == null && speciesAllows == null) return null
-        val order = rolled?.let { data.raritiesById[it]?.order } ?: Int.MIN_VALUE
-        return options.mapNotNull { data.raritiesById[it] }.minByOrNull { kotlin.math.abs(it.order.toLong() - order) }?.id
+        val options = slotOptions(slot, data, speciesAllows, maxRarity).mapNotNull { data.raritiesById[it] }
+        if (options.isEmpty()) return null
+        if (rolled == null) {
+            val total = options.sumOf { it.weight.toDouble() }
+            if (total <= 0) return options.minBy { it.order }.id
+            var r = random.nextDouble() * total
+            for (o in options) {
+                r -= o.weight
+                if (r < 0) return o.id
+            }
+            return options.last().id
+        }
+        if (options.any { it.id == rolled }) return rolled
+        val order = data.raritiesById[rolled]?.order ?: return options.minBy { it.order }.id
+        return (options.filter { it.order < order }.maxByOrNull { it.order } ?: options.minBy { it.order }).id
     }
 }

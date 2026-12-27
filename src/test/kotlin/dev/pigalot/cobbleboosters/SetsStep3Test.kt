@@ -8,10 +8,13 @@ import dev.pigalot.cobbleboosters.data.parseId
 import dev.pigalot.cobbleboosters.set.ResolvedSet
 import dev.pigalot.cobbleboosters.set.SetFill
 import dev.pigalot.cobbleboosters.set.SetProgress
+import dev.pigalot.cobbleboosters.set.SetRules
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.random.Random
 
 /** Set progress: levels, the rarity score, set gates. */
 class SetsStep3Test {
@@ -91,6 +94,82 @@ class SetsStep3Test {
             errors = errors,
         )
         assertTrue(errors.any { "unknown set" in it }, "$errors")
+    }
+
+    private val rare = parseId("rare")
+
+    private fun rarities() = CardDataSet.build(
+        rarityJson = mapOf(
+            common to json("""{"order":0,"weight":90}"""),
+            rare to json("""{"order":2,"weight":10}"""),
+            ultra to json("""{"order":5,"weight":0}"""),
+        ),
+        effectJson = emptyMap(),
+        poolJson = emptyMap(),
+        ruleJson = emptyMap(),
+        setJson = mapOf(parseId("s") to json("""{"slots":[{"species":"squirtle"},{"species":"lapras","rarity":["rare","ultra"]}]}""")),
+    )
+
+    @Test
+    fun `a set booster slot with nothing rolled picks by rarity weight, not always the lowest`() {
+        val d = rarities()
+        val slot = d.sets.getValue(parseId("s")).slots[0]
+        val random = Random(1)
+        val picks = (1..2000).map { SetRules.slotRarity(slot, null, d, random = random) }
+        val rares = picks.count { it == rare }
+        assertTrue(rares in 100..350, "about 10% rare, got $rares")
+        assertTrue(picks.none { it == ultra }, "weight 0 is never rolled")
+    }
+
+    @Test
+    fun `a rolled rarity the slot can't have goes to the nearest below, and max_rarity and species limits hold`() {
+        val d = rarities()
+        val lapras = d.sets.getValue(parseId("s")).slots[1]
+        assertEquals(rare, SetRules.slotRarity(lapras, ultra, d, maxRarity = rare))
+        // Nothing below Rare in the slot: the lowest option above.
+        assertEquals(rare, SetRules.slotRarity(lapras, common, d))
+        val squirtle = d.sets.getValue(parseId("s")).slots[0]
+        assertEquals(common, SetRules.slotRarity(squirtle, ultra, d, speciesAllows = setOf(common)))
+        assertNull(SetRules.slotRarity(lapras, rare, d, speciesAllows = setOf(common)), "no rarity both allow")
+    }
+
+    @Test
+    fun `a set with no slots reaches no level and gates nothing`() {
+        val d = data()
+        val empty = ResolvedSet(d.sets.getValue(parseId("water")), emptyList())
+        empty.def.levels.forEach { assertFalse(SetProgress.reached(empty, it, SetFill.EMPTY), it.id) }
+        assertEquals(0.0, SetProgress.multiplier(SetGate(empty.id, null, GateScale.NONE), empty, SetFill.EMPTY, d))
+    }
+
+    @Test
+    fun `slot keys stay the same when slots move, and repeats get numbered`() {
+        val d = data()
+        val slots = d.sets.getValue(parseId("water")).slots
+        val keys = SetRules.slotKeys(slots)
+        assertEquals(keys.toSet().size, keys.size)
+        val moved = SetRules.slotKeys(listOf(slots[2], slots[0], slots[3], slots[1]))
+        assertEquals(setOf(keys[0], keys[1], keys[2], keys[3]), moved.toSet())
+        assertEquals(keys[2], moved[0])
+        val twice = SetRules.slotKeys(listOf(slots[0], slots[0]))
+        assertTrue(twice[1].endsWith("#2"), twice.toString())
+    }
+
+    @Test
+    fun `an unknown gate level is reported, and a level with a reward needs an id`() {
+        val errors = mutableListOf<String>()
+        CardDataSet.build(
+            rarityJson = mapOf(common to json("""{"order":0,"weight":1}""")),
+            effectJson = mapOf(parseId("swim") to json("""{"type":"cobbleboosters:experience","value":0.3,"set":{"id":"s","from":"nope"}}""")),
+            poolJson = emptyMap(),
+            ruleJson = emptyMap(),
+            setJson = mapOf(
+                parseId("s") to json("""{"slots":[{"species":"squirtle"}]}"""),
+                parseId("t") to json("""{"slots":[{"species":"squirtle"}],"levels":[{"count":1,"reward":{"dust":5}}]}"""),
+            ),
+            errors = errors,
+        )
+        assertTrue(errors.any { "no level \"nope\"" in it }, "$errors")
+        assertTrue(errors.any { "needs an \"id\"" in it }, "$errors")
     }
 }
 

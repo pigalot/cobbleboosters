@@ -25,19 +25,23 @@ object SetProgress {
     /** Slots [level] needs filled in [set]. */
     fun needed(set: ResolvedSet, level: SetLevel): Int = when (val c = level.count) {
         is LevelCount.Slots -> minOf(c.n, set.size)
-        is LevelCount.Fraction -> ceil(c.f * set.size - 1e-9).toInt().coerceIn(1, set.size)
+        is LevelCount.Fraction -> ceil(c.f * set.size - 1e-9).toInt().coerceIn(1, set.size.coerceAtLeast(1))
         LevelCount.AllSpecies -> set.slots.map { it.species ?: it.card }.distinct().size
         LevelCount.All -> set.size
     }
 
-    /** Whether [fill] reaches [level]. `all_species` needs every species (or hand-made card) in at least one slot. */
-    fun reached(set: ResolvedSet, level: SetLevel, fill: SetFill): Boolean = when (level.count) {
-        LevelCount.AllSpecies -> {
-            val have = fill.filled.keys.mapNotNull { set.slots.getOrNull(it) }.map { it.species ?: it.card }.toSet()
-            set.slots.all { (it.species ?: it.card) in have }
+    /**
+     * Whether [fill] reaches [level]. `all_species` needs every species (or hand-made card) in at least one slot.
+     * A set with no slots (a `fill` that matched nothing) reaches nothing.
+     */
+    fun reached(set: ResolvedSet, level: SetLevel, fill: SetFill): Boolean = set.size > 0 &&
+        when (level.count) {
+            LevelCount.AllSpecies -> {
+                val have = fill.filled.keys.mapNotNull { set.slots.getOrNull(it) }.map { it.species ?: it.card }.toSet()
+                set.slots.all { (it.species ?: it.card) in have }
+            }
+            else -> fill.count >= needed(set, level)
         }
-        else -> fill.count >= needed(set, level)
-    }
 
     /** The ids of the levels [fill] reaches, in the set's order. */
     fun levelsReached(set: ResolvedSet, fill: SetFill): List<String> = set.def.levels.filter { reached(set, it, fill) }.map { it.id }
@@ -73,7 +77,9 @@ object SetProgress {
      */
     fun multiplier(gate: SetGate, set: ResolvedSet?, fill: SetFill, data: CardDataSet): Double {
         set ?: return 0.0
-        val level = gate.from?.let { f -> set.def.levels.firstOrNull { it.id == f } } ?: set.def.levels.lastOrNull() ?: return 0.0
+        // An unknown `from` (reported at load) keeps the effect off rather than guessing a level.
+        val level = if (gate.from != null) set.def.levels.firstOrNull { it.id == gate.from } else set.def.levels.lastOrNull()
+        level ?: return 0.0
         if (!reached(set, level, fill)) return 0.0
         return when (gate.scale) {
             GateScale.NONE -> 1.0

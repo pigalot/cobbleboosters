@@ -441,7 +441,7 @@ A set is a numbered list of cards to collect, like a real card set. Players fill
   "drop_mark": { "dimensions": ["overworld"], "chance": 0.5 },
   "levels": [
     { "id": "half", "count": 0.5, "reward": { "boosters": { "mypack:tidal": 1 } } },
-    { "id": "complete", "count": "all", "reward": { "cards": ["mypack:shore_master"], "dust": 200 } }
+    { "id": "complete", "count": "all", "reward": { "cards": ["mypack:tide_caller"], "dust": 200 } }
   ]
 }
 ```
@@ -451,19 +451,20 @@ A set is a numbered list of cards to collect, like a real card set. Players fill
 | `name`, `series` | Shown in the Sets tab. Sets with the same `series` are listed together. The name can also come from the lang key `cobbleboosters.set.<namespace>.<name>`. |
 | `mode` | `slotted` (default): cards go in the set's pockets and can be taken out again, but a level only counts while its cards are in. `locked`: the same, but a card never comes out once it is in. `owned`: no pockets; a slot fills the first time the player has a fitting card, and stays filled. |
 | `marked_only` | Default `true`: only cards marked with this set fit its slots. `false`: any card of the species fits. |
-| `slots` | The set's cards, in order. Each is a `species` (no namespace means `cobblemon:`), optionally with a `form` (or `"any"`), a `rarity` (one or a list) and a `weight` for set boosters; or a `card`: a trainer or item card's id. |
+| `slots` | The set's cards, in order. Each is a `species` (no namespace means `cobblemon:`), optionally with a `form` (or `"any"`), a `rarity` (one or a list) and a `weight` (how much the slot counts in the rarity score, default 1); or a `card`: a trainer or item card's id. |
 | `fill` | Optional. Adds a slot for every species its `selector` matches that isn't listed, by Pokédex number, after `slots`. `rarity` limits those slots like a slot's `rarity`. |
 | `max_rarity` | Optional. The highest rarity a set booster gives, and the best rarity the rarity score expects for slots without a `rarity`. |
+| `mode` changes | Changing `mode` keeps what it can: cards in the pockets of a set that becomes `owned` count as seen and go back to the player. |
 | `drop_mark` | Optional. Cards that drop (see [Card drops](#card-drops-card_dropnamejson)) and fit a slot are marked with the set, in the `dimensions` given (or all dimensions), with `chance` (default 1). When several sets could mark a card, `weight` (default 1) decides. |
-| `levels` | The set's levels, in order. `count` is a number of slots, a share below 1 (`0.5` is half the set), `"all_species"` (every species at least once) or `"all"` (every slot; the default). The default is one level, `complete`. A level's `reward` is given once, the first time it is reached. |
+| `levels` | The set's levels, in order. Each has an `id` (needed for a level with a reward: rewards are remembered by it). `count` is a number of slots, a share below 1 (`0.5` is half the set), `"all_species"` (every species at least once) or `"all"` (every slot; the default). The default is one level, `complete`. A level's `reward` is given once per player, the first time they reach it. A set with no slots (a `fill` that matches nothing) reaches no level, and the log warns about it. |
 
-A reward can have `items` (item stacks as JSON, `{ "id": "minecraft:diamond", "count": 2 }`), `boosters` (booster id to count), `cards` (trainer, item or meta card ids), `dust` and `commands` (run by the server at permission level 2; `{player}` becomes the player's name). Anything that doesn't fit the inventory drops at the player's feet.
+A reward can have `items` (item stacks as JSON, `{ "id": "minecraft:diamond", "count": 2 }`), `boosters` (booster id to count), `cards` (trainer, item or meta card ids), `dust` and `commands`. Commands run as the player (`@s` is them, at their position) at permission level 2; `{player}` becomes the player's name, but a command with `{player}` isn't run for a name that isn't plain letters, digits and `_` (offline-mode servers allow names such as `@a`), so prefer `@s`. Anything that doesn't fit the inventory drops at the player's feet. If one part of a reward fails (an item id from a mod that isn't installed), the log says so and the rest is still given; the level counts as given.
 
-A booster with `"set": "<set id>"` is a set booster. Its Pokémon slots only give cards from the set, marked with it, at a rarity the slot and the species allow.
+A booster with `"set": "<set id>"` is a set booster. Its Pokémon slots only give cards from the set, marked with it. A slot's rolled rarity goes to a set slot that can be that rarity (the slot takes it, the species can be it, and it isn't above `max_rarity`), preferring slots not pulled yet in the pack. If none can, a slot gets its nearest rarity below.
 
 `/cobbleboosters give <player> <species> [rarity] [set]` gives a marked card.
 
-If a data change means a card no longer fits its pocket, it moves to another pocket of the same set it fits, or goes back to the player when they next join.
+If a data change means a card no longer fits its pocket, it moves to another pocket of the same set it fits, or goes back to the player: at once on `/reload`, or when they next join. That also applies to `locked` sets. Cards in a set that has left the data stay saved, and come back if the set does. `owned` progress is kept by what each slot takes, so adding or reordering slots keeps it.
 
 ### Set-gated effects
 
@@ -479,7 +480,7 @@ The effect does nothing until the player reaches the `from` level (default: the 
 - `completion`: the share of slots filled.
 - `none`: 1.
 
-A perk ignores the scale and is either on or off. `"set": "<set id>"` is short for the default. On Pokémon cards' effects, `"id": "own"` means the set the card is marked with.
+A perk ignores the scale and is either on or off. `"set": "<set id>"` is short for the default. On Pokémon cards' effects, `"id": "own"` means the set the card is marked with; an unmarked card doesn't get the effect. Gates work on Pokémon, trainer and item cards, and on team badges (by the wearer's sets). An unknown set or `from` level is reported at load, and the effect stays off.
 
 ## Retiring ids: `remap/<name>.json`
 

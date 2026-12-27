@@ -35,6 +35,7 @@ object SetService {
     fun register() {
         ServerPlayConnectionEvents.JOIN.register { handler, _, server ->
             server.execute {
+                if (handler.player.hasDisconnected()) return@execute
                 try {
                     reconcile(handler.player)
                 } catch (e: Exception) {
@@ -46,16 +47,16 @@ object SetService {
 
     fun store(player: ServerPlayer): SetStore.Player = SetStore.get(player.server).of(player.uuid)
 
-    /** Changes to [player]'s progress, for caches (effect totals). */
-    fun version(player: ServerPlayer): Int = store(player).version
+    /** Changes to [player]'s progress, for caches (effect totals). Doesn't add an entry for a player with none. */
+    fun version(player: ServerPlayer): Int = SetStore.get(player.server).peek(player.uuid)?.version ?: 0
 
     // ---- progress ----------------------------------------------------------------------------------------------------
 
-    fun fill(player: ServerPlayer, set: ResolvedSet): SetFill = fill(store(player), set)
+    fun fill(player: ServerPlayer, set: ResolvedSet): SetFill = SetStore.get(player.server).peek(player.uuid)?.let { fill(it, set) } ?: SetFill.EMPTY
 
     fun fill(p: SetStore.Player, set: ResolvedSet): SetFill = when (set.def.mode) {
         SetMode.OWNED -> SetFill(
-            p.owned[set.id].orEmpty().filterKeys { it in set.slots.indices }.mapValues { (_, r) -> r.ifEmpty { null }?.let(ResourceLocation::tryParse) },
+            p.owned[set.id].orEmpty().mapNotNull { (key, r) -> set.indexOfKey[key]?.let { it to r.ifEmpty { null }?.let(ResourceLocation::tryParse) } }.toMap(),
         )
         else -> SetFill(
             p.pockets[set.id].orEmpty().filterKeys { it in set.slots.indices }.mapValues { (_, s) -> s.get(ModComponents.CARD)?.rarity },
@@ -74,7 +75,6 @@ object SetService {
      */
     fun gate(player: ServerPlayer, pokemon: List<CardData>, trainers: List<TrainerCardData>): Pair<List<CardData>, List<TrainerCardData>> {
         val data = CardDataManager.data
-        if (SetRegistry.sets.isEmpty()) return pokemon to trainers
         fun scaled(effects: List<CardEffect>, gateOf: (CardEffect) -> SetGate?, cardSet: ResourceLocation?): List<CardEffect> {
             if (effects.none { gateOf(it) != null }) return effects
             return effects.mapNotNull { e ->
@@ -94,10 +94,38 @@ object SetService {
         }
         val gatedTrainers = trainers.map { t ->
             val def = data.trainerCards[t.trainer]
-            val effects = scaled(t.effects, { e -> def?.effects?.firstOrNull { it.effect == e.effect }?.gate ?: data.effects[e.effect]?.setGate }, null)
+
+            // The card's entries are in the card's order; the first entry of the effect if the order doesn't match.
+            fun gateOf(i: Int, e: CardEffect): SetGate? {
+                val entry = def?.effects?.getOrNull(i)?.takeIf { it.effect == e.effect } ?: def?.effects?.firstOrNull { it.effect == e.effect }
+                return entry?.gate ?: data.effects[e.effect]?.setGate
+            }
+            val indexed = t.effects.withIndex().associate { (i, e) -> e to gateOf(i, e) }
+            val effects = scaled(t.effects, { indexed[it] }, null)
             if (effects === t.effects) t else t.copy(effects = effects)
         }
         return gatedPokemon to gatedTrainers
+    }
+
+    /** An item card with its set-gated effects scaled by [player]'s progress, as [gate] does for trainer cards. */
+    fun gateItem(player: ServerPlayer, card: TrainerCardData): TrainerCardData {
+        val data = CardDataManager.data
+        val def = data.itemCards[card.trainer]
+        val gates = card.effects.withIndex().associate { (i, e) ->
+            val entry = def?.effects?.getOrNull(i)?.takeIf { it.effect == e.effect } ?: def?.effects?.firstOrNull { it.effect == e.effect }
+            e to (entry?.gate ?: data.effects[e.effect]?.setGate)
+        }
+        if (gates.values.all { it == null }) return card
+        val effects = card.effects.mapNotNull { e ->
+            val gate = gates[e] ?: return@mapNotNull e
+            val m = multiplier(player, gate, null)
+            when {
+                m <= 0 -> null
+                e.isPerk -> e
+                else -> CardEffect(e.effect, e.value * m)
+            }
+        }
+        return card.copy(effects = effects)
     }
 
     // ---- pockets -----------------------------------------------------------------------------------------------------
@@ -109,7 +137,7 @@ object SetService {
         return fittingSlots(set, stack).filter { it !in taken }
     }
 
-    private fun fittingSlots(set: ResolvedSet, stack: ItemStack): List<Int> {
+    fun fittingSlots(set: ResolvedSet, stack: ItemStack): List<Int> {
         stack.get(ModComponents.CARD)?.let { return SetRules.slotsFor(set, it) }
         val custom = customId(stack) ?: return emptyList()
         return set.slots.indices.filter { SetRules.fitsCustom(set.slots[it], custom) }
@@ -119,16 +147,19 @@ object SetService {
         (stack.get(ModComponents.TRAINER_CARD) ?: stack.get(ModComponents.ITEM_CARD))?.trainer
 
     /**
-     * Puts one of [stack] in a pocket: of [setId] if given, else the first set (in id order) with an open pocket it fits.
-     * Returns the set it went into, or null. The caller takes one from the stack.
+     * Puts one of [stack] in a pocket and takes it from [stack]: of [setId] if given, else the first set (in id order,
+     * `locked` sets left out: a card only goes in one of those on purpose) with an open pocket it fits. Returns the set
+     * it went into, or null. Locked cards (Workbench lock) don't go in. Level rewards are given straight after, so
+     * callers move items before calling this, not around it.
      */
     fun place(player: ServerPlayer, stack: ItemStack, setId: ResourceLocation? = null): ResourceLocation? {
-        if (stack.isEmpty) return null
-        val candidates = if (setId != null) listOfNotNull(SetRegistry.get(setId)) else SetRegistry.sets.values.toList()
+        if (stack.isEmpty || stack.get(ModComponents.CARD_STATUS)?.locked == true) return null
+        val candidates = if (setId != null) listOfNotNull(SetRegistry.get(setId)) else SetRegistry.sets.values.filter { it.def.mode != SetMode.LOCKED }
         for (set in candidates) {
             val slot = openSlotsFor(player, set, stack).firstOrNull() ?: continue
             val p = store(player)
             p.pockets.getOrPut(set.id) { HashMap() }[slot] = stack.copyWithCount(1)
+            stack.shrink(1)
             changed(player, set)
             return set.id
         }
@@ -148,20 +179,23 @@ object SetService {
         return card
     }
 
-    /** Moves every card of [cards] that fits an open pocket of [setId] (or any set) into it; returns how many. */
+    /** [take], and the card goes to [player]'s inventory (or drops at their feet). */
+    fun takeTo(player: ServerPlayer, setId: ResourceLocation, slot: Int): Boolean {
+        val card = take(player, setId, slot) ?: return false
+        player.giveOrDrop(card)
+        return true
+    }
+
+    /**
+     * Moves cards of [cards] into open pockets they fit, of [setId] or of any set but `locked` ones ([place]); the
+     * stacks shrink and empty ones are removed from the list. Returns how many cards went in.
+     */
     fun fillFrom(player: ServerPlayer, cards: MutableList<ItemStack>, setId: ResourceLocation? = null): Int {
         var moved = 0
-        val it = cards.iterator()
-        while (it.hasNext()) {
-            val stack = it.next()
-            if (stack.count != 1 || stack.get(ModComponents.CARD_STATUS)?.locked == true) continue
-            val set = SetRegistry.get(setId)
-            if (set?.def?.mode == SetMode.LOCKED) continue
-            if (place(player, stack, setId) != null) {
-                it.remove()
-                moved++
-            }
+        for (stack in cards) {
+            while (!stack.isEmpty && place(player, stack, setId) != null) moved++
         }
+        cards.removeIf { it.isEmpty }
         return moved
     }
 
@@ -169,8 +203,9 @@ object SetService {
 
     /** Cards that reached [player] (from CardDex): `owned` sets record the slots they fit, with the best rarity. */
     fun see(player: ServerPlayer, stacks: List<ItemStack>) {
-        val owned = SetRegistry.sets.values.filter { it.def.mode == SetMode.OWNED }
-        if (owned.isEmpty() || stacks.isEmpty()) return
+        if (stacks.isEmpty()) return
+        val owned = SetRegistry.owned
+        if (owned.isEmpty()) return
         val p = store(player)
         val data = CardDataManager.data
         for (set in owned) {
@@ -180,14 +215,15 @@ object SetService {
                 val card = stack.get(ModComponents.CARD)
                 for (i in fittingSlots(set, stack)) {
                     val rarity = card?.rarity?.toString() ?: ""
-                    val old = slots[i]
+                    val key = set.keys[i]
+                    val old = slots[key]
                     val better = old == null ||
                         (
                             card != null &&
                                 (data.raritiesById[card.rarity]?.order ?: -1) > (ResourceLocation.tryParse(old)?.let { data.raritiesById[it]?.order } ?: -1)
                             )
                     if (better) {
-                        slots[i] = rarity
+                        slots[key] = rarity
                         grew = true
                     }
                 }
@@ -228,14 +264,28 @@ object SetService {
     @Volatile
     var onLevel: (ServerPlayer, ResolvedSet, SetLevel) -> Unit = { _, _, _ -> }
 
+    /** A player name that is safe to put in a command (offline-mode servers allow names such as `@a`). */
+    private val SAFE_NAME = Regex("[A-Za-z0-9_]{1,16}")
+
+    /**
+     * Gives a level's reward. The level is already claimed (so a crash can't give it twice); each part is given on its
+     * own, so one bad part (logged) doesn't stop the rest.
+     */
     private fun give(player: ServerPlayer, reward: dev.pigalot.cobbleboosters.data.SetReward, set: ResolvedSet, level: SetLevel) {
+        fun part(what: Any, block: () -> Unit) = try {
+            block()
+        } catch (e: Exception) {
+            CobbleBoosters.LOGGER.error("Card set {} level {}: reward {} failed: {}", set.id, level.id, what, e.toString())
+        }
         val ops = player.server.registryAccess().createSerializationContext(JsonOps.INSTANCE)
         for (json in reward.items) {
-            ItemStack.CODEC.parse(ops, json).resultOrPartial {
-                CobbleBoosters.LOGGER.error("Card set {} level {}: bad reward item {}: {}", set.id, level.id, json, it)
-            }.ifPresent { player.giveOrDrop(it) }
+            part(json) {
+                val r = ItemStack.CODEC.parse(ops, json)
+                r.error().ifPresent { CobbleBoosters.LOGGER.error("Card set {} level {}: bad reward item {}: {}", set.id, level.id, json, it.message()) }
+                r.result().ifPresent { player.giveOrDrop(it) }
+            }
         }
-        reward.boosters.forEach { (id, n) -> player.giveOrDrop(BoosterPackItem.stack(id, n)) }
+        reward.boosters.forEach { (id, n) -> part(id) { player.giveOrDrop(BoosterPackItem.stack(id, n)) } }
         val data = CardDataManager.data
         for (id in reward.cards) {
             val kind = when (id) {
@@ -244,17 +294,36 @@ object SetService {
                 in CardDataManager.economy.metaCards -> CustomCardKind.META
                 else -> null
             }
-            val stack = kind?.let { TrainerCardItem.create(id, it) }
-            if (stack == null) CobbleBoosters.LOGGER.error("Card set {} level {}: unknown reward card {}", set.id, level.id, id) else player.giveOrDrop(stack)
+            part(id) {
+                val stack = kind?.let { TrainerCardItem.create(id, it) }
+                if (stack ==
+                    null
+                ) {
+                    CobbleBoosters.LOGGER.error("Card set {} level {}: unknown reward card {}", set.id, level.id, id)
+                } else {
+                    player.giveOrDrop(stack)
+                }
+            }
         }
-        if (reward.dust > 0) EconomyService.addDust(player, reward.dust)
+        if (reward.dust > 0) part("dust") { EconomyService.addDust(player, reward.dust) }
         val server = player.server
+        val name = player.gameProfile.name
         for (command in reward.commands) {
-            try {
-                val source = server.createCommandSourceStack().withPermission(2).withSuppressedOutput()
-                server.commands.performPrefixedCommand(source, command.replace("{player}", player.gameProfile.name))
-            } catch (e: Exception) {
-                CobbleBoosters.LOGGER.error("Card set {} level {}: reward command \"{}\" failed: {}", set.id, level.id, command, e.toString())
+            part(command) {
+                if ("{player}" in command && !SAFE_NAME.matches(name)) {
+                    CobbleBoosters.LOGGER.error(
+                        "Card set {} level {}: command \"{}\" not run: the name {} isn't safe in a command; use @s",
+                        set.id,
+                        level.id,
+                        command,
+                        name
+                    )
+                    return@part
+                }
+                // Run as the player (so @s is them, at their position), with permission level 2.
+                val source = server.createCommandSourceStack().withEntity(player).withPosition(player.position()).withRotation(player.rotationVector)
+                    .withLevel(player.serverLevel()).withPermission(2).withSuppressedOutput()
+                server.commands.performPrefixedCommand(source, command.replace("{player}", name))
             }
         }
     }
@@ -280,6 +349,14 @@ object SetService {
         var touched = false
         for ((setId, pockets) in p.pockets.entries.toList()) {
             val set = SetRegistry.get(setId) ?: continue
+            // A set that became `owned` has no pockets: its cards count as seen, and go back.
+            if (set.def.mode == SetMode.OWNED) {
+                see(player, pockets.values.toList())
+                p.returns += pockets.values
+                p.pockets.remove(setId)
+                touched = true
+                continue
+            }
             val wrong = pockets.filter { (i, s) -> i !in fittingSlots(set, s) }
             if (wrong.isEmpty()) continue
             touched = true
@@ -290,13 +367,16 @@ object SetService {
             }
             if (pockets.isEmpty()) p.pockets.remove(setId)
         }
-        if (p.returns.isNotEmpty()) {
-            p.returns.forEach { player.giveOrDrop(it) }
-            player.sendSystemMessage(Component.translatable("message.cobbleboosters.set_returned", p.returns.size).withStyle(ChatFormatting.YELLOW))
-            p.returns.clear()
+        if (p.returns.isNotEmpty() && !player.hasDisconnected()) {
+            val n = p.returns.size
+            // One at a time, so a failure part way leaves the rest saved for next time.
+            while (p.returns.isNotEmpty()) player.giveOrDrop(p.returns.removeAt(0))
+            player.sendSystemMessage(Component.translatable("message.cobbleboosters.set_returned", n).withStyle(ChatFormatting.YELLOW))
             touched = true
         }
         if (touched) store.changed(p)
+        // New `owned` sets or slots fill from what the player has now.
+        dev.pigalot.cobbleboosters.progress.CardDex.seeForSets(player)
         SetRegistry.sets.values.forEach { checkLevels(player, it, p) }
         onChanged(player)
     }

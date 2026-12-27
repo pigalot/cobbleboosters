@@ -16,7 +16,8 @@ import java.util.UUID
 /**
  * Set progress, saved with the world (`data/cobbleboosters_sets.dat`), per player:
  * - [Player.pockets]: cards in `slotted` and `locked` sets' pockets, by set and slot index;
- * - [Player.owned]: `owned` sets' recorded slots, with the best rarity seen ("" for a hand-made card slot);
+ * - [Player.owned]: `owned` sets' recorded slots by slot key ([SetRules.slotKeys], so slots moving about keeps them),
+ *   with the best rarity seen ("" for a hand-made card slot);
  * - [Player.claimed]: levels whose reward was given;
  * - [Player.returns]: cards that no longer fit their pocket after a data change, waiting to go back to the player.
  *
@@ -25,11 +26,14 @@ import java.util.UUID
 class SetStore : SavedData() {
     class Player {
         val pockets = HashMap<ResourceLocation, MutableMap<Int, ItemStack>>()
-        val owned = HashMap<ResourceLocation, MutableMap<Int, String>>()
+        val owned = HashMap<ResourceLocation, MutableMap<String, String>>()
         val claimed = HashMap<ResourceLocation, MutableSet<String>>()
         val returns = mutableListOf<ItemStack>()
 
-        /** Saved cards that couldn't be read (a removed mod's component): written back as they were, so nothing is lost. */
+        /**
+         * Saved cards that couldn't be read (a removed mod's item or component): written back as they were, so nothing
+         * is lost, and tried again on every load; once they read, they go to [returns].
+         */
         val unreadable = ListTag()
 
         /** Goes up on every change (not saved): effect totals cached for the player are rebuilt. */
@@ -40,6 +44,9 @@ class SetStore : SavedData() {
     private val players = HashMap<UUID, Player>()
 
     fun of(player: UUID): Player = players.getOrPut(player) { Player() }
+
+    /** [player]'s progress if they have any, without adding an entry. */
+    fun peek(player: UUID): Player? = players[player]
 
     fun changed(p: Player) {
         p.version++
@@ -65,7 +72,7 @@ class SetStore : SavedData() {
                 "owned",
                 CompoundTag().also { sets ->
                     p.owned.forEach { (set, slots) ->
-                        sets.put(set.toString(), CompoundTag().also { o -> slots.forEach { (i, r) -> o.putString(i.toString(), r) } })
+                        sets.put(set.toString(), CompoundTag().also { o -> slots.forEach { (k, r) -> o.putString(k, r) } })
                     }
                 },
             )
@@ -84,11 +91,24 @@ class SetStore : SavedData() {
     }
 
     companion object {
-        private fun load(tag: CompoundTag, registries: HolderLookup.Provider): SetStore {
+        /** Reads a saved store (public for tests). */
+        fun load(tag: CompoundTag, registries: HolderLookup.Provider): SetStore {
             val store = SetStore()
             val ops = registries.createSerializationContext(NbtOps.INSTANCE)
-            fun stack(t: Tag): ItemStack? = ItemStack.CODEC.parse(ops, t)
-                .resultOrPartial { CobbleBoosters.LOGGER.error("Card sets: could not read a saved card: {}", it) }.orElse(null)
+
+            // Only a clean read: a partial one would drop the parts it couldn't read, and the next save would lose them.
+            fun stack(t: Tag): ItemStack? {
+                val r = ItemStack.CODEC.parse(ops, t)
+                r.error().ifPresent { CobbleBoosters.LOGGER.error("Card sets: could not read a saved card, kept as it was: {}", it.message()) }
+                return r.result().orElse(null)
+            }
+            fun unreadable(p: Player, set: String, slot: Int, raw: Tag) = p.unreadable.add(
+                CompoundTag().also { u ->
+                    u.putString("set", set)
+                    u.putInt("slot", slot)
+                    u.put("item", raw.copy())
+                },
+            )
             val all = tag.getCompound("players")
             for (key in all.allKeys) {
                 val uuid = runCatching { UUID.fromString(key) }.getOrNull() ?: continue
@@ -104,13 +124,7 @@ class SetStore : SavedData() {
                         val raw = o.get(i) ?: continue
                         val read = stack(raw)
                         if (read == null) {
-                            p.unreadable.add(
-                                CompoundTag().also { u ->
-                                    u.putString("set", set)
-                                    u.putInt("slot", index)
-                                    u.put("item", raw.copy())
-                                }
-                            )
+                            unreadable(p, set, index, raw)
                         } else if (!read.isEmpty) {
                             slots[index] = read
                         }
@@ -121,15 +135,31 @@ class SetStore : SavedData() {
                 for (set in owned.allKeys) {
                     val id = ResourceLocation.tryParse(set) ?: continue
                     val o = owned.getCompound(set)
-                    p.owned[id] = o.allKeys.mapNotNull { i -> i.toIntOrNull()?.let { it to o.getString(i) } }.toMap(HashMap())
+                    p.owned[id] = o.allKeys.associateWithTo(HashMap()) { o.getString(it) }
                 }
                 val claimed = c.getCompound("claimed")
                 for (set in claimed.allKeys) {
                     val id = ResourceLocation.tryParse(set) ?: continue
                     p.claimed[id] = claimed.getList(set, Tag.TAG_STRING.toInt()).map { it.asString }.toMutableSet()
                 }
-                c.getList("returns", Tag.TAG_COMPOUND.toInt()).forEach { t -> stack(t)?.takeIf { !it.isEmpty }?.let(p.returns::add) }
-                c.getList("unreadable", Tag.TAG_COMPOUND.toInt()).forEach { p.unreadable.add(it.copy()) }
+                c.getList("returns", Tag.TAG_COMPOUND.toInt()).forEach { t ->
+                    val read = stack(t)
+                    if (read == null) {
+                        unreadable(p, "", -1, t)
+                    } else if (!read.isEmpty) {
+                        p.returns += read
+                    }
+                }
+                // Cards that couldn't be read before: if they read now (the mod is back), they go back to the player.
+                c.getList("unreadable", Tag.TAG_COMPOUND.toInt()).forEach { u ->
+                    val raw = (u as CompoundTag).get("item") ?: return@forEach
+                    val read = stack(raw)
+                    if (read == null) {
+                        p.unreadable.add(u.copy())
+                    } else if (!read.isEmpty) {
+                        p.returns += read
+                    }
+                }
             }
             return store
         }

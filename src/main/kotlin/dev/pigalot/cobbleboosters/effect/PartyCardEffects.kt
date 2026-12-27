@@ -9,6 +9,7 @@ import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDataSet
 import dev.pigalot.cobbleboosters.data.EffectDefinition
 import dev.pigalot.cobbleboosters.registry.ModComponents
+import dev.pigalot.cobbleboosters.set.SetService
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.item.ItemStack
@@ -25,7 +26,7 @@ object PartyCardEffects {
     const val PARTY_SIZE = 6
 
     /** Effects for each party slot (0-5) that has an item card. */
-    private val cache = WeakHashMap<ServerPlayer, Pair<ActiveCardEffects.BinderKey, Map<Int, Map<ResourceLocation, Double>>>>()
+    private val cache = WeakHashMap<ServerPlayer, Pair<Pair<ActiveCardEffects.BinderKey, Int>, Map<Int, Map<ResourceLocation, Double>>>>()
 
     /**
      * Item card effects of the player's worn binder. Hooks call this on every EXP, EV, friendship and aspect event,
@@ -33,18 +34,20 @@ object PartyCardEffects {
      */
     fun forPlayer(player: ServerPlayer, data: CardDataSet = CardDataManager.data): Map<Int, Map<ResourceLocation, Double>> {
         val binder = ActiveCardEffects.wornBinder(player) ?: return emptyMap()
-        val key = ActiveCardEffects.keyOf(binder)!!
+        val key = ActiveCardEffects.keyOf(binder)!! to SetService.version(player)
         cache[player]?.let { (k, v) -> if (k == key && data === CardDataManager.data) return v }
-        return forBinder(binder, data).also { if (data === CardDataManager.data) cache[player] = key to it }
+        return forBinder(binder, data, player).also { if (data === CardDataManager.data) cache[player] = key to it }
     }
 
-    fun forBinder(binder: ItemStack, data: CardDataSet = CardDataManager.data): Map<Int, Map<ResourceLocation, Double>> {
+    /** [player]: set-gated effects follow their sets (null: not gated, for display without a player). */
+    fun forBinder(binder: ItemStack, data: CardDataSet = CardDataManager.data, player: ServerPlayer? = null): Map<Int, Map<ResourceLocation, Double>> {
         if (!binder.has(ModComponents.BINDER_CONTENTS)) return emptyMap()
         val items = BinderMenu.contents(binder)
         val slots = BinderTiers.of(binder).itemSlots
         val result = mutableMapOf<Int, Map<ResourceLocation, Double>>()
         for (slot in 0 until slots) {
-            val card = CardStatus.effectiveCustom(items[BinderMenu.ITEM_START + slot], ModComponents.ITEM_CARD) ?: continue
+            val raw = CardStatus.effectiveCustom(items[BinderMenu.ITEM_START + slot], ModComponents.ITEM_CARD) ?: continue
+            val card = if (player != null) SetService.gateItem(player, raw) else raw
             val effects = linkedMapOf<ResourceLocation, Double>()
             val perks = card.effects.filter { it.effect in data.perks }.groupBy({ it.effect }) { Perks.level(it.value) }
             val plain = card.effects.filter { it.effect !in data.perks }.map { it.effect to it.value }

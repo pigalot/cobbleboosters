@@ -93,7 +93,13 @@ object CobbleBoosters : ModInitializer {
             ActiveCardEffects.invalidateAll()
             CollectionService.forgetSentCopies()
             refreshDisplay()
-            server.playerList.players.forEach { SetService.reconcile(it) }
+            server.playerList.players.forEach {
+                try {
+                    SetService.reconcile(it)
+                } catch (e: Exception) {
+                    LOGGER.warn("Card set check failed for {}: {}", it.scoreboardName, e.toString())
+                }
+            }
             server.playerList.players.forEach {
                 ServerPlayNetworking.send(it, CardDisplayRegistry.current)
                 ServerPlayNetworking.send(it, CardDataManager.economySync)

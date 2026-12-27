@@ -44,6 +44,14 @@ data class SetSyncPayload(val json: String) : CustomPacketPayload {
 object SetRegistry {
     @Volatile
     var sets: Map<ResourceLocation, ResolvedSet> = emptyMap()
+        private set(value) {
+            field = value
+            owned = value.values.filter { it.def.mode == dev.pigalot.cobbleboosters.data.SetMode.OWNED }
+        }
+
+    /** The `owned` sets (checked on every inventory change, so kept apart). */
+    @Volatile
+    var owned: List<ResolvedSet> = emptyList()
         private set
 
     @Volatile
