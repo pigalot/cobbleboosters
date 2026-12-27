@@ -34,6 +34,9 @@ object ClientEditor {
     var edited = false
     var errors: List<String> = emptyList()
 
+    /** The open entry is the result of this player's own Save. */
+    var saved = false
+
     var history: List<Change> = emptyList()
     var ok = true
     var messages: List<String> = emptyList()
@@ -63,7 +66,15 @@ object ClientEditor {
                 boosters = o.getAsJsonArray("boosters").map { it.asString }
                 if (folder !in folders) folder = folders.firstOrNull() ?: folder
                 val mc = Minecraft.getInstance()
-                if (mc.screen !is EditorScreen) mc.setScreen(EditorScreen())
+                if (mc.screen !is EditorScreen) {
+                    // A fresh start: nothing left from an earlier world or server.
+                    clearEntry()
+                    entries = emptyList()
+                    history = emptyList()
+                    messages = emptyList()
+                    ok = true
+                    mc.setScreen(EditorScreen())
+                }
                 send("list")
             }
             "list" -> if (o.get("folder").asString == folder) {
@@ -100,7 +111,19 @@ object ClientEditor {
         pack = o.get("pack").asBoolean
         edited = o.get("edited").asBoolean
         errors = o.getAsJsonArray("errors").map { it.asString }
+        saved = o.get("saved")?.asBoolean == true
         loadedJson = json
+    }
+
+    fun clearEntry() {
+        id = null
+        json = ""
+        loadedJson = ""
+        fingerprint = ""
+        pack = false
+        edited = false
+        saved = false
+        errors = emptyList()
     }
 
     /** The JSON as the server sent it, to tell whether the box was edited. */
@@ -124,9 +147,15 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
     private var showHistory = false
     private var editingJsonFor: String? = null
 
-    /** The server's JSON the box started from. */
+    /** The server's JSON the box started from, and its fingerprint (sent with Save, so a stale box is refused). */
     private var boxBase = ""
-    private var saving = false
+    private var boxFingerprint = ""
+
+    /** The text last sent with Save. */
+    private var sentText: String? = null
+
+    /** The entry changed on the server while the box held unsaved typing. */
+    private var serverMoved = false
 
     private val listX = 6
     private val listTop = 70
@@ -143,7 +172,7 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
                 val next = if (hasShiftDown()) i - 1 else i + 1
                 e.folder = e.folders.getOrNull(Math.floorMod(next, e.folders.size.coerceAtLeast(1))) ?: e.folder
                 e.entries = emptyList()
-                e.id = null
+                e.clearEntry()
                 scroll = 0
                 b.message = folderLabel()
                 e.send("list")
@@ -170,10 +199,17 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         )
 
         box = MultiLineEditBox(font, rightX, 46, rightW, height - 46 - 76, Component.empty(), Component.translatable("screen.cobbleboosters.editor.json"))
-        box.setCharacterLimit(200_000)
-        box.setValue(e.json)
-        editingJsonFor = e.id
-        boxBase = e.loadedJson
+        box.setCharacterLimit(dev.pigalot.cobbleboosters.editor.EditorNet.MAX_REQUEST - 64)
+        val draft = drafts
+        if (draft != null) {
+            // A resize rebuilds the widgets: keep what was typed.
+            box.setValue(draft.first)
+            search.value = draft.second
+            newId.value = draft.third
+            drafts = null
+        } else {
+            take(e)
+        }
         addRenderableWidget(box)
 
         val bw = ((rightW - 5 * 4) / 6).coerceAtLeast(40)
@@ -200,6 +236,22 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         updateButtons()
     }
 
+    private var drafts: Triple<String, String, String>? = null
+
+    override fun resize(minecraft: Minecraft, width: Int, height: Int) {
+        drafts = Triple(box.value, search.value, newId.value)
+        super.resize(minecraft, width, height)
+    }
+
+    /** Puts the server's copy of the open entry in the box. */
+    private fun take(e: ClientEditor) {
+        box.setValue(e.json)
+        editingJsonFor = e.id
+        boxBase = e.loadedJson
+        boxFingerprint = e.fingerprint
+        serverMoved = false
+    }
+
     private fun folderLabel(): Component =
         Component.translatable("screen.cobbleboosters.editor.folder", ClientEditor.folder)
 
@@ -217,8 +269,8 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
     /** A new entry with the id typed in, empty or a copy of the open one. */
     private fun startNew(copy: Boolean) {
         val e = ClientEditor
-        val id = newId.value.trim()
-        if (id.isEmpty() || net.minecraft.resources.ResourceLocation.tryParse(id) == null) {
+        val id = newId.value.trim().takeIf { it.isNotEmpty() }?.let { net.minecraft.resources.ResourceLocation.tryParse(it) }?.toString()
+        if (id == null) {
             e.ok = false
             e.messages = listOf(Component.translatable("screen.cobbleboosters.editor.bad_id").string)
             return
@@ -231,13 +283,13 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         e.id = id
         e.json = json
         e.loadedJson = ""
-        e.fingerprint = ""
+        // "none" is the fingerprint of no entry: the save is refused if someone made it meanwhile.
+        e.fingerprint = "none"
         e.pack = false
         e.edited = false
+        e.saved = false
         e.errors = emptyList()
-        box.setValue(json)
-        editingJsonFor = id
-        boxBase = ""
+        take(e)
         showHistory = false
         box.visible = true
         updateButtons()
@@ -253,8 +305,8 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
             e.messages = listOf(Component.translatable("screen.cobbleboosters.editor.bad_json", ex.cause?.message ?: ex.message ?: "").string)
             return
         }
-        saving = true
-        e.send("save", id = id, body = e.fingerprint + "\n" + box.value)
+        sentText = box.value
+        e.send("save", id = id, body = boxFingerprint + "\n" + box.value)
     }
 
     private fun shown(): List<ClientEditor.Entry> {
@@ -268,16 +320,22 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
             seen = e.revision
             if (editingJsonFor != e.id) {
                 // Another entry was opened.
-                box.setValue(e.json)
-                editingJsonFor = e.id
-                boxBase = e.loadedJson
-            } else if (e.loadedJson != boxBase) {
-                // The entry changed on the server: take it if nothing was typed here, or it is this screen's save.
-                if (box.value == boxBase || (saving && e.ok)) box.setValue(e.json)
-                boxBase = e.loadedJson
-                saving = false
-            } else if (!e.ok) {
-                saving = false
+                take(e)
+            } else if (e.saved) {
+                // This screen's save went through: take the server's copy unless more was typed since.
+                e.saved = false
+                if (box.value == sentText) {
+                    take(e)
+                } else {
+                    boxBase = e.loadedJson
+                    boxFingerprint = e.fingerprint
+                    serverMoved = false
+                }
+                sentText = null
+            } else if (e.loadedJson != boxBase || e.fingerprint != boxFingerprint) {
+                // Changed on the server by something else: take it if nothing was typed here; otherwise keep the typing
+                // and the old fingerprint, so Save is refused instead of overwriting the change unseen.
+                if (box.value == boxBase) take(e) else serverMoved = true
             }
             updateButtons()
         }
@@ -286,7 +344,7 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
     override fun mouseClicked(mouseX: Double, mouseY: Double, button: Int): Boolean {
         if (super.mouseClicked(mouseX, mouseY, button)) return true
         val list = shown()
-        if (mouseX >= listX && mouseX < listX + listW && mouseY >= listTop && mouseY < listBottom()) {
+        if (mouseX >= listX && mouseX < listX + listW && mouseY >= listTop && mouseY < listTop + rows() * rowH) {
             val i = ((mouseY - listTop) / rowH).toInt() + scroll
             list.getOrNull(i)?.let {
                 ClientEditor.send("get", id = it.id)
@@ -298,9 +356,9 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         }
         if (showHistory) {
             val i = ((mouseY - 50) / rowH).toInt()
-            val c = ClientEditor.history.getOrNull(i)
+            val c = ClientEditor.history.getOrNull(i)?.takeIf { i < historyRows() }
             val undoX = rightX + rightW - font.width(undoText) - 4
-            if (c != null && !c.undone && c.action != "undo" && mouseX >= undoX && mouseY >= 50 && mouseY < height - 76) {
+            if (c != null && !c.undone && c.action != "undo" && mouseX >= undoX && mouseY >= 50) {
                 // Shift-click forces it over later edits.
                 ClientEditor.send(if (hasShiftDown()) "undo_force" else "undo", id = ClientEditor.id ?: "", body = c.batch)
                 return true
@@ -312,13 +370,22 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
     override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
         if (mouseX < listX + listW) {
             val max = (shown().size - rows()).coerceAtLeast(0)
-            scroll = (scroll - scrollY.toInt()).coerceIn(0, max)
+            // At least a row per notch, also for smooth scrolling.
+            val rows = if (scrollY > 0) {
+                maxOf(1, scrollY.toInt())
+            } else if (scrollY < 0) {
+                minOf(-1, scrollY.toInt())
+            } else {
+                0
+            }
+            scroll = (scroll - rows).coerceIn(0, max)
             return true
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY)
     }
 
     private fun listBottom() = height - 62
+    private fun historyRows() = (height - 76 - 50) / rowH
     private fun rows() = (listBottom() - listTop) / rowH
     private val undoText get() = Component.translatable("screen.cobbleboosters.editor.undo")
 
@@ -361,8 +428,9 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
             Component.literal("$id  ").append(Component.translatable(state))
         } ?: Component.translatable("screen.cobbleboosters.editor.pick")
         g.drawString(font, header, rightX, 30, 0xFFFFFF, false)
-        if (e.id != null && box.value != boxBase) {
-            g.drawString(font, Component.translatable("screen.cobbleboosters.editor.unsaved"), rightX + rightW - 60, 30, 0xFFD050, false)
+        if (e.id != null && (serverMoved || box.value != boxBase)) {
+            val note = Component.translatable(if (serverMoved) "screen.cobbleboosters.editor.moved" else "screen.cobbleboosters.editor.unsaved")
+            g.drawString(font, note, rightX + rightW - font.width(note), 30, if (serverMoved) 0xFF6060 else 0xFFD050, false)
         }
 
         if (showHistory) renderHistory(g)
@@ -395,8 +463,7 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
                 false
             )
         }
-        for (c in ClientEditor.history) {
-            if (y + rowH > height - 76) break
+        for (c in ClientEditor.history.take(historyRows())) {
             val text = "${fmt.format(Instant.ofEpochMilli(c.time))} ${c.who} ${c.action} ${c.folder} ${c.id}"
             val undoW = font.width(undoText) + 8
             g.drawString(font, font.plainSubstrByWidth(text, rightW - undoW - 4), rightX + 4, y, if (c.undone) 0x808080 else 0xFFFFFF, false)

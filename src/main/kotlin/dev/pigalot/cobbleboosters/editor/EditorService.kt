@@ -162,7 +162,8 @@ object EditorService {
      * (undo the later save first), unless [force].
      */
     fun undo(who: String, batch: String, force: Boolean = false): Result {
-        val changes = historyCache.filter { it.batch == batch }
+        // Entries without a save id can't be told apart, so they can't be undone.
+        val changes = if (batch.isEmpty()) emptyList() else historyCache.filter { it.batch == batch }
         if (changes.isEmpty()) return Result.Refused(listOf("no saved change $batch"))
         if (!force) {
             val moved = changes.filter { EditorLayer.get(it.folder, it.id) != it.after }

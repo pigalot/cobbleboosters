@@ -682,11 +682,15 @@ object ClientTestHarness : ClientModInitializer {
             e.send("save", id = "cbclient:kanto_professor", body = e.fingerprint + "\n" + e.json.replace("\"value\": 0.05", "\"value\": 0.07"))
             true
         }
-        step("editor saved", 10) { _ ->
+        step("editor saved", 10) { mc ->
             val e = dev.pigalot.cobbleboosters.client.ClientEditor
             if (e.messages.isEmpty()) return@step false
-            if (!e.ok || "0.07" !in e.json) results += "FAIL editor save: ${e.messages} ${e.json.take(200)}"
-            true
+            if (!e.ok) {
+                results += "FAIL editor save: ${e.messages}"
+                return@step true
+            }
+            // The entry comes after the result.
+            "0.07" in e.json && ClientEditorWait.settled(mc)
         }
         step("editor saved shot", 5) { mc ->
             shot(mc, "13b_editor_saved")
@@ -706,7 +710,7 @@ object ClientTestHarness : ClientModInitializer {
         step("editor refused", 10) { _ ->
             val e = dev.pigalot.cobbleboosters.client.ClientEditor
             if (e.messages.isEmpty()) return@step false
-            if (e.ok) results += "FAIL editor bad save was accepted"
+            if (e.ok || e.messages.none { "no_such_effect" in it }) results += "FAIL editor bad save: ok=${e.ok} ${e.messages}"
             true
         }
         step("editor refused shot", 5) { mc ->
@@ -720,13 +724,23 @@ object ClientTestHarness : ClientModInitializer {
                 .onPress()
             true
         }
-        step("editor history shot", 20) { mc ->
-            if (dev.pigalot.cobbleboosters.client.ClientEditor.history.isEmpty()) results += "FAIL editor history empty"
+        step("editor history shown", 5) { mc ->
+            dev.pigalot.cobbleboosters.client.ClientEditor.history.isNotEmpty() && ClientEditorWait.settled(mc)
+        }
+        step("editor history shot", 5) { mc ->
             shot(mc, "13d_editor_history")
             true
         }
-        step("editor revert", 5) { mc ->
-            dev.pigalot.cobbleboosters.client.ClientEditor.send("clear", id = "cbclient:kanto_professor")
+        step("editor revert", 5) { _ ->
+            val e = dev.pigalot.cobbleboosters.client.ClientEditor
+            e.messages = emptyList()
+            e.send("clear", id = "cbclient:kanto_professor")
+            true
+        }
+        step("editor reverted", 5) { mc ->
+            val e = dev.pigalot.cobbleboosters.client.ClientEditor
+            if (e.messages.isEmpty() || !ClientEditorWait.settled(mc)) return@step false
+            if (!e.ok || e.edited) results += "FAIL editor revert: ${e.messages} edited=${e.edited}"
             mc.setScreen(null)
             true
         }

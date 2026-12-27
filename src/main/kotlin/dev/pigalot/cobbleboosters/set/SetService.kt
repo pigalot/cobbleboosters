@@ -457,13 +457,15 @@ object SetService {
      * A level's name: its `name` (translatable per set), or for a level without one, translated by level id
      * (`cobbleboosters.set_level.<level>`, so `half` and `complete` read right in every language).
      */
-    fun levelName(def: SetDefinition, level: SetLevel): Component = if (level.name != null) {
-        Component.translatableWithFallback("cobbleboosters.set_level.${def.id.namespace}.${def.id.path}.${level.id}", level.name)
-    } else {
-        Component.translatableWithFallback(
+    fun levelName(def: SetDefinition, level: SetLevel): Component {
+        val perSet = "cobbleboosters.set_level.${def.id.namespace}.${def.id.path}.${level.id}"
+        if (level.name != null) return Component.translatableWithFallback(perSet, level.name)
+        // The per-set key first; without it the fallback "%s" shows the name translated by level id.
+        val byId = Component.translatableWithFallback(
             "cobbleboosters.set_level.${level.id}",
             level.id.split('_').joinToString(" ") { it.replaceFirstChar(Char::uppercase) },
         )
+        return Component.translatableWithFallback(perSet, "%s", byId)
     }
 
     // ---- data changes ------------------------------------------------------------------------------------------------

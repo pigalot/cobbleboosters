@@ -25,7 +25,7 @@ data class EditorRequestPayload(val action: String, val folder: String, val id: 
             ByteBufCodecs.stringUtf8(64), EditorRequestPayload::action,
             ByteBufCodecs.stringUtf8(64), EditorRequestPayload::folder,
             ByteBufCodecs.stringUtf8(512), EditorRequestPayload::id,
-            ByteBufCodecs.stringUtf8(EditorNet.MAX), EditorRequestPayload::body,
+            ByteBufCodecs.stringUtf8(EditorNet.MAX_REQUEST), EditorRequestPayload::body,
             ::EditorRequestPayload,
         )
     }
@@ -49,7 +49,11 @@ data class EditorReplyPayload(val kind: String, val body: String) : CustomPacket
 
 /** The editor screen's server side: answers [EditorRequestPayload]s through [EditorService]. */
 object EditorNet {
+    /** Reply size in characters; also checked in UTF-8 bytes before sending. */
     const val MAX = 1 shl 20
+
+    /** Request bodies: the screen's box holds at most this. */
+    const val MAX_REQUEST = 1 shl 18
 
     fun register() {
         PayloadTypeRegistry.playC2S().register(EditorRequestPayload.TYPE, EditorRequestPayload.STREAM_CODEC)
@@ -61,6 +65,10 @@ object EditorNet {
                     handle(player, payload)
                 } catch (e: Exception) {
                     CobbleBoosters.LOGGER.error("Card data editor: {} from {} failed", payload.action, player.gameProfile.name, e)
+                    result(player, false, listOf("server error: $e"))
+                } catch (e: StackOverflowError) {
+                    // JSON nested too deep to handle.
+                    CobbleBoosters.LOGGER.error("Card data editor: {} from {} nested too deep", payload.action, player.gameProfile.name)
                     result(player, false, listOf("server error: $e"))
                 }
             }
@@ -81,7 +89,7 @@ object EditorNet {
 
     private fun send(player: ServerPlayer, kind: String, body: JsonObject) {
         val text = body.toString()
-        if (text.length > MAX) {
+        if (text.length > MAX || text.toByteArray(Charsets.UTF_8).size > MAX) {
             result(player, false, listOf("reply too large to send (${text.length} characters)"))
             return
         }
@@ -95,13 +103,13 @@ object EditorNet {
         ServerPlayNetworking.send(player, EditorReplyPayload("result", o.toString()))
     }
 
-    private fun report(player: ServerPlayer, r: EditorService.Result, folder: String?, id: ResourceLocation?) {
+    private fun report(player: ServerPlayer, r: EditorService.Result, folder: String?, id: ResourceLocation?, saved: Boolean = false) {
         when (r) {
             is EditorService.Result.Ok -> result(player, true, listOf("Saved; live for everyone (${r.changedCards} cards updated)"))
             is EditorService.Result.Refused -> result(player, false, r.reasons)
         }
         if (folder != null) list(player, folder)
-        if (folder != null && id != null) entry(player, folder, id)
+        if (folder != null && id != null) entry(player, folder, id, saved && r is EditorService.Result.Ok)
     }
 
     private fun list(player: ServerPlayer, folder: String) {
@@ -125,7 +133,8 @@ object EditorNet {
         )
     }
 
-    private fun entry(player: ServerPlayer, folder: String, id: ResourceLocation) {
+    /** Sends an entry; [saved] marks it as the result of this player's own Save of the box. */
+    private fun entry(player: ServerPlayer, folder: String, id: ResourceLocation, saved: Boolean = false) {
         val now = EditorService.current(folder, id)
         val o = JsonObject()
         o.addProperty("folder", folder)
@@ -134,8 +143,10 @@ object EditorNet {
         o.addProperty("fingerprint", EditorService.fingerprint(now))
         o.addProperty("pack", EditorService.datapack(folder, id) != null)
         o.addProperty("edited", EditorLayer.get(folder, id) != null)
-        val prefix = "$id"
-        o.add("errors", JsonArray().also { a -> CardDataManager.loadErrors.filter { prefix in it }.take(20).forEach(a::add) })
+        o.addProperty("saved", saved)
+        // Load errors naming this id (the whole id, not a longer one starting with it).
+        val named = Regex("(^|\\s)" + Regex.escape(id.toString()) + "($|[:\\s])")
+        o.add("errors", JsonArray().also { a -> CardDataManager.loadErrors.filter { named.containsMatchIn(it) }.take(20).forEach(a::add) })
         send(player, "entry", o)
     }
 
@@ -151,7 +162,7 @@ object EditorNet {
                     addProperty("action", c.action)
                     addProperty("folder", c.folder)
                     addProperty("id", c.id.toString())
-                    addProperty("undone", c.batch in undone)
+                    addProperty("undone", c.batch in undone || c.batch.isEmpty())
                 },
             )
         }
@@ -176,7 +187,7 @@ object EditorNet {
                 }
                 // The body is "<fingerprint>\n<json>"; an empty fingerprint is a new entry.
                 val fingerprint = p.body.substringBefore('\n').ifEmpty { null }
-                report(player, EditorService.save(who, "save", p.folder, i, json, fingerprint), p.folder, i)
+                report(player, EditorService.save(who, "save", p.folder, i, json, fingerprint), p.folder, i, saved = true)
             }
             "disable", "enable" -> needId()?.let { report(player, EditorService.setDisabled(who, p.folder, it, p.action == "disable"), p.folder, it) }
             "clear" -> needId()?.let { report(player, EditorService.save(who, "clear", p.folder, it, null), p.folder, it) }

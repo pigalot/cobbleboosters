@@ -557,5 +557,6 @@
   "screen.cobbleboosters.editor.history.tooltip": "Latest saves; click Undo to undo one (Shift-click to undo over later edits)",
   "screen.cobbleboosters.editor.export.tooltip": "Write all edits as a datapack zip in the world folder",
   "cobbleboosters.set_level.half": "Half",
-  "cobbleboosters.set_level.complete": "Complete"
+  "cobbleboosters.set_level.complete": "Complete",
+  "screen.cobbleboosters.editor.moved": "Changed on the server: copy your edit, then reopen"
 }

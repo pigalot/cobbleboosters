@@ -74,6 +74,11 @@ class EditorGameTests : FabricGameTest {
                 helper.check(r is EditorService.Result.Refused) { "unsafe id $bad was saved" }
             }
 
+            // A new entry (fingerprint "none") is refused when the id exists by now; a save without an id can't be undone.
+            val existing = EditorService.save("tester", "save", folder, id, first, "none")
+            helper.check(existing is EditorService.Result.Refused) { "a new entry replaced an existing one" }
+            helper.check(EditorService.undo("tester", "") is EditorService.Result.Refused) { "empty save id was undone" }
+
             val zip = EditorService.export()
             helper.check(zip != null && Files.size(zip) > 0) { "export: $zip" }
             zip?.let(Files::deleteIfExists)
