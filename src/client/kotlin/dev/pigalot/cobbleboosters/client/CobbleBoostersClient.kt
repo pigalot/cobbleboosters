@@ -258,7 +258,14 @@ object CobbleBoostersClient : ClientModInitializer {
             val effectName = CardDisplayRegistry.effectLine(e.effect, e.value).string
             val needs = if (levelName != null) "$setName: $levelName" else setName
             lines += if (m > 0) {
-                val strength = if (gate.scale == dev.pigalot.cobbleboosters.data.GateScale.NONE) "" else " at ${(m * 100).toInt()}%"
+                // Perks are all or nothing once on, like on the server.
+                val strength = if (gate.scale == dev.pigalot.cobbleboosters.data.GateScale.NONE ||
+                    e.isPerk
+                ) {
+                    ""
+                } else {
+                    " at ${(m * 100).toInt().coerceAtLeast(1)}%"
+                }
                 Component.literal("◆ $effectName ($needs)$strength").withStyle(ChatFormatting.GOLD)
             } else {
                 Component.literal("◇ $effectName: off until $needs").withStyle(ChatFormatting.DARK_GRAY)

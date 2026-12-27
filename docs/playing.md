@@ -67,8 +67,8 @@ In the collection, click a card to take it, and click an empty spot while holdin
 If the server or modpack has card sets, the Card Cabinet and binders with the Collection tab also have a **Sets** tab. A set is a numbered list of cards to collect, like a real card set. Sets are grouped by series on the left; pick one to see its pockets in order. An empty pocket shows its Pokémon faded; hover it to see its number and any rarity or form it needs. Some sets only take cards marked with that set: a marked card shows the set's name and number in its tooltip.
 
 Sets come in three kinds:
-- **Slotted**: click a pocket while carrying a card to put it in, and click a filled pocket to take the card back out. Shift-click a card in your inventory to put it in the set you are looking at. A card only counts while it is in the set.
-- **Locked**: the same, but a card that goes in never comes out. Putting one in takes two clicks, to make sure.
+- **Slotted**: click a pocket while carrying a card to put it in (if it doesn't fit that pocket, it goes in another one it fits), and click a filled pocket to take the card back out. Shift-click a card in your inventory to put it in the set you are looking at. A card only counts while it is in the set.
+- **Locked**: a card that goes in never comes out. Click the pocket twice to put a card in (the first click only marks it), and press **Fill from collection** twice too. Shift-click doesn't put cards into a locked set.
 - **Owned**: nothing goes in. A pocket fills the first time you have a fitting card, and stays filled. The coloured bar under it shows the best rarity you have had.
 
 **Fill from collection** puts every fitting card from your inventory and personal collection into the set.

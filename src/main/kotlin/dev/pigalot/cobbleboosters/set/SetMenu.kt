@@ -117,7 +117,7 @@ data class SetProgressPayload(val json: String) : CustomPacketPayload {
 
 /** The Sets tab of the binder and Card Cabinet, server side: actions and what the client is sent. */
 object SetMenu {
-    private val lastAction = HashMap<UUID, Int>()
+    private val lastAction = HashMap<Pair<UUID, Int>, Int>()
 
     fun register() {
         PayloadTypeRegistry.playC2S().register(SetActionPayload.TYPE, SetActionPayload.STREAM_CODEC)
@@ -126,7 +126,7 @@ object SetMenu {
         ServerPlayNetworking.registerGlobalReceiver(SetActionPayload.TYPE) { payload, context ->
             context.server().execute { handle(context.player(), payload) }
         }
-        ServerPlayConnectionEvents.DISCONNECT.register { handler, _ -> lastAction.remove(handler.player.uuid) }
+        ServerPlayConnectionEvents.DISCONNECT.register { handler, _ -> lastAction.keys.removeIf { it.first == handler.player.uuid } }
         SetService.onChanged = {
             sendProgress(it)
             refresh(it)
@@ -140,12 +140,25 @@ object SetMenu {
     fun handle(player: ServerPlayer, payload: SetActionPayload) {
         val menu = player.containerMenu as? BinderMenu ?: return
         if (!offered(menu) || !player.isAlive || !menu.stillValid(player)) return
+        // A set removed on reload can still give back its cards.
+        if (payload.action == SetActionPayload.TAKE && SetRegistry.get(payload.set) == null) {
+            val card = SetService.take(player, payload.set, payload.slot) ?: return
+            if (menu.carried.isEmpty) menu.setCarried(card) else player.giveOrDrop(card)
+            menu.broadcastChanges()
+            return
+        }
         val set = SetRegistry.get(payload.set) ?: return
+        SetService.batch(player) { act(player, menu, set, payload) }
+    }
+
+    private fun act(player: ServerPlayer, menu: BinderMenu, set: ResolvedSet, payload: SetActionPayload) {
         // FILL walks the whole collection: twice a second at most.
-        if (payload.action == SetActionPayload.FILL) {
+        if (payload.action == SetActionPayload.FILL || payload.action == SetActionPayload.VIEW) {
             val now = player.server.tickCount
-            if (now - (lastAction[player.uuid] ?: Int.MIN_VALUE / 2) < 10) return
-            lastAction[player.uuid] = now
+            val gap = if (payload.action == SetActionPayload.FILL) 10 else 2
+            val key = player.uuid to payload.action
+            if (now - (lastAction[key] ?: Int.MIN_VALUE / 2) < gap) return
+            lastAction[key] = now
         }
         when (payload.action) {
             SetActionPayload.VIEW -> {
@@ -156,7 +169,9 @@ object SetMenu {
                 val carried = menu.carried
                 if (carried.isEmpty) return
                 if (set.def.mode == SetMode.LOCKED && !payload.confirm) return
-                val placed = SetService.placeAt(player, carried, set, payload.slot) || SetService.place(player, carried, set.id) != null
+                // A locked set only takes the card in the pocket the player confirmed.
+                val placed = SetService.placeAt(player, carried, set, payload.slot) ||
+                    (set.def.mode != SetMode.LOCKED && SetService.place(player, carried, set.id) != null)
                 if (!placed) {
                     player.displayClientMessage(Component.translatable("message.cobbleboosters.set_no_fit").withStyle(ChatFormatting.RED), true)
                 }
@@ -221,13 +236,20 @@ object SetMenu {
         val menu = player.containerMenu as? BinderMenu ?: return
         if (menu.tab != BinderMenu.Tab.SETS) return
         val set = SetRegistry.get(menu.viewedSet) ?: SetRegistry.sets.values.firstOrNull() ?: return
+        menu.viewedSet = set.id
         send(player, set)
     }
 
     fun send(player: ServerPlayer, set: ResolvedSet) {
         if (!ServerPlayNetworking.canSend(player, SetViewPayload.TYPE)) return
         val p = SetStore.get(player.server).peek(player.uuid)
-        val pockets = if (set.def.mode == SetMode.OWNED) emptyMap() else p?.pockets?.get(set.id).orEmpty().filterKeys { it in set.slots.indices }
+        val pockets = if (set.def.mode ==
+            SetMode.OWNED
+        ) {
+            emptyMap()
+        } else {
+            p?.pockets?.get(set.id).orEmpty().filterKeys { it in set.slots.indices }.mapValues { it.value.copy() }
+        }
         val owned = if (set.def.mode == SetMode.OWNED) {
             p?.owned?.get(set.id).orEmpty().mapNotNull { (k, r) -> set.indexOfKey[k]?.let { it to r } }.toMap()
         } else {

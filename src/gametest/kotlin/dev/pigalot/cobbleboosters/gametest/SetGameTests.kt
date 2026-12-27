@@ -262,4 +262,22 @@ class SetGameTests : FabricGameTest {
         helper.check(!player.inventory.getItem(9).isEmpty && fill(player, locked).count == 0) { "shift-click locked a card in" }
         helper.succeed()
     }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun shiftClickingTheCardThatReachesALevelKeepsTheReward(helper: GameTestHelper) {
+        val player = helper.player()
+        val menu = openBinder(player)
+        menu.clickMenuButton(player, dev.pigalot.cobbleboosters.binder.BinderMenu.BUTTON_TAB_SETS)
+        menu.viewedSet = slotted
+        SetService.place(player, card("squirtle"), slotted)
+        // A full inventory but for the card's own slot: the level reward can only go where the card was.
+        for (i in 1 until 36) player.inventory.setItem(i, ItemStack(net.minecraft.world.item.Items.STONE, 64))
+        player.inventory.setItem(9, card("wartortle"))
+        val index = menu.slots.indexOfFirst { it.container == player.inventory && it.containerSlot == 9 }
+        menu.quickMoveStack(player, index)
+        val left = player.inventory.getItem(9)
+        helper.check(fill(player, slotted).count == 2) { "card wasn't placed" }
+        helper.check(left.item is dev.pigalot.cobbleboosters.booster.BoosterPackItem) { "the level reward was lost: slot 9 holds $left" }
+        helper.succeed()
+    }
 }

@@ -828,6 +828,11 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
     override fun renderScaled(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         search.visible = tab == BinderMenu.Tab.COLLECTION
         if (!search.visible) search.isFocused = false
+        // Sets gone on a reload: back to a tab that still exists.
+        if (tab == BinderMenu.Tab.SETS && !hasSets) {
+            press(if (hasCollection) BinderMenu.BUTTON_TAB_COLLECTION else BinderMenu.BUTTON_TAB_BINDER)
+            return
+        }
         if (tab == BinderMenu.Tab.SETS) return renderSets(g, mouseX, mouseY)
         if (tab != BinderMenu.Tab.COLLECTION) return
         if (data.cabinet) {
@@ -1037,6 +1042,19 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
     /** A pocket waiting for a second click to lock a card in for good (-2: the Fill button), else -1. */
     private var pendingLock = -1
 
+    /** The card and set [pendingLock] was armed for: a different carried card or set needs a fresh first click. */
+    private var lockArmed: Pair<ItemStack, ResourceLocation?>? = null
+
+    private fun lockStillArmed(set: ResolvedSet): Boolean {
+        val armed = lockArmed ?: return false
+        return armed.second == set.id && ItemStack.isSameItemSameComponents(armed.first, menu.carried)
+    }
+
+    private fun armLock(i: Int, set: ResolvedSet) {
+        pendingLock = i
+        lockArmed = menu.carried.copy() to set.id
+    }
+
     private fun viewSet(id: ResourceLocation) {
         if (ClientSets.selected != id) ClientSets.page = 0
         ClientSets.selected = id
@@ -1238,16 +1256,20 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         g.pose().translate(0f, 0f, 50f)
         com.mojang.blaze3d.systems.RenderSystem.enableBlend()
         com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1f, 1f, 1f, alpha)
-        // Flipped by its texture coordinates (render-target images are upside down), not a negative scale.
-        ModelArtBaker.art(species)?.let { art ->
-            val aspect = CardStyle.art.w / CardStyle.art.h
-            val dw = minOf(w.toFloat(), h * aspect).toInt().coerceAtLeast(1)
-            val dh = (dw / aspect).toInt().coerceAtLeast(1)
-            g.blit(art, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh, 0f, 1f, 1, -1, 1, 1)
+        try {
+            // Flipped by its texture coordinates (render-target images are upside down), not a negative scale.
+            ModelArtBaker.art(species)?.let { art ->
+                val aspect = CardStyle.art.w / CardStyle.art.h
+                val dw = minOf(w.toFloat(), h * aspect).toInt().coerceAtLeast(1)
+                val dh = (dw / aspect).toInt().coerceAtLeast(1)
+                g.blit(art, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh, 0f, 1f, 1, -1, 1, 1)
+            }
+            g.flush()
+        } finally {
+            com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1f, 1f, 1f, 1f)
+            com.mojang.blaze3d.systems.RenderSystem.disableBlend()
+            g.pose().popPose()
         }
-        g.flush()
-        com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1f, 1f, 1f, 1f)
-        g.pose().popPose()
     }
 
     /** The tooltip for a pocket: the card in it, or what it takes. */
@@ -1256,7 +1278,7 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         val i = pocketAt(x.toDouble(), y.toDouble()) ?: return false
         val view = viewOf(set)
         val stack = view?.pockets?.get(i)
-        if (stack != null && menu.carried.isEmpty) {
+        if (stack != null) {
             val tip = getTooltipFromContainerItem(stack).toMutableList()
             if (set.def.mode == SetMode.SLOTTED) tip += Component.literal("Click to take it out").withStyle(ChatFormatting.DARK_GRAY)
             g.renderComponentTooltip(font, tip, mouseX, mouseY)
@@ -1286,7 +1308,11 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         if (!menu.carried.isEmpty) {
             tip += when {
                 set.def.mode == SetMode.OWNED -> Component.literal("Owned sets fill by themselves").withStyle(ChatFormatting.DARK_GRAY)
-                set.def.mode == SetMode.LOCKED && pendingLock == i -> Component.literal("Click again: it can never come out").withStyle(ChatFormatting.RED)
+                set.def.mode == SetMode.LOCKED &&
+                    pendingLock == i &&
+                    lockStillArmed(
+                        set
+                    ) -> Component.literal("Click again: it can never come out").withStyle(ChatFormatting.RED)
                 set.def.mode == SetMode.LOCKED -> Component.literal("Click to lock the card in").withStyle(ChatFormatting.GOLD)
                 else -> Component.literal("Click to put the card in").withStyle(ChatFormatting.DARK_GRAY)
             }
@@ -1307,8 +1333,8 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
             prevPage.has(mx, my) -> ClientSets.page = maxOf(0, ClientSets.page - 1)
             nextPage.has(mx, my) -> ClientSets.page = minOf(setPages() - 1, ClientSets.page + 1)
             cornerButton.has(mx, my) && set.def.mode != SetMode.OWNED -> {
-                if (set.def.mode == SetMode.LOCKED && pendingLock != -2) {
-                    pendingLock = -2
+                if (set.def.mode == SetMode.LOCKED && (pendingLock != -2 || lockArmed?.second != set.id)) {
+                    armLock(-2, set)
                 } else {
                     ClientPlayNetworking.send(SetActionPayload(SetActionPayload.FILL, set.id, -1, true))
                     pendingLock = -1
@@ -1320,8 +1346,8 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
                 val filled = viewOf(set)?.pockets?.containsKey(i) == true
                 when {
                     !menu.carried.isEmpty && !filled && set.def.mode != SetMode.OWNED -> {
-                        if (set.def.mode == SetMode.LOCKED && pendingLock != i) {
-                            pendingLock = i
+                        if (set.def.mode == SetMode.LOCKED && (pendingLock != i || !lockStillArmed(set))) {
+                            armLock(i, set)
                         } else {
                             ClientPlayNetworking.send(SetActionPayload(SetActionPayload.PLACE_CARRIED, set.id, i, true))
                             pendingLock = -1

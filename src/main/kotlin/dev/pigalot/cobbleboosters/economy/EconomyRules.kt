@@ -48,14 +48,24 @@ class EconomyRules(val economy: EconomyData, val data: CardDataSet, val roller: 
      * Whether a card marked with [set] would still fit one of its slots at [rarity] (so merging or upgrading doesn't
      * leave a marked card that no slot takes). True for unmarked cards and for cards that already fit none.
      */
-    fun setTakes(info: SpeciesInfo, species: ResourceLocation, form: String?, set: ResourceLocation?, rarity: ResourceLocation): Boolean {
+    fun setTakes(
+        info: SpeciesInfo,
+        species: ResourceLocation,
+        form: String?,
+        set: ResourceLocation?,
+        from: ResourceLocation,
+        rarity: ResourceLocation
+    ): Boolean {
         val def = set?.let { data.sets[it] } ?: return true
-        fun formFits(f: String?) = f == "any" || f == form
-        val listed = def.slots.filter { it.species == species && formFits(it.form) }
-        if (listed.isNotEmpty()) return listed.any { it.rarities == null || rarity in it.rarities }
-        val fill = def.fill ?: return true
-        if (!fill.test(info)) return true
-        return def.fillRarities == null || rarity in def.fillRarities
+
+        // Same as the resolved set: listed species get only their listed slots; `fill` adds base-form slots for the rest.
+        fun fitsAt(r: ResourceLocation): Boolean {
+            val listed = def.slots.filter { it.species == species }
+            if (listed.isNotEmpty()) return listed.any { (it.form == "any" || it.form == form) && (it.rarities == null || r in it.rarities) }
+            val fill = def.fill ?: return false
+            return form == null && fill.test(info) && (def.fillRarities == null || r in def.fillRarities)
+        }
+        return !fitsAt(from) || fitsAt(rarity)
     }
 
     // ---- merge -----------------------------------------------------------------------------------------------------
@@ -94,7 +104,7 @@ class EconomyRules(val economy: EconomyData, val data: CardDataSet, val roller: 
         val form = first.form
         // The merged card keeps a set mark all its copies share.
         val set = cards.map { it.card.set }.distinct().singleOrNull()
-        if (!setTakes(species, first.species, form, set, to.id)) return Outcome.Fail("set_rarity")
+        if (!setTakes(species, first.species, form, set, first.rarity, to.id)) return Outcome.Fail("set_rarity")
         val pools = species.withForm(form)
         val effects = when (economy.mergeKeep) {
             MergeKeep.REROLL -> roller.rollEffects(pools, to, random, set)
@@ -248,7 +258,7 @@ class EconomyRules(val economy: EconomyData, val data: CardDataSet, val roller: 
                 rarityOrder(meta.maxRarity)?.let { max -> if (to.order > max) to = data.raritiesById.getValue(meta.maxRarity!!) }
                 if (to.order <= from.order) return Outcome.Fail("meta.too_high")
                 if (!allows(species, to.id)) return Outcome.Fail("species_rarity")
-                if (!setTakes(species, c.species, c.form, c.set, to.id)) return Outcome.Fail("set_rarity")
+                if (!setTakes(species, c.species, c.form, c.set, c.rarity, to.id)) return Outcome.Fail("set_rarity")
                 Outcome.Ok(PokemonCard(c.copy(rarity = to.id, effects = roller.rescale(species.withForm(c.form), c.effects, from, to, random, c.set)), s))
             }
             "foil" -> {

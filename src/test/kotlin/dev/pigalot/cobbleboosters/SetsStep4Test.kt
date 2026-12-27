@@ -56,6 +56,14 @@ class SetsStep4Test {
     }
 
     @Test
+    fun `a marked card that fits no slot already can still be upgraded`() {
+        val pika = parseId("cobblemon:pikachu")
+        assertEquals(false, rules.setTakes(pikachu, pika, null, parseId("s"), parseId("common"), parseId("uncommon")))
+        assertTrue(rules.setTakes(pikachu, pika, null, parseId("s"), parseId("uncommon"), parseId("uncommon")), "already fits none")
+        assertTrue(rules.setTakes(pikachu, pika, null, null, parseId("common"), parseId("uncommon")), "unmarked")
+    }
+
+    @Test
     fun `gates go to clients and come back the same`() {
         val (effects, _) = SetRegistry.gatesFromJson(SetRegistry.gatesJson(data).toString())
         assertEquals(data.effects.getValue(parseId("exp")).setGate, effects[parseId("exp")])

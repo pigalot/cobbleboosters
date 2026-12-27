@@ -313,10 +313,28 @@ class BinderMenu private constructor(
                 if (player !is ServerPlayer) return ItemStack.EMPTY
                 val set = SetRegistry.get(viewedSet)
                 if (set?.def?.mode == SetMode.LOCKED) return ItemStack.EMPTY
-                val before = stack.count
-                while (!stack.isEmpty && SetService.place(player, stack, set?.id) != null) continue
-                if (stack.count == before) return ItemStack.EMPTY
-                if (stack.isEmpty) slot.setByPlayer(ItemStack.EMPTY) else slot.setChanged()
+                // One card at a time, out of the slot before it goes in: a level reward given during place() can use the
+                // freed slot and is never wiped by clearing it afterwards. A card that doesn't fit goes back.
+                var moved = 0
+                SetService.batch(player) {
+                    while (slot.hasItem() && ItemStack.isSameItemSameComponents(slot.item, stack)) {
+                        val one = slot.remove(1)
+                        if (SetService.place(player, one, set?.id) != null) {
+                            moved++
+                            continue
+                        }
+                        if (!slot.hasItem()) {
+                            slot.set(one)
+                        } else if (ItemStack.isSameItemSameComponents(slot.item, one)) {
+                            slot.item.grow(1)
+                        } else {
+                            player.giveOrDrop(one)
+                        }
+                        break
+                    }
+                }
+                if (moved == 0) return ItemStack.EMPTY
+                slot.setChanged()
                 // Not the original: vanilla repeats the move while it returns a stack that matches the slot.
                 return ItemStack.EMPTY
             }

@@ -193,7 +193,12 @@ object SetService {
         val pockets = p.pockets[setId] ?: return null
         val card = pockets.remove(slot) ?: return null
         if (pockets.isEmpty()) p.pockets.remove(setId)
-        if (set != null) changed(player, set) else SetStore.get(player.server).changed(p)
+        if (set != null) {
+            changed(player, set)
+        } else {
+            SetStore.get(player.server).changed(p)
+            notify(player)
+        }
         return card
     }
 
@@ -210,8 +215,10 @@ object SetService {
      */
     fun fillFrom(player: ServerPlayer, cards: MutableList<ItemStack>, setId: ResourceLocation? = null): Int {
         var moved = 0
-        for (stack in cards) {
-            while (!stack.isEmpty && place(player, stack, setId) != null) moved++
+        batch(player) {
+            for (stack in cards) {
+                while (!stack.isEmpty && place(player, stack, setId) != null) moved++
+            }
         }
         cards.removeIf { it.isEmpty }
         return moved
@@ -224,6 +231,10 @@ object SetService {
         if (stacks.isEmpty()) return
         val owned = SetRegistry.owned
         if (owned.isEmpty()) return
+        batch(player) { seeAll(player, stacks, owned) }
+    }
+
+    private fun seeAll(player: ServerPlayer, stacks: List<ItemStack>, owned: List<ResolvedSet>) {
         val p = store(player)
         val data = CardDataManager.data
         for (set in owned) {
@@ -258,7 +269,26 @@ object SetService {
         val p = store.of(player.uuid)
         store.changed(p)
         checkLevels(player, set, p)
-        onChanged(player)
+        notify(player)
+    }
+
+    /** Players inside [batch], and those of them with a change to send when it ends. */
+    private val batching = HashSet<java.util.UUID>()
+    private val pending = HashSet<java.util.UUID>()
+
+    private fun notify(player: ServerPlayer) {
+        if (player.uuid in batching) pending += player.uuid else onChanged(player)
+    }
+
+    /** Runs [block] (many cards at once) telling the client once at the end, not once per card. */
+    fun <T> batch(player: ServerPlayer, block: () -> T): T {
+        if (!batching.add(player.uuid)) return block()
+        try {
+            return block()
+        } finally {
+            batching -= player.uuid
+            if (pending.remove(player.uuid)) onChanged(player)
+        }
     }
 
     /** Gives the reward of every level of [set] [player] reaches for the first time. */
@@ -362,6 +392,15 @@ object SetService {
      * set it fits, or goes back to the player. Levels newly reached (a set made easier) give their rewards.
      */
     fun reconcile(player: ServerPlayer) {
+        // The client hears about it however this ends (a bad set shouldn't leave its effects showing as off).
+        try {
+            batch(player) { reconcileNow(player) }
+        } finally {
+            onChanged(player)
+        }
+    }
+
+    private fun reconcileNow(player: ServerPlayer) {
         val store = SetStore.get(player.server)
         val p = store.of(player.uuid)
         var touched = false
@@ -396,6 +435,5 @@ object SetService {
         // New `owned` sets or slots fill from what the player has now.
         dev.pigalot.cobbleboosters.progress.CardDex.seeForSets(player)
         SetRegistry.sets.values.forEach { checkLevels(player, it, p) }
-        onChanged(player)
     }
 }
