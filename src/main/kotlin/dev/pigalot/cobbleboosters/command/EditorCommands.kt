@@ -75,7 +75,7 @@ object EditorCommands {
                                 .then(literal("force").executes { undo(it, StringArgumentType.getString(it, "save"), true) }),
                         ),
                 )
-                .then(literal("export").executes(::export))
+                .then(literal("export").executes { export(it, false) }.then(literal("folder").executes { export(it, true) }))
                 .then(
                     literal("retire").then(
                         argument("kind", StringArgumentType.word()).suggests { _, b -> SharedSuggestionProvider.suggest(RETIRE.keys, b) }.then(
@@ -239,8 +239,8 @@ object EditorCommands {
         return report(ctx, EditorService.undo(ctx.source.textName, batch, force))
     }
 
-    private fun export(ctx: CommandContext<CommandSourceStack>): Int {
-        val path = EditorService.export()
+    private fun export(ctx: CommandContext<CommandSourceStack>, folder: Boolean): Int {
+        val path = EditorService.export(folder)
         if (path == null) {
             ctx.source.sendFailure(Component.translatable("commands.cobbleboosters.editor.export_empty"))
             return 0

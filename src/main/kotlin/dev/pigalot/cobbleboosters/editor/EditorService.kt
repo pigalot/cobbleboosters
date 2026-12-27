@@ -322,23 +322,41 @@ object EditorService {
     // ---- export -------------------------------------------------------------------------------------------------------
 
     /** Writes the layer as a datapack zip in `<world>/cobbleboosters/editor_exports/`; returns its path, or null if empty. */
-    fun export(): Path? {
+    /** Exports the layer as a datapack: a zip, or with [folder] a plain datapack folder. Null if there is nothing to export. */
+    fun export(folder: Boolean = false): Path? {
         val server = server ?: return null
         val files = EditorLayer.files
         if (files.isEmpty()) return null
         val dir = EditorLayer.dir(server).resolveSibling("editor_exports")
         Files.createDirectories(dir)
-        val zip = dir.resolve("cobbleboosters-editor-${LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS"))}.zip")
+        val name = "cobbleboosters-editor-${LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS"))}"
+        val mcmeta = """{"pack": {"pack_format": 48, "description": "CobbleBoosters data editor export"}}"""
+        val entries = files.toSortedMap().flatMap { (f, map) ->
+            map.toSortedMap(compareBy { it.toString() }).map { (id, json) ->
+                "data/${id.namespace}/${CobbleBoosters.MOD_ID}/$f/${id.path}.json" to
+                    EditorLayer.pretty(json)
+            }
+        }
+        if (folder) {
+            val out = dir.resolve(name)
+            Files.createDirectories(out)
+            Files.writeString(out.resolve("pack.mcmeta"), mcmeta)
+            for ((path, text) in entries) {
+                val file = out.resolve(path)
+                Files.createDirectories(file.parent)
+                Files.writeString(file, text)
+            }
+            return out
+        }
+        val zip = dir.resolve("$name.zip")
         ZipOutputStream(Files.newOutputStream(zip)).use { out ->
             out.putNextEntry(ZipEntry("pack.mcmeta"))
-            out.write("""{"pack": {"pack_format": 48, "description": "CobbleBoosters data editor export"}}""".toByteArray())
+            out.write(mcmeta.toByteArray())
             out.closeEntry()
-            for ((folder, map) in files.toSortedMap()) {
-                for ((id, json) in map.toSortedMap(compareBy { it.toString() })) {
-                    out.putNextEntry(ZipEntry("data/${id.namespace}/${CobbleBoosters.MOD_ID}/$folder/${id.path}.json"))
-                    out.write(EditorLayer.pretty(json).toByteArray())
-                    out.closeEntry()
-                }
+            for ((path, text) in entries) {
+                out.putNextEntry(ZipEntry(path))
+                out.write(text.toByteArray())
+                out.closeEntry()
             }
         }
         return zip

@@ -197,7 +197,7 @@ object EditorNet {
 
     /** The commands the Tools panel can run (after `cobbleboosters `). */
     private val TOOLS = listOf(
-        "find ", "cards refresh", "test_booster ", "reroll effect ", "pools ", "sets ", "editor retire ", "give ",
+        "find ", "cards refresh", "editor export", "test_booster ", "reroll effect ", "pools ", "sets ", "editor retire ", "give ",
         "booster ", "trainer ", "item_card ", "meta ", "addon ",
     )
 

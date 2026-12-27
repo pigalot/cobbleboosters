@@ -203,7 +203,7 @@ Every action is checked on the server against `editor.permission_level`; the scr
 | `/cobbleboosters editor clear <folder> <id>`, `clear all` | Back to the datapack version (removes the edit). |
 | `/cobbleboosters editor history [count]` | The latest changes, each with its save id. |
 | `/cobbleboosters editor undo [save] [force]` | Undoes a save by its id (default: the newest one not undone yet). |
-| `/cobbleboosters editor export` | Exports the edits as a datapack zip. |
+| `/cobbleboosters editor export [folder]` | Exports the edits as a datapack zip, or with `folder` as a plain datapack folder. |
 | `/cobbleboosters editor retire effect\|card\|booster <old> <new>\|none confirm` | Retires an id that's no longer in the data (disable it first) in one step: writes the remap (`<new>`, or `none` to take an effect off; cards and boosters need a replacement) to the `cobbleboosters:editor_retired` remap file in the editor layer, and updates every reachable card at once. Without `confirm` it only says how many reachable cards would change: Undo brings back the remap file, not the cards. |
 | `/cobbleboosters find effect\|card\|set <id>` | Counts reachable cards (as above) with an effect, of a species or hand-made card, or marked with a set. Check the reach of a change before making it. |
 | `/cobbleboosters cards refresh` | Updates every reachable card to the current data (values, remaps) now, instead of when it next loads. |

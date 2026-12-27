@@ -82,6 +82,16 @@ class EditorGameTests : FabricGameTest {
             val zip = EditorService.export()
             helper.check(zip != null && Files.size(zip) > 0) { "export: $zip" }
             zip?.let(Files::deleteIfExists)
+            // As a folder: the entry's file in datapack layout, and pack.mcmeta.
+            val dir = EditorService.export(folder = true)
+            try {
+                helper.check(dir != null && Files.exists(dir.resolve("pack.mcmeta"))) { "folder export: $dir" }
+                helper.check(dir != null && Files.exists(dir.resolve("data/cbtest/cobbleboosters/$folder/${id.path}.json"))) {
+                    "folder export missing the entry"
+                }
+            } finally {
+                dir?.let { d -> Files.walk(d).sorted(Comparator.reverseOrder()).forEach(Files::delete) }
+            }
         } finally {
             EditorService.save("tester", "clear", folder, id, null)
         }
@@ -104,6 +114,7 @@ class EditorGameTests : FabricGameTest {
             "cobbleboosters editor history 5",
             "cobbleboosters editor undo abc force",
             "cobbleboosters editor export",
+            "cobbleboosters editor export folder",
             "cobbleboosters find effect cobbleboosters:experience",
             "cobbleboosters cards refresh",
             "cobbleboosters test_booster cobbleboosters:standard 10",
