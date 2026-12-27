@@ -314,6 +314,9 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         layout = EditorLayout.of(width, height, hasPreview(), dockFolded)
         if (layout.dock && (view == View.TOOLS || view == View.HISTORY)) view = if (formMode) View.FORM else View.JSON
         hits.clear()
+        // A new size: dropdowns hang off buttons that moved, so close them; popups stay.
+        if (width to height != placedSize && (overlay is EntryDropdown || overlay is FolderDropdown)) overlay = null
+        placedSize = width to height
         overlay?.place(width, height)
 
         // Left column.
@@ -443,6 +446,9 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
     /** Under 640 wide: the preview pinned in place of the entry list. */
     private var previewPinned = false
 
+    /** The size init last laid out for. */
+    private var placedSize = 0 to 0
+
     private val tabButtons = mutableListOf<Pair<Button, View>>()
     private val toolsWidgets = mutableListOf<AbstractWidget>()
     private val historyWidgets = mutableListOf<AbstractWidget>()
@@ -468,9 +474,11 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         var px = r.x
         var py = r.y + 22
         fun fill(command: String) {
-            tb.value = command.replace("<id>", ClientEditor.id ?: "<id>")
+            // The box as it is at the pick (a relayout may have replaced it).
+            val box = toolBox ?: return
+            box.value = command.replace("<id>", ClientEditor.id ?: "<id>")
             // Enter then runs it, instead of pressing the preset again.
-            setFocused(tb)
+            setFocused(box)
         }
         val allLabel = Component.translatable("screen.cobbleboosters.editor.tools.all")
         val allW = font.width(allLabel) + 10
@@ -486,7 +494,7 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         // Every preset, by folder, as a dropdown.
         val allX = r.right - allW
         toolsWidgets += addRenderableWidget(
-            Button.builder(allLabel) { openAllPresets(allX, py + 20, ::fill) }.bounds(allX, py, allW, 20).build(),
+            Button.builder(allLabel) { openAllPresets(allX, allW, py + 20, ::fill) }.bounds(allX, py, allW, 20).build(),
         )
         toolTop = py + 24
     }
@@ -497,15 +505,18 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
     private fun presets(): List<Pair<String, String>> = FOLDER_PRESETS[ClientEditor.folder] ?: COMMON_PRESETS
 
     /** All ▾: every preset under its folder; picking one fills the box. */
-    private fun openAllPresets(ax: Int, ay: Int, fill: (String) -> Unit) {
+    private fun openAllPresets(ax: Int, aw: Int, ay: Int, fill: (String) -> Unit) {
         val groups = FOLDER_PRESETS.map { (folder, list) -> Component.literal(folder) to list.map { it.second } } +
             listOf(Component.translatable("screen.cobbleboosters.editor.tools.common") to COMMON_PRESETS.map { it.second })
         val w = (groups.flatMap { it.second }.maxOf { font.width(it) } + 20).coerceAtMost(width - 8)
-        open(FolderDropdown(font, (ax + 60 - w).coerceAtLeast(4), ay, w, groups, "") { fill(it) })
+        open(FolderDropdown(font, (ax + aw - w).coerceIn(4, (width - 4 - w).coerceAtLeast(4)), ay, w, groups, "") { fill(it) })
     }
 
     /** Commands run from Tools, newest last; Up and Down in the box walk them. */
     private var toolHistoryAt = -1
+
+    /** What was typed before Up went into the history; Down past the newest brings it back. */
+    private var toolDraftBeforeHistory = ""
 
     /** Where [panel] shows now (its content, under a section's strip), or null when it isn't in view. */
     private fun panelRect(panel: EditorLayout.Panel): EditorLayout.Rect? {
@@ -627,6 +638,8 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         TOOL_HISTORY += cmd
         while (TOOL_HISTORY.size > 10) TOOL_HISTORY.removeAt(0)
         toolHistoryAt = -1
+        // Shown until the reply comes; it ends the dry-run state, so Run with confirm can't be pressed twice.
+        ClientEditor.toolLines = listOf("> $cmd")
         ClientEditor.send("tool", body = cmd)
     }
 
@@ -756,6 +769,7 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
     }
 
     private fun setFolder(f: String) {
+        previewPinned = false
         val e = ClientEditor
         e.folder = f
         e.entries = emptyList()
@@ -930,10 +944,12 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         }
         if (tb != null && tb.isFocused && (keyCode == 265 || keyCode == 264) && TOOL_HISTORY.isNotEmpty()) {
             // Up: older; Down: newer, then an empty box.
+            if (keyCode == 264 && toolHistoryAt < 0) return true
+            if (toolHistoryAt < 0) toolDraftBeforeHistory = tb.value
             val at = if (toolHistoryAt < 0) TOOL_HISTORY.size else toolHistoryAt
             val next = if (keyCode == 265) (at - 1).coerceAtLeast(0) else at + 1
             toolHistoryAt = if (next >= TOOL_HISTORY.size) -1 else next
-            tb.value = if (toolHistoryAt < 0) "" else TOOL_HISTORY[toolHistoryAt]
+            tb.value = if (toolHistoryAt < 0) toolDraftBeforeHistory else TOOL_HISTORY[toolHistoryAt]
             return true
         }
         val handled = super.keyPressed(keyCode, scanCode, modifiers)
@@ -1138,9 +1154,10 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         // Under 640 wide the preview is an icon in the tab row; hover for the card.
         previewIcon()?.let { (px, py) ->
             g.renderItem(e.preview, px, py)
-            if (previewPinned) g.fill(px - 1, py + 16, px + 17, py + 17, 0xFFFFFFFF.toInt())
+            val pinned = previewPinned && !layout.narrow
+            if (pinned) g.fill(px - 1, py + 16, px + 17, py + 17, 0xFFFFFFFF.toInt())
             val over = mx >= px && mx < px + 16 && my >= py && my < py + 16
-            if (over && !previewPinned) g.renderTooltip(font, e.preview, mx, my)
+            if (over && !pinned) g.renderTooltip(font, e.preview, mx, my)
             // Click pins it in place of the list (not narrow: there is no list); again to bring the list back.
             if (!layout.narrow) hits += EditorLayout.Rect(px, py, 16, 16) to { previewPinned = !previewPinned }
         }

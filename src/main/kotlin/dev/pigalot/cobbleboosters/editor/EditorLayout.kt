@@ -193,7 +193,8 @@ data class EditorLayout(
                 form = Rect(MARGIN, 48, inner, (h - 88).coerceAtLeast(40)),
                 status = Rect(MARGIN, h - 36, inner, 12),
                 actions = Rect(MARGIN, h - 22, inner - newDupW - 4, 20),
-                formTall = Rect(MARGIN, 48, inner, h - 48 - MARGIN),
+                // Above the bottom row: New and Duplicate stay there in Tools and History.
+                formTall = Rect(MARGIN, 48, inner, h - 48 - 26),
                 sections = emptyList(),
                 dock = false,
                 dockPossible = false,

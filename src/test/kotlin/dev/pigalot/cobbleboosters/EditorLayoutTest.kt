@@ -26,6 +26,8 @@ class EditorLayoutTest {
                             listOf(l.folder, l.search, l.list, l.newDup, l.tabs, l.entryLine, l.form, l.status, l.actions)
                         }
                         ) + l.sections.map { it.rect }
+                    // Tools and History (the tall form) mustn't run under New and Duplicate.
+                    assertFalse(l.formTall.overlaps(l.newDup), "$w×$h formTall ${l.formTall} overlaps newDup ${l.newDup}")
                     for (r in rects) {
                         assertTrue(r.x >= 0 && r.y >= 0 && r.right <= w && r.bottom <= h && r.w > 0 && r.h > 0, "$w×$h $r off screen")
                     }

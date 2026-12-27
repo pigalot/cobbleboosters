@@ -488,7 +488,11 @@ class EntryDropdown(
         input.value = old
         input.setResponder {
             onQuery(it)
+            // A new query: start from the top, at its first entry.
+            scroll = 0
+            selected = -1
             refresh()
+            keepInView()
         }
         widgets += input
         focus(input)
@@ -506,6 +510,8 @@ class EntryDropdown(
     private fun visibleRows() = ((h - 22) / rowH).coerceAtLeast(1)
 
     override fun draw(g: GuiGraphics, mouseX: Int, mouseY: Int) {
+        // The list may have arrived (or marks changed after a save) since it opened.
+        refresh()
         for ((n, row) in rows.drop(scroll).take(visibleRows()).withIndex()) {
             val ry = y + 20 + n * rowH
             val i = n + scroll
