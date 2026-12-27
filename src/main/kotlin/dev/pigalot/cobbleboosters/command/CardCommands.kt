@@ -250,7 +250,7 @@ object CardCommands {
 
     private fun listSets(ctx: CommandContext<CommandSourceStack>): Int {
         val player = EntityArgument.getPlayer(ctx, "target")
-        val sets = dev.pigalot.cobbleboosters.set.SetRegistry.sets.values
+        val sets = dev.pigalot.cobbleboosters.set.SetRegistry.sets.values.sortedWith(compareBy({ it.def.series ?: "" }, { it.id.toString() }))
         if (sets.isEmpty()) {
             ctx.source.sendSuccess({ Component.translatable("commands.cobbleboosters.sets.none") }, false)
             return 0
