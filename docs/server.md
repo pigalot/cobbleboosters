@@ -121,6 +121,10 @@ A limit on how many different effects a binder gives at once. Off with `max: 0` 
 
 Curses always count and never take a place. A player can switch an effect off by clicking it in the binder's effect list, which frees its place for a waiting one, and switch it back on while there is room.
 
+### `editor`
+
+- `permission_level` (default 2): the permission level needed for the data editor and the admin tools below. The commands also always need level 2.
+
 ### `item_cards`
 
 - `pvp`: whether item card battle effects apply in player-vs-player battles. Off by default.
@@ -162,6 +166,33 @@ All commands need permission level 2. Names without a namespace mean `cobbleboos
 | `/cobbleboosters pools <species>` | What a species' cards can roll at each rarity. Use it to check data edits. |
 | `/cobbleboosters sets <player>` | A player's progress in every card set: cards in it out of its size, and the levels reached. |
 | `/cobbleboosters sets reset <players> [set]` | Clears a player's progress in one set, or in all of them: cards in its pockets (locked ones too) go back to the player, and owned slots and reached levels are forgotten, so level rewards are given again when reached again. An `owned` set fills again at once from the cards the player still has, and gives those rewards again straight away. The set can be one no longer in the data, to give back the cards still kept for it (`sets <player>` lists them). |
+
+## Data editor
+
+CobbleBoosters' data can be changed in game, live, without `/reload` or a restart. An edit is checked by the same code that loads datapacks, so an edit the loader would reject (an unknown effect, a bad field) is refused with the loader's error and nothing changes.
+
+- **Where edits go.** Each edited entry is saved as a JSON file in `<world>/cobbleboosters/editor/<namespace>/<folder>/<name>.json`, in the same layout and format as a datapack's `data/<namespace>/cobbleboosters/`. These files go on top of the datapacks every time card data loads, so they survive restarts and `/reload`. A file replaces the datapack entry with the same id, and `"disabled": true` switches an entry off.
+- **Going live.** Saving rebuilds only CobbleBoosters' data, with the edits included, and sends it to every player. Effect totals, tooltips, boosters and sets follow at once. Cards players are carrying, have in ender chests, worn binders, collections and set pockets are updated to the new values; other cards update when they next load.
+- **Two admins on one entry.** The editor screen sends a fingerprint of what it opened. If the entry changed since then, the save is refused and names who changed it.
+- **History.** Every change is logged in `<world>/cobbleboosters/editor_history.jsonl`: who, when, what, and the file before and after. Undo puts a file back as it was before a change, as a new change.
+- **Export.** Writes the edits as a datapack zip in `<world>/cobbleboosters/editor_exports/`, ready to ship in a modpack. Install it and clear the editor layer, and the data is the same.
+
+| Command | Does |
+|---|---|
+| `/cobbleboosters editor list <folder> [filter]` | Entries in a data folder (`set`, `trainer_card`, `effect`, ...). `[edited]` marks an edited datapack entry, `[editor]` one made in the editor, `[off]` a disabled one. |
+| `/cobbleboosters editor get <folder> <id>` | The entry's JSON as it is now, and its fingerprint. |
+| `/cobbleboosters editor set <folder> <id> <json>` | Saves the whole entry. |
+| `/cobbleboosters editor disable <folder> <id>`, `enable ...` | Switches an entry off or on. |
+| `/cobbleboosters editor clear <folder> <id>`, `clear all` | Back to the datapack version (removes the edit). |
+| `/cobbleboosters editor history [count]` | The latest changes, numbered from the newest (1). |
+| `/cobbleboosters editor undo [n]` | Undoes the change `n` back (default the newest). |
+| `/cobbleboosters editor export` | Exports the edits as a datapack zip. |
+| `/cobbleboosters find effect\|card\|set <id>` | Counts reachable cards (as above) with an effect, of a species or hand-made card, or marked with a set. Check the reach of a change before making it. |
+| `/cobbleboosters cards refresh` | Updates every reachable card to the current data (values, remaps) now, instead of when it next loads. |
+| `/cobbleboosters test_booster <booster> [count]` | Opens a booster `count` times (default 100) without giving anything, and shows the cards by rarity and how many species came up. |
+| `/cobbleboosters reroll held confirm`, `reroll effect <id> confirm` | Rerolls the effects of the Pokémon card in your hand, or of every reachable card with that effect, from the current pools. Without `confirm` it only warns: players lose their rolls. |
+
+The editor changes CobbleBoosters' data only. Cobblemon species and spawns, textures, and card art (a resource pack) stay with their own tools.
 
 ## Items for loot tables, quests and shops
 

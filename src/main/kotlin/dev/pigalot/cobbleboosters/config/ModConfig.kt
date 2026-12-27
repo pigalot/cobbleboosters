@@ -43,6 +43,13 @@ class ModConfig {
 
     var effectLimit = EffectLimit()
 
+    var editor = Editor()
+
+    class Editor {
+        /** Permission level needed for the in-game data editor and its commands (2: operators). */
+        var permissionLevel = 2
+    }
+
     class EffectLimit {
         /** Most different effects that count at once from a binder (0: no limit). Curses always count, outside it. */
         var max = 0
@@ -184,6 +191,8 @@ class ModConfig {
         if (stacking.maxCards < 0) stacking.maxCards = 0.also { fix("stacking.max_cards", "is below 0") }
         if (stacking.falloff !in 0.0..1.0) stacking.falloff = 1.0.also { fix("stacking.falloff", "must be between 0 and 1") }
         if (effectLimit == null) effectLimit = defaults.effectLimit.also { fix("effect_limit", "is missing") }
+        if (editor == null) editor = defaults.editor.also { fix("editor", "is missing") }
+        if (editor.permissionLevel !in 0..4) editor.permissionLevel = 2.also { fix("editor.permission_level", "must be 0 to 4") }
         if (effectLimit.max < 0) effectLimit.max = 0.also { fix("effect_limit.max", "is below 0") }
         if (effectLimit.effects == null || effectLimit.effects.lowercase() !in setOf("player", "cobblemon", "all")) {
             effectLimit.effects = "player".also { fix("effect_limit.effects", "must be \"player\", \"cobblemon\" or \"all\"") }

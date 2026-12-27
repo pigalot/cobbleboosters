@@ -42,6 +42,9 @@ class CollectionStore : SavedData() {
 
     fun wallet(player: UUID): Wallet = wallets.getOrPut(player) { Wallet() }
 
+    /** Every stored card list, personal and team (for admin tools that look at every card). */
+    fun allLists(): List<MutableList<ItemStack>> = personal.values + team.values
+
     fun list(owner: UUID, isTeam: Boolean): MutableList<ItemStack> =
         (if (isTeam) team else personal).getOrPut(owner) { mutableListOf() }
 

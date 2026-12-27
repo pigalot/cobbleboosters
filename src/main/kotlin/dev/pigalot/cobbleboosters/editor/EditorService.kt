@@ -1,0 +1,238 @@
+package dev.pigalot.cobbleboosters.editor
+
+import com.google.gson.JsonElement
+import com.google.gson.JsonNull
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import dev.pigalot.cobbleboosters.CobbleBoosters
+import dev.pigalot.cobbleboosters.config.ModConfig
+import dev.pigalot.cobbleboosters.data.CardDataManager
+import net.minecraft.commands.CommandSourceStack
+import net.minecraft.resources.ResourceLocation
+import net.minecraft.server.MinecraftServer
+import java.nio.file.Files
+import java.nio.file.Path
+import java.security.MessageDigest
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/**
+ * The data editor's server side: saving entries to the editor layer, checked by the same code the datapack loader
+ * uses, then rebuilding CobbleBoosters' data live (no `/reload`) and sending it to every player. Every change is kept
+ * in a history with undo, and the layer can be exported as a datapack.
+ */
+object EditorService {
+    sealed interface Result {
+        data class Ok(val changedCards: Int) : Result
+
+        data class Refused(val reasons: List<String>) : Result
+    }
+
+    /** One history line: who changed what, and the layer file before and after (null: no layer file). */
+    data class Change(
+        val time: Long,
+        val who: String,
+        val action: String,
+        val folder: String,
+        val id: ResourceLocation,
+        val before: JsonElement?,
+        val after: JsonElement?,
+    ) {
+        fun toJson(): JsonObject = JsonObject().apply {
+            addProperty("time", time)
+            addProperty("who", who)
+            addProperty("action", action)
+            addProperty("folder", folder)
+            addProperty("id", id.toString())
+            add("before", before ?: JsonNull.INSTANCE)
+            add("after", after ?: JsonNull.INSTANCE)
+        }
+
+        companion object {
+            fun parse(o: JsonObject): Change? {
+                val id = ResourceLocation.tryParse(o.get("id")?.asString ?: return null) ?: return null
+                fun json(key: String) = o.get(key)?.takeUnless { it.isJsonNull }
+                return Change(
+                    o.get("time").asLong,
+                    o.get("who").asString,
+                    o.get("action").asString,
+                    o.get("folder").asString,
+                    id,
+                    json("before"),
+                    json("after")
+                )
+            }
+        }
+    }
+
+    @Volatile
+    private var server: MinecraftServer? = null
+
+    fun start(server: MinecraftServer) {
+        this.server = server
+        EditorLayer.open(server)
+    }
+
+    fun stop() {
+        server = null
+        EditorLayer.close()
+    }
+
+    /** The first data load comes before the world is open: put the layer on top once it is. */
+    fun applyLayerAtStart() {
+        if (EditorLayer.files.isEmpty()) return
+        val raw = CardDataManager.datapackRaw
+        CardDataManager.install(CardDataManager.build(raw, CardDataManager.merge(raw, EditorLayer.files), log = true))
+        CobbleBoosters.LOGGER.info("Card data editor: {} edited files applied", EditorLayer.files.values.sumOf { it.size })
+    }
+
+    fun allowed(source: CommandSourceStack): Boolean = source.hasPermission(ModConfig.current.editor.permissionLevel)
+
+    /** A short fingerprint of an entry's current JSON, so an editor can tell if it changed since it was read. */
+    fun fingerprint(json: JsonElement?): String {
+        if (json == null) return "none"
+        val digest = MessageDigest.getInstance("SHA-1").digest(json.toString().toByteArray())
+        return digest.take(6).joinToString("") { "%02x".format(it) }
+    }
+
+    /** The entry as it is now (datapacks and layer), or null. */
+    fun current(folder: String, id: ResourceLocation): JsonElement? = CardDataManager.currentRaw[folder]?.get(id)
+
+    fun datapack(folder: String, id: ResourceLocation): JsonElement? = CardDataManager.datapackRaw[folder]?.get(id)
+
+    /** Ids in [folder], from datapacks and the layer. */
+    fun ids(folder: String): List<ResourceLocation> =
+        (CardDataManager.datapackRaw[folder].orEmpty().keys + EditorLayer.files[folder].orEmpty().keys).distinct().sortedBy { it.toString() }
+
+    /**
+     * Saves [json] as the layer file for [folder]/[id] (null: removes the layer file, back to the datapack version).
+     * [expected]: the fingerprint the editor read; a different current entry refuses the save. Refused, too, when the
+     * new data would have load errors it doesn't have now.
+     */
+    fun save(who: String, action: String, folder: String, id: ResourceLocation, json: JsonElement?, expected: String? = null): Result =
+        apply(who, action, listOf(Triple(folder, id, json)), if (expected == null) emptyMap() else mapOf((folder to id) to expected))
+
+    /** Switches [folder]/[id] off (`"disabled": true` on a copy of it) or back on. */
+    fun setDisabled(who: String, folder: String, id: ResourceLocation, disabled: Boolean): Result {
+        val now = current(folder, id)?.takeIf { it.isJsonObject }?.asJsonObject ?: return Result.Refused(listOf("no entry $folder $id"))
+        val copy = now.deepCopy()
+        if (disabled) copy.addProperty("disabled", true) else copy.remove("disabled")
+        // Back to no layer file when that is the datapack's own version.
+        val layer = if (copy == datapack(folder, id)) null else copy
+        return save(who, if (disabled) "disable" else "enable", folder, id, layer)
+    }
+
+    /** Removes every layer file (or those of [folder]): the data goes back to the datapacks. */
+    fun clearAll(who: String, folder: String? = null): Result {
+        val files = EditorLayer.files.filterKeys { folder == null || it == folder }.flatMap { (f, m) -> m.keys.map { Triple(f, it, null as JsonElement?) } }
+        if (files.isEmpty()) return Result.Ok(0)
+        return apply(who, "clear", files, emptyMap())
+    }
+
+    /** Puts back the layer file as it was before history entry [change]. */
+    fun undo(who: String, change: Change): Result = save(who, "undo", change.folder, change.id, change.before)
+
+    private fun apply(
+        who: String,
+        action: String,
+        changes: List<Triple<String, ResourceLocation, JsonElement?>>,
+        expected: Map<Pair<String, ResourceLocation>, String>,
+    ): Result {
+        val server = server ?: return Result.Refused(listOf("no world is open"))
+        for ((folder, id, json) in changes) {
+            if (folder !in CardDataManager.FOLDERS) return Result.Refused(listOf("unknown folder $folder"))
+            if (json != null && !json.isJsonObject) return Result.Refused(listOf("$folder $id: must be a JSON object"))
+            val want = expected[folder to id] ?: continue
+            val now = fingerprint(current(folder, id))
+            if (want != now) {
+                val by = lastChange(folder, id)?.who ?: "a datapack reload"
+                return Result.Refused(listOf("$folder $id was changed by $by since you opened it; open it again"))
+            }
+        }
+        // The layer as it would be, built and checked like a datapack load.
+        val layer = EditorLayer.files.mapValues { HashMap(it.value) }.toMutableMap()
+        for ((folder, id, json) in changes) {
+            val map = layer.getOrPut(folder) { HashMap() }
+            if (json == null) map.remove(id) else map[id] = json
+        }
+        val datapacks = CardDataManager.datapackRaw
+        val candidate = CardDataManager.build(datapacks, CardDataManager.merge(datapacks, layer.filterValues { it.isNotEmpty() }))
+        val before = CardDataManager.loadErrors.toSet()
+        val newErrors = candidate.errors.filter { it !in before }
+        if (newErrors.isNotEmpty()) return Result.Refused(newErrors)
+
+        val history = mutableListOf<Change>()
+        val now = System.currentTimeMillis()
+        for ((folder, id, json) in changes) {
+            val old = EditorLayer.get(folder, id)
+            if (old == json) continue
+            EditorLayer.write(folder, id, json)
+            history += Change(now, who, action, folder, id, old, json)
+        }
+        if (history.isEmpty()) return Result.Ok(0)
+        appendHistory(server, history)
+        CardDataManager.install(candidate)
+        CobbleBoosters.afterDataChange(server)
+        val cards = CardWalker.refresh(server)
+        CobbleBoosters.LOGGER.info("Card data editor: {} {} by {} ({} cards updated)", action, history.joinToString { "${it.folder} ${it.id}" }, who, cards)
+        return Result.Ok(cards)
+    }
+
+    // ---- history ------------------------------------------------------------------------------------------------------
+
+    private fun historyFile(server: MinecraftServer): Path = EditorLayer.dir(server).resolveSibling("editor_history.jsonl")
+
+    private fun appendHistory(server: MinecraftServer, changes: List<Change>) {
+        val file = historyFile(server)
+        Files.createDirectories(file.parent)
+        Files.writeString(
+            file,
+            changes.joinToString("") { it.toJson().toString() + "\n" },
+            java.nio.file.StandardOpenOption.CREATE,
+            java.nio.file.StandardOpenOption.APPEND,
+        )
+    }
+
+    /** The history, oldest first (the last [limit] entries). */
+    fun history(limit: Int = 1000): List<Change> {
+        val server = server ?: return emptyList()
+        val file = historyFile(server)
+        if (!Files.exists(file)) return emptyList()
+        return Files.readAllLines(file).takeLast(limit).mapNotNull { line ->
+            try {
+                Change.parse(JsonParser.parseString(line).asJsonObject)
+            } catch (e: Exception) {
+                null
+            }
+        }
+    }
+
+    fun lastChange(folder: String, id: ResourceLocation): Change? = history().lastOrNull { it.folder == folder && it.id == id }
+
+    // ---- export -------------------------------------------------------------------------------------------------------
+
+    /** Writes the layer as a datapack zip in `<world>/cobbleboosters/editor_exports/`; returns its path, or null if empty. */
+    fun export(): Path? {
+        val server = server ?: return null
+        val files = EditorLayer.files
+        if (files.isEmpty()) return null
+        val dir = EditorLayer.dir(server).resolveSibling("editor_exports")
+        Files.createDirectories(dir)
+        val zip = dir.resolve("cobbleboosters-editor-${LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))}.zip")
+        ZipOutputStream(Files.newOutputStream(zip)).use { out ->
+            out.putNextEntry(ZipEntry("pack.mcmeta"))
+            out.write("""{"pack": {"pack_format": 48, "description": "CobbleBoosters data editor export"}}""".toByteArray())
+            out.closeEntry()
+            for ((folder, map) in files.toSortedMap()) {
+                for ((id, json) in map.toSortedMap(compareBy { it.toString() })) {
+                    out.putNextEntry(ZipEntry("data/${id.namespace}/${CobbleBoosters.MOD_ID}/$folder/${id.path}.json"))
+                    out.write(EditorLayer.pretty(json).toByteArray())
+                    out.closeEntry()
+                }
+            }
+        }
+        return zip
+    }
+}

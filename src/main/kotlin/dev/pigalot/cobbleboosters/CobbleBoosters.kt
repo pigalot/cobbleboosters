@@ -84,28 +84,23 @@ object CobbleBoosters : ModInitializer {
             ServerPlayNetworking.send(handler.player, CardDataManager.economySync)
             ServerPlayNetworking.send(handler.player, SetRegistry.sync)
         }
-        ServerLifecycleEvents.SERVER_STARTING.register { ModConfig.load() }
-        // Species are loaded by now, so booster covers can be worked out.
-        ServerLifecycleEvents.SERVER_STARTED.register { refreshDisplay() }
+        dev.pigalot.cobbleboosters.editor.EditorLayer.register()
+        ServerLifecycleEvents.SERVER_STARTING.register { server ->
+            ModConfig.load()
+            dev.pigalot.cobbleboosters.editor.EditorService.start(server)
+        }
+        ServerLifecycleEvents.SERVER_STOPPED.register { dev.pigalot.cobbleboosters.editor.EditorService.stop() }
+        // Species are loaded by now, so booster covers can be worked out. The first data load comes before the world
+        // is open, so the editor layer is put on top here.
+        ServerLifecycleEvents.SERVER_STARTED.register {
+            dev.pigalot.cobbleboosters.editor.EditorService.applyLayerAtStart()
+            refreshDisplay()
+        }
         ServerLifecycleEvents.END_DATA_PACK_RELOAD.register { server, _, success ->
             // The config is re-read even when the data packs failed (the old data stays), so clients get the new
             // perk settings either way.
             ModConfig.load()
-            ActiveCardEffects.invalidateAll()
-            CollectionService.forgetSentCopies()
-            refreshDisplay()
-            server.playerList.players.forEach {
-                try {
-                    SetService.reconcile(it)
-                } catch (e: Exception) {
-                    LOGGER.warn("Card set check failed for {}: {}", it.scoreboardName, e.toString())
-                }
-            }
-            server.playerList.players.forEach {
-                ServerPlayNetworking.send(it, CardDisplayRegistry.current)
-                ServerPlayNetworking.send(it, CardDataManager.economySync)
-                ServerPlayNetworking.send(it, SetRegistry.sync)
-            }
+            afterDataChange(server)
         }
 
         ActiveCardEffects.register()
@@ -125,6 +120,28 @@ object CobbleBoosters : ModInitializer {
         ItemCardBattles.register()
         ItemCardHooks.register()
         CommandRegistrationCallback.EVENT.register { dispatcher, _, _ -> CardCommands.register(dispatcher) }
+    }
+
+    /**
+     * After card data changed (a reload, or a live editor change): caches, display data, set checks, and the new data
+     * sent to every player.
+     */
+    fun afterDataChange(server: net.minecraft.server.MinecraftServer) {
+        ActiveCardEffects.invalidateAll()
+        CollectionService.forgetSentCopies()
+        refreshDisplay()
+        server.playerList.players.forEach {
+            try {
+                SetService.reconcile(it)
+            } catch (e: Exception) {
+                LOGGER.warn("Card set check failed for {}: {}", it.scoreboardName, e.toString())
+            }
+        }
+        server.playerList.players.forEach {
+            ServerPlayNetworking.send(it, CardDisplayRegistry.current)
+            ServerPlayNetworking.send(it, CardDataManager.economySync)
+            ServerPlayNetworking.send(it, SetRegistry.sync)
+        }
     }
 
     private fun refreshDisplay() {

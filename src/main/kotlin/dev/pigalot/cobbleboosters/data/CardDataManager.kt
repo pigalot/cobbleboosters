@@ -19,6 +19,9 @@ import net.minecraft.server.packs.resources.ResourceManager
 import net.minecraft.server.packs.resources.SimplePreparableReloadListener
 import net.minecraft.util.profiling.ProfilerFiller
 
+/** Raw data JSON by folder, then by file id. */
+typealias RawData = Map<String, Map<ResourceLocation, JsonElement>>
+
 /**
  * Loads card data from datapacks on server start and /reload, from `data/<ns>/cobbleboosters/<dir>/<name>.json`:
  * rarity, effect, perk, effect_pool, species_rule, booster, booster_generator, card_drop, trainer_card, item_card, and the
@@ -27,7 +30,14 @@ import net.minecraft.util.profiling.ProfilerFiller
 object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(), IdentifiableResourceReloadListener {
     private val ID = parseId("card_data")
 
-    class Loaded(val set: CardDataSet, val economy: EconomyData, val sync: EconomySyncPayload, val errors: List<String>)
+    class Loaded(
+        val set: CardDataSet,
+        val economy: EconomyData,
+        val sync: EconomySyncPayload,
+        val errors: List<String>,
+        val datapacks: RawData = emptyMap(),
+        val raw: RawData = emptyMap(),
+    )
 
     @Volatile
     var data: CardDataSet = CardDataSet.EMPTY
@@ -52,12 +62,30 @@ object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(
 
     override fun getFabricId(): ResourceLocation = ID
 
+    /** Every data folder, as `data/<ns>/cobbleboosters/<folder>/`. */
+    val FOLDERS = listOf(
+        "rarity", "effect", "effect_pool", "species_rule", "booster", "booster_generator", "card_drop", "booster_source", "trainer_card",
+        "item_card", "perk", "trader_offer", "remap", "legacy", "set", "economy", "foil", "meta_card", "binder_addon",
+    )
+
+    /** The datapacks' raw files from the last load, before the editor layer (see EditorLayer). */
+    @Volatile
+    var datapackRaw: RawData = emptyMap()
+        private set
+
+    /** The raw files the current data was built from: [datapackRaw] with the editor layer on top. */
+    @Volatile
+    var currentRaw: RawData = emptyMap()
+        private set
+
+    /** Applies the editor layer (folder to id to JSON) on top of the datapacks' files. */
+    var layer: () -> RawData = { emptyMap() }
+
     override fun prepare(manager: ResourceManager, profiler: ProfilerFiller): Loaded {
         val errors = mutableListOf<String>()
-
-        fun read(dir: String): Map<ResourceLocation, JsonElement> {
+        val raw = FOLDERS.associateWith { dir ->
             val converter = FileToIdConverter.json("${CobbleBoosters.MOD_ID}/$dir")
-            return converter.listMatchingResources(manager).mapNotNull { (file, resource) ->
+            converter.listMatchingResources(manager).mapNotNull { (file, resource) ->
                 val id = converter.fileToId(file)
                 try {
                     resource.openAsReader().use { id to JsonParser.parseReader(it) }
@@ -67,7 +95,21 @@ object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(
                 }
             }.toMap()
         }
+        return build(raw, merge(raw, layer()), errors, log = true)
+    }
 
+    /** [base] with [over] on top, folder by folder. */
+    fun merge(base: RawData, over: RawData): RawData {
+        if (over.isEmpty()) return base
+        return (base.keys + over.keys).associateWith { f -> base[f].orEmpty() + over[f].orEmpty() }
+    }
+
+    /**
+     * Builds data from [raw] (already merged). [errors] starts with any read errors. With [log], problems and a summary
+     * go to the log, as on a datapack load.
+     */
+    fun build(datapacks: RawData, raw: RawData, errors: MutableList<String> = mutableListOf(), log: Boolean = false): Loaded {
+        fun read(dir: String) = raw[dir].orEmpty()
         val built = CardDataSet.build(
             rarityJson = read("rarity"),
             effectJson = read("effect"),
@@ -102,20 +144,27 @@ object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(
         fun json(map: Map<ResourceLocation, JsonElement>) = JsonObject().also { o -> map.forEach { (k, v) -> o.add(k.toString(), v) } }.toString()
         val sync = EconomySyncPayload(settings?.toString() ?: "{}", json(foils), json(metas), json(addons))
 
-        errors.forEach { CobbleBoosters.LOGGER.error("Card data: {}", it) }
-        if (set.skipped.isNotEmpty()) {
-            CobbleBoosters.LOGGER.info("Card data: {} files left out (switched off, or a mod they need isn't installed): {}", set.skipped.size, set.skipped)
+        if (log) {
+            errors.forEach { CobbleBoosters.LOGGER.error("Card data: {}", it) }
+            if (set.skipped.isNotEmpty()) {
+                CobbleBoosters.LOGGER.info("Card data: {} files left out (switched off, or a mod they need isn't installed): {}", set.skipped.size, set.skipped)
+            }
+            CobbleBoosters.LOGGER.info(
+                "Card data loaded: {} rarities, {} effects, {} perks, {} pools, {} boosters, {} card drop rules, {} trainer cards, {} item cards, " +
+                    "{} finishes, {} meta cards, {} binder add-ons, {} sets ({} errors)",
+                set.rarities.size, set.effects.size, set.perks.size, set.pools.size, set.boosters.size, set.cardDrops.size,
+                set.trainerCards.size, set.itemCards.size, economy.foils.size, economy.metaCards.size, economy.addons.size, set.sets.size, errors.size,
+            )
         }
-        CobbleBoosters.LOGGER.info(
-            "Card data loaded: {} rarities, {} effects, {} perks, {} pools, {} boosters, {} card drop rules, {} trainer cards, {} item cards, " +
-                "{} finishes, {} meta cards, {} binder add-ons, {} sets ({} errors)",
-            set.rarities.size, set.effects.size, set.perks.size, set.pools.size, set.boosters.size, set.cardDrops.size,
-            set.trainerCards.size, set.itemCards.size, economy.foils.size, economy.metaCards.size, economy.addons.size, set.sets.size, errors.size,
-        )
-        return Loaded(set, economy, sync, errors.toList())
+        return Loaded(set, economy, sync, errors.toList(), datapacks, raw)
     }
 
-    override fun apply(loaded: Loaded, manager: ResourceManager, profiler: ProfilerFiller) {
+    override fun apply(loaded: Loaded, manager: ResourceManager, profiler: ProfilerFiller) = install(loaded)
+
+    /** Makes [loaded] the current data (a datapack load, or a live editor change). */
+    fun install(loaded: Loaded) {
+        datapackRaw = loaded.datapacks
+        currentRaw = loaded.raw
         data = loaded.set
         roller = CardRoller(loaded.set) { economy.cardForms }
         economy = loaded.economy

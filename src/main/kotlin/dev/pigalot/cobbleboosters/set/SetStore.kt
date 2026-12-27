@@ -51,6 +51,9 @@ class SetStore : SavedData() {
     /** [player]'s progress if they have any, without adding an entry. */
     fun peek(player: UUID): Player? = players[player]
 
+    /** Every player's set progress (for admin tools that look at every card). */
+    fun all(): Collection<Player> = players.values
+
     fun changed(p: Player) {
         p.version++
         setDirty()

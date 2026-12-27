@@ -133,8 +133,10 @@ object CardCommands {
     }
 
     fun register(dispatcher: CommandDispatcher<CommandSourceStack>) {
+        val root = literal("cobbleboosters").requires { it.hasPermission(2) }
+        EditorCommands.register(root)
         dispatcher.register(
-            literal("cobbleboosters").requires { it.hasPermission(2) }
+            root
                 .then(
                     literal("give").then(
                         argument("targets", EntityArgument.players()).then(
