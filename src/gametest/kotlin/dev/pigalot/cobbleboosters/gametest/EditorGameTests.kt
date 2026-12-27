@@ -118,4 +118,33 @@ class EditorGameTests : FabricGameTest {
         }
         helper.succeed()
     }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun retireWritesTheRemap(helper: GameTestHelper) {
+        val id = EditorService.RETIRE_ID
+        try {
+            val r = EditorService.retire("tester", "effects", net.minecraft.resources.ResourceLocation.parse("cbtest:old_effect"), null)
+            helper.check(r is EditorService.Result.Ok) { "retire: $r" }
+            val r2 = EditorService.retire(
+                "tester",
+                "cards",
+                net.minecraft.resources.ResourceLocation.parse("cbtest:old_card"),
+                net.minecraft.resources.ResourceLocation.parse("cbtest:shore_master"),
+            )
+            helper.check(r2 is EditorService.Result.Ok) { "retire card: $r2" }
+            val remap = dev.pigalot.cobbleboosters.data.CardDataManager.data.remap
+            helper.check(remap.effect(net.minecraft.resources.ResourceLocation.parse("cbtest:old_effect")) == null) { "effect not retired: ${remap.effects}" }
+            helper.check(remap.card(net.minecraft.resources.ResourceLocation.parse("cbtest:old_card")).toString() == "cbtest:shore_master") {
+                "card: ${remap.cards}"
+            }
+            // The null (taken off) is kept in the file, so it survives a restart.
+            val dir = EditorLayer.dir(helper.level.server)
+            val text = java.nio.file.Files.readString(EditorLayer.path(dir, "remap", id))
+            helper.check("\"cbtest:old_effect\": null" in text) { "file: $text" }
+            helper.check(EditorService.retire("tester", "boosters", id, null) is EditorService.Result.Refused) { "booster retired to nothing" }
+        } finally {
+            EditorService.save("tester", "clear", "remap", id, null)
+        }
+        helper.succeed()
+    }
 }

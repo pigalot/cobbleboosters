@@ -240,6 +240,13 @@ object CardCommands {
                                         }
                                     ),
                             ),
+                        )
+                        .then(
+                            literal("complete").then(
+                                argument("targets", EntityArgument.players()).then(
+                                    argument("set", ResourceLocationArgument.id()).suggests(SET_SUGGESTIONS).executes(::completeSets),
+                                ),
+                            ),
                         ),
                 )
                 .then(
@@ -280,6 +287,16 @@ object CardCommands {
             ctx.source.sendSuccess({ Component.translatable("commands.cobbleboosters.sets.gone", id.toString(), cards) }, false)
         }
         return sets.size
+    }
+
+    private fun completeSets(ctx: CommandContext<CommandSourceStack>): Int {
+        val id = idArgument(ctx, "set")
+        val set = SetRegistry.get(id) ?: throw UNKNOWN_SET.create(id.toString())
+        val targets = EntityArgument.getPlayers(ctx, "targets")
+        var filled = 0
+        for (player in targets) filled += dev.pigalot.cobbleboosters.set.SetService.complete(player, set)
+        ctx.source.sendSuccess({ Component.translatable("commands.cobbleboosters.sets.complete", id.toString(), targets.size, filled) }, true)
+        return targets.size
     }
 
     private fun resetSets(ctx: CommandContext<CommandSourceStack>, set: ResourceLocation?): Int {

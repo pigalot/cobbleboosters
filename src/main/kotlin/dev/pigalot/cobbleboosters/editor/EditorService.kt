@@ -144,6 +144,23 @@ object EditorService {
         return save(who, if (disabled) "disable" else "enable", folder, id, layer)
     }
 
+    /** The remap file the editor writes retirements to. */
+    val RETIRE_ID: ResourceLocation = ResourceLocation.fromNamespaceAndPath("cobbleboosters", "editor_retired")
+
+    /**
+     * Retires [old] (in remap section `effects`, `cards` or `boosters`): cards with it get [replacement] instead, or
+     * lose it (effects and cards only) with null. Saved in the editor layer's remap file, so it goes live, and every
+     * reachable card is updated straight away.
+     */
+    fun retire(who: String, section: String, old: ResourceLocation, replacement: ResourceLocation?): Result {
+        if (section !in listOf("effects", "cards", "boosters")) return Result.Refused(listOf("unknown remap section $section"))
+        if (replacement == null && section == "boosters") return Result.Refused(listOf("a booster needs a replacement"))
+        val json = (EditorLayer.get("remap", RETIRE_ID)?.deepCopy() as? JsonObject) ?: JsonObject()
+        val part = (json.get(section) as? JsonObject) ?: JsonObject().also { json.add(section, it) }
+        if (replacement == null) part.add(old.toString(), com.google.gson.JsonNull.INSTANCE) else part.addProperty(old.toString(), replacement.toString())
+        return save(who, "retire", "remap", RETIRE_ID, json)
+    }
+
     /** Removes every layer file (or those of [folder]): the data goes back to the datapacks. */
     fun clearAll(who: String, folder: String? = null): Result {
         val files = EditorLayer.files.filterKeys { folder == null || it == folder }.flatMap { (f, m) -> m.keys.map { Triple(f, it, null as JsonElement?) } }

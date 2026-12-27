@@ -75,7 +75,16 @@ object EditorCommands {
                                 .then(literal("force").executes { undo(it, StringArgumentType.getString(it, "save"), true) }),
                         ),
                 )
-                .then(literal("export").executes(::export)),
+                .then(literal("export").executes(::export))
+                .then(
+                    literal("retire").then(
+                        argument("kind", StringArgumentType.word()).suggests { _, b -> SharedSuggestionProvider.suggest(RETIRE.keys, b) }.then(
+                            argument("old", ResourceLocationArgument.id()).then(
+                                argument("replacement", StringArgumentType.greedyString()).executes(::retire),
+                            ),
+                        ),
+                    ),
+                ),
         )
         root.then(
             literal("find").requires(EditorService::allowed)
@@ -188,6 +197,26 @@ object EditorCommands {
             msg(ctx, "${c.batch}: ${TIME.format(Instant.ofEpochMilli(c.time))} ${c.who} ${c.action} ${c.folder} ${c.id}$undid")
         }
         return list.size
+    }
+
+    private val RETIRE = mapOf("effect" to "effects", "card" to "cards", "booster" to "boosters")
+
+    private fun retire(ctx: CommandContext<CommandSourceStack>): Int {
+        val section = RETIRE[StringArgumentType.getString(ctx, "kind")] ?: run {
+            ctx.source.sendFailure(Component.literal("Retire an effect, card or booster"))
+            return 0
+        }
+        val text = StringArgumentType.getString(ctx, "replacement").trim()
+        val replacement = if (text == "none") {
+            null
+        } else {
+            ResourceLocation.tryParse(text) ?: run {
+                ctx.source.sendFailure(Component.literal("Not an id: $text"))
+                return 0
+            }
+        }
+        val old = ResourceLocationArgument.getId(ctx, "old")
+        return report(ctx, EditorService.retire(ctx.source.textName, section, old, replacement))
     }
 
     private fun undo(ctx: CommandContext<CommandSourceStack>, save: String?, force: Boolean): Int {

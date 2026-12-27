@@ -731,6 +731,44 @@ object ClientTestHarness : ClientModInitializer {
             shot(mc, "13d_editor_history")
             true
         }
+        step("editor tools", 5) { mc ->
+            val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
+            screen.children().filterIsInstance<net.minecraft.client.gui.components.Button>()
+                .first { it.message.string == net.minecraft.network.chat.Component.translatable("screen.cobbleboosters.editor.tools").string }
+                .onPress()
+            dev.pigalot.cobbleboosters.client.ClientEditor.toolLines = emptyList()
+            dev.pigalot.cobbleboosters.client.ClientEditor.send("tool", body = "test_booster cobbleboosters:standard 50")
+            true
+        }
+        step("editor tool output", 5) { mc ->
+            val e = dev.pigalot.cobbleboosters.client.ClientEditor
+            if (e.toolLines.isEmpty() || !ClientEditorWait.settled(mc)) return@step false
+            if (!e.toolOk || e.toolLines.none { "50 packs" in it }) results += "FAIL editor tool: ${e.toolLines}"
+            true
+        }
+        step("editor tools shot", 5) { mc ->
+            shot(mc, "13e_editor_tools")
+            true
+        }
+        step("editor preview hover", 5) { mc ->
+            val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
+            if (dev.pigalot.cobbleboosters.client.ClientEditor.preview.isEmpty) results += "FAIL editor preview empty"
+            // Back to the JSON view, mouse on the preview icon (top right of the entry header).
+            screen.children().filterIsInstance<net.minecraft.client.gui.components.Button>()
+                .first { it.message.string == net.minecraft.network.chat.Component.translatable("screen.cobbleboosters.editor.tools").string }
+                .onPress()
+            val scale = mc.window.guiScale
+            val x = (screen.width - 6 - 10) * scale
+            val y = 33.0 * scale
+            GLFW.glfwSetCursorPos(mc.window.window, x, y)
+            setField(mc.mouseHandler, "xpos", x)
+            setField(mc.mouseHandler, "ypos", y)
+            true
+        }
+        step("editor preview shot", 10) { mc ->
+            shot(mc, "13f_editor_preview")
+            true
+        }
         step("editor revert", 5) { _ ->
             val e = dev.pigalot.cobbleboosters.client.ClientEditor
             e.messages = emptyList()

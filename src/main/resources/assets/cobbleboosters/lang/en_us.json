@@ -558,5 +558,10 @@
   "screen.cobbleboosters.editor.export.tooltip": "Write all edits as a datapack zip in the world folder",
   "cobbleboosters.set_level.half": "Half",
   "cobbleboosters.set_level.complete": "Complete",
-  "screen.cobbleboosters.editor.moved": "Changed on the server: copy your edit, then reopen"
+  "screen.cobbleboosters.editor.moved": "Changed on the server: copy your edit, then reopen",
+  "commands.cobbleboosters.sets.complete": "Completed %s for %s player(s): %s slots filled",
+  "screen.cobbleboosters.editor.tools": "Tools",
+  "screen.cobbleboosters.editor.tools.tooltip": "Admin tools: find cards, retire effects, apply remaps, reroll, test boosters, pool check, players' sets, give",
+  "screen.cobbleboosters.editor.tool": "Command (after /cobbleboosters)",
+  "screen.cobbleboosters.editor.run": "Run"
 }

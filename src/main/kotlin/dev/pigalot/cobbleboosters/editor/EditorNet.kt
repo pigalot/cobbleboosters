@@ -144,6 +144,7 @@ object EditorNet {
         o.addProperty("pack", EditorService.datapack(folder, id) != null)
         o.addProperty("edited", EditorLayer.get(folder, id) != null)
         o.addProperty("saved", saved)
+        preview(player, folder, id)?.let { o.addProperty("preview", it) }
         // Load errors naming this id (the whole id, not a longer one starting with it).
         val named = Regex("(^|\\s)" + Regex.escape(id.toString()) + "($|[:\\s])")
         o.add("errors", JsonArray().also { a -> CardDataManager.loadErrors.filter { named.containsMatchIn(it) }.take(20).forEach(a::add) })
@@ -167,6 +168,54 @@ object EditorNet {
             )
         }
         send(player, "history", JsonObject().apply { add("changes", a) })
+    }
+
+    /** The commands the Tools panel can run (after `cobbleboosters `). */
+    private val TOOLS = listOf(
+        "find ", "cards refresh", "test_booster ", "reroll effect ", "pools ", "sets ", "editor retire ", "give ",
+        "booster ", "trainer ", "item_card ", "meta ", "addon ",
+    )
+
+    /**
+     * Runs a CobbleBoosters command for the Tools panel as [player], with its output sent back to the screen instead of
+     * chat. Only the commands in [TOOLS]; the command tree checks permissions as usual.
+     */
+    private fun tool(player: ServerPlayer, command: String) {
+        val cmd = command.trim().removePrefix("/").removePrefix("cobbleboosters ").trim()
+        if (cmd.length > 512 || TOOLS.none { cmd.startsWith(it) || cmd == it.trim() }) {
+            result(player, false, listOf("not a tool command: $cmd"))
+            return
+        }
+        val lines = mutableListOf<String>()
+        var failed = false
+        val sink = object : net.minecraft.commands.CommandSource {
+            override fun sendSystemMessage(component: net.minecraft.network.chat.Component) {
+                if (lines.size < 200) lines += component.string
+            }
+            override fun acceptsSuccess() = true
+            override fun acceptsFailure() = true
+            override fun shouldInformAdmins() = false
+        }
+        val source = player.createCommandSourceStack().withSource(sink).withCallback { ok, _ -> if (!ok) failed = true }
+        player.server.commands.performPrefixedCommand(source, "cobbleboosters $cmd")
+        val o = JsonObject()
+        o.addProperty("command", cmd)
+        o.addProperty("ok", !failed)
+        o.add("lines", JsonArray().also { a -> lines.forEach(a::add) })
+        send(player, "tool", o)
+    }
+
+    /** A card of [folder] entry [id] as players get it, encoded for the screen's preview, or null. */
+    private fun preview(player: ServerPlayer, folder: String, id: ResourceLocation): String? {
+        val stack = when (folder) {
+            "trainer_card" -> dev.pigalot.cobbleboosters.card.TrainerCardItem.create(id, dev.pigalot.cobbleboosters.card.CustomCardKind.TRAINER)
+            "item_card" -> dev.pigalot.cobbleboosters.card.TrainerCardItem.create(id, dev.pigalot.cobbleboosters.card.CustomCardKind.ITEM)
+            "meta_card" -> dev.pigalot.cobbleboosters.card.TrainerCardItem.create(id, dev.pigalot.cobbleboosters.card.CustomCardKind.META)
+            "booster" -> if (id in CardDataManager.data.boosters) dev.pigalot.cobbleboosters.booster.BoosterPackItem.stack(id) else null
+            else -> null
+        } ?: return null
+        val ops = player.server.registryAccess().createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE)
+        return net.minecraft.world.item.ItemStack.CODEC.encodeStart(ops, stack).result().orElse(null)?.toString()
     }
 
     fun handle(player: ServerPlayer, p: EditorRequestPayload) {
@@ -211,6 +260,7 @@ object EditorNet {
                 result(player, text != null, listOf(text?.let { "$i: $it" } ?: "Unknown booster $i"))
             }
             "refresh_cards" -> result(player, true, listOf("${CardWalker.refresh(player.server)} cards updated"))
+            "tool" -> tool(player, p.body)
         }
     }
 }

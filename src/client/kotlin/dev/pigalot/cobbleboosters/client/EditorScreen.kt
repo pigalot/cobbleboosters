@@ -38,6 +38,13 @@ object ClientEditor {
     var saved = false
 
     var history: List<Change> = emptyList()
+
+    /** The open entry as a card stack (trainer, item, meta cards and boosters), for the preview. */
+    var preview: net.minecraft.world.item.ItemStack = net.minecraft.world.item.ItemStack.EMPTY
+
+    /** The last Tools command's output. */
+    var toolLines: List<String> = emptyList()
+    var toolOk = true
     var ok = true
     var messages: List<String> = emptyList()
 
@@ -96,6 +103,10 @@ object ClientEditor {
                     c.get("undone").asBoolean,
                 )
             }
+            "tool" -> {
+                toolOk = o.get("ok").asBoolean
+                toolLines = listOf("> " + o.get("command").asString) + o.getAsJsonArray("lines").map { it.asString }
+            }
             "result" -> {
                 ok = o.get("ok").asBoolean
                 messages = o.getAsJsonArray("messages").map { it.asString }
@@ -112,10 +123,22 @@ object ClientEditor {
         edited = o.get("edited").asBoolean
         errors = o.getAsJsonArray("errors").map { it.asString }
         saved = o.get("saved")?.asBoolean == true
+        preview = o.get("preview")?.asString?.let(::decodeStack) ?: net.minecraft.world.item.ItemStack.EMPTY
         loadedJson = json
     }
 
+    private fun decodeStack(text: String): net.minecraft.world.item.ItemStack? {
+        val registries = Minecraft.getInstance().connection?.registryAccess() ?: return null
+        return try {
+            val ops = registries.createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE)
+            net.minecraft.world.item.ItemStack.CODEC.parse(ops, JsonParser.parseString(text)).result().orElse(null)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     fun clearEntry() {
+        preview = net.minecraft.world.item.ItemStack.EMPTY
         id = null
         json = ""
         loadedJson = ""
@@ -144,7 +167,13 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
     private lateinit var testBooster: Button
     private var seen = -1
     private var scroll = 0
-    private var showHistory = false
+    private enum class View { JSON, HISTORY, TOOLS }
+
+    private var view = View.JSON
+    private var historyScroll = 0
+    private var toolScroll = 0
+    private lateinit var toolBox: EditBox
+    private val toolWidgets = mutableListOf<net.minecraft.client.gui.components.AbstractWidget>()
     private var editingJsonFor: String? = null
 
     /** The server's JSON the box started from, and its fingerprint (sent with Save, so a stale box is refused). */
@@ -212,7 +241,7 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         }
         addRenderableWidget(box)
 
-        val bw = ((rightW - 5 * 4) / 6).coerceAtLeast(40)
+        val bw = ((rightW - 6 * 4) / 7).coerceAtLeast(36)
         var x = rightX
         val y = height - 26
         fun button(key: String, action: () -> Unit): Button =
@@ -226,14 +255,66 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         clear = button("clear") { e.id?.let { id -> e.send("clear", id = id) } }
         testBooster = button("test_booster") { e.id?.let { id -> e.send("test_booster", id = id, body = "100") } }
         button("history") {
-            showHistory = !showHistory
-            if (showHistory) e.send("history")
-            box.visible = !showHistory
+            view = if (view == View.HISTORY) View.JSON else View.HISTORY
+            historyScroll = 0
+            if (view == View.HISTORY) e.send("history")
+            applyView()
+        }
+        button("tools") {
+            view = if (view == View.TOOLS) View.JSON else View.TOOLS
+            applyView()
         }
         button("export") { e.send("export") }
-        box.visible = !showHistory
+
+        // The Tools view: a CobbleBoosters command (presets fill it in), Run, and its output.
+        toolWidgets.clear()
+        toolBox = EditBox(font, rightX, 46, rightW - 54, 18, Component.translatable("screen.cobbleboosters.editor.tool"))
+        toolBox.setMaxLength(500)
+        toolBox.setHint(Component.translatable("screen.cobbleboosters.editor.tool"))
+        toolWidgets += addRenderableWidget(toolBox)
+        toolWidgets += addRenderableWidget(
+            Button.builder(Component.translatable("screen.cobbleboosters.editor.run")) { runTool() }.bounds(rightX + rightW - 50, 45, 50, 20).build(),
+        )
+        var px = rightX
+        var py = 68
+        for (preset in PRESETS) {
+            val w = font.width(preset.first) + 10
+            if (px + w > rightX + rightW) {
+                px = rightX
+                py += 22
+            }
+            toolWidgets += addRenderableWidget(
+                Button.builder(Component.literal(preset.first)) { toolBox.value = preset.second.replace("<id>", ClientEditor.id ?: "<id>") }
+                    .bounds(px, py, w, 20).build(),
+            )
+            px += w + 4
+        }
+        toolTop = py + 26
+        applyView()
         seen = -1
         updateButtons()
+    }
+
+    private var toolTop = 120
+
+    private fun applyView() {
+        box.visible = view == View.JSON
+        toolWidgets.forEach { it.visible = view == View.TOOLS }
+    }
+
+    private fun runTool() {
+        val cmd = toolBox.value.trim()
+        if (cmd.isEmpty()) return
+        toolScroll = 0
+        ClientEditor.send("tool", body = cmd)
+    }
+
+    override fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
+        if (view == View.TOOLS && toolBox.isFocused && (keyCode == 257 || keyCode == 335)) {
+            runTool()
+            return true
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers)
     }
 
     private var drafts: Triple<String, String, String>? = null
@@ -290,7 +371,8 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         e.saved = false
         e.errors = emptyList()
         take(e)
-        showHistory = false
+        view = View.JSON
+        applyView()
         box.visible = true
         updateButtons()
     }
@@ -349,14 +431,15 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
             list.getOrNull(i)?.let {
                 ClientEditor.send("get", id = it.id)
                 editingJsonFor = null
-                showHistory = false
+                view = View.JSON
+                applyView()
                 box.visible = true
                 return true
             }
         }
-        if (showHistory) {
+        if (view == View.HISTORY) {
             val i = ((mouseY - 50) / rowH).toInt()
-            val c = ClientEditor.history.getOrNull(i)?.takeIf { i < historyRows() }
+            val c = ClientEditor.history.getOrNull(i + historyScroll)?.takeIf { i < historyRows() }
             val undoX = rightX + rightW - font.width(undoText) - 4
             if (c != null && !c.undone && c.action != "undo" && mouseX >= undoX && mouseY >= 50) {
                 // Shift-click forces it over later edits.
@@ -368,17 +451,25 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
     }
 
     override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
+        // At least a row per notch, also for smooth scrolling.
+        val rows = if (scrollY > 0) {
+            maxOf(1, scrollY.toInt())
+        } else if (scrollY < 0) {
+            minOf(-1, scrollY.toInt())
+        } else {
+            0
+        }
         if (mouseX < listX + listW) {
             val max = (shown().size - rows()).coerceAtLeast(0)
-            // At least a row per notch, also for smooth scrolling.
-            val rows = if (scrollY > 0) {
-                maxOf(1, scrollY.toInt())
-            } else if (scrollY < 0) {
-                minOf(-1, scrollY.toInt())
-            } else {
-                0
-            }
             scroll = (scroll - rows).coerceIn(0, max)
+            return true
+        }
+        if (view == View.HISTORY) {
+            historyScroll = (historyScroll - rows).coerceIn(0, (ClientEditor.history.size - historyRows()).coerceAtLeast(0))
+            return true
+        }
+        if (view == View.TOOLS) {
+            toolScroll = (toolScroll - rows).coerceAtLeast(0)
             return true
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY)
@@ -430,12 +521,25 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         g.drawString(font, header, rightX, 30, 0xFFFFFF, false)
         if (e.id != null && (serverMoved || box.value != boxBase)) {
             val note = Component.translatable(if (serverMoved) "screen.cobbleboosters.editor.moved" else "screen.cobbleboosters.editor.unsaved")
-            g.drawString(font, note, rightX + rightW - font.width(note), 30, if (serverMoved) 0xFF6060 else 0xFFD050, false)
+            val right = rightX + rightW - if (e.preview.isEmpty) 0 else 22
+            g.drawString(font, note, right - font.width(note), 30, if (serverMoved) 0xFF6060 else 0xFFD050, false)
         }
 
-        if (showHistory) renderHistory(g)
+        if (view == View.HISTORY) renderHistory(g)
+        if (view == View.TOOLS) renderTools(g)
+
+        // The card as players get it; hover for the full card.
+        val stack = e.preview
+        if (!stack.isEmpty && e.id != null) {
+            val px = rightX + rightW - 18
+            g.renderItem(stack, px, 25)
+            if (mouseX >= px && mouseX < px + 16 && mouseY >= 25 && mouseY < 41) {
+                g.renderTooltip(font, stack, mouseX, mouseY)
+            }
+        }
 
         // Errors for this entry, then the last result, wrapped; all of them on hover.
+        if (view == View.TOOLS) return
         val top = height - 62
         val all = e.errors.map { it to 0xFF6060 } + e.messages.map { it to if (e.ok) 0x80FF80 else 0xFF6060 }
         val wrapped = all.flatMap { (text, color) -> font.split(Component.literal(text), rightW).map { it to color } }
@@ -463,7 +567,8 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
                 false
             )
         }
-        for (c in ClientEditor.history.take(historyRows())) {
+        historyScroll = historyScroll.coerceIn(0, (ClientEditor.history.size - historyRows()).coerceAtLeast(0))
+        for (c in ClientEditor.history.drop(historyScroll).take(historyRows())) {
             val text = "${fmt.format(Instant.ofEpochMilli(c.time))} ${c.who} ${c.action} ${c.folder} ${c.id}"
             val undoW = font.width(undoText) + 8
             g.drawString(font, font.plainSubstrByWidth(text, rightW - undoW - 4), rightX + 4, y, if (c.undone) 0x808080 else 0xFFFFFF, false)
@@ -472,5 +577,43 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         }
     }
 
+    private fun renderTools(g: GuiGraphics) {
+        // The output takes the message lines' space too.
+        val bottom = height - 32
+        g.fill(rightX, toolTop - 2, rightX + rightW, bottom, 0xA0000000.toInt())
+        val lines = ClientEditor.toolLines.flatMap { font.split(Component.literal(it), rightW - 8) }
+        val fit = (bottom - toolTop) / 10
+        toolScroll = toolScroll.coerceIn(0, (lines.size - fit).coerceAtLeast(0))
+        for ((i, line) in lines.drop(toolScroll).take(fit).withIndex()) {
+            val color = if (i == 0 && toolScroll == 0) {
+                0xA0A0A0
+            } else if (ClientEditor.toolOk) {
+                0xFFFFFF
+            } else {
+                0xFF6060
+            }
+            g.drawString(font, line, rightX + 4, toolTop + i * 10, color, false)
+        }
+    }
+
     override fun isPauseScreen() = false
+
+    companion object {
+        /** Tools presets: label and the command they fill in (`<id>` becomes the open entry). */
+        private val PRESETS = listOf(
+            "Find effect" to "find effect <id>",
+            "Find card" to "find card <id>",
+            "Find set" to "find set <id>",
+            "Retire effect" to "editor retire effect <id> none",
+            "Apply remaps" to "cards refresh",
+            "Reroll effect" to "reroll effect <id>",
+            "Test booster" to "test_booster <id> 100",
+            "Pool check" to "pools <id>",
+            "Player sets" to "sets <player>",
+            "Complete set" to "sets complete <player> <id>",
+            "Reset set" to "sets reset <player> <id>",
+            "Give trainer" to "trainer <player> <id>",
+            "Give booster" to "booster <player> <id>",
+        )
+    }
 }

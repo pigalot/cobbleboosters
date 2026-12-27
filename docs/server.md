@@ -166,6 +166,7 @@ All commands need permission level 2. Names without a namespace mean `cobbleboos
 | `/cobbleboosters pools <species>` | What a species' cards can roll at each rarity. Use it to check data edits. |
 | `/cobbleboosters sets <player>` | A player's progress in every card set: cards in it out of its size, and the levels reached. |
 | `/cobbleboosters sets reset <players> [set]` | Clears a player's progress in one set, or in all of them: cards in its pockets (locked ones too) go back to the player, and owned slots and reached levels are forgotten, so level rewards are given again when reached again. An `owned` set fills again at once from the cards the player still has, and gives those rewards again straight away. The set can be one no longer in the data, to give back the cards still kept for it (`sets <player>` lists them). |
+| `/cobbleboosters sets complete <players> <set>` | Fills every open slot of the set with a new card that fits it, for support tickets: the slot's lowest allowed rarity (or a rolled one), its form, marked with the set; a hand-made card slot gets that card. `owned` sets record them as had. Nothing is given to the player except level rewards, which follow as usual. |
 
 ## Data editor
 
@@ -185,7 +186,9 @@ CobbleBoosters' data can be changed in game, live, without `/reload` or a restar
 - Click an entry to open its JSON on the right, edit it in the box, and **Save**. A refused save shows the loader's errors under the box and changes nothing. "Unsaved" shows while the box differs from the server's copy.
 - **New** starts an empty entry with the id typed under the list; **Duplicate** starts one with a copy of the open entry's JSON.
 - **Disable** / **Enable**, **Revert** (back to the datapack version), **Test x100** (boosters: opens 100 without giving anything), **Export**.
-- **History** shows the latest saves; click **Undo** on one to undo it (Shift-click to undo over later edits).
+- **History** shows the latest saves (scroll for more); click **Undo** on one to undo it (Shift-click to undo over later edits).
+- **Tools** runs the admin commands below from the screen, with their output shown there: type a command (what follows `/cobbleboosters`) and press Run or Enter, or click a preset to fill one in with the open entry's id: find cards, retire an effect, apply remaps, reroll an effect, test a booster, pool check, a player's sets (look, complete, reset), give a card or booster. The commands check permissions as usual.
+- Trainer, item and meta cards and boosters show the card as players get it at the top right; hover it for the full card. It shows the saved version, so it changes on Save.
 
 Every action is checked on the server against `editor.permission_level`; the screen only asks.
 
@@ -200,6 +203,7 @@ Every action is checked on the server against `editor.permission_level`; the scr
 | `/cobbleboosters editor history [count]` | The latest changes, each with its save id. |
 | `/cobbleboosters editor undo [save] [force]` | Undoes a save by its id (default: the newest one not undone yet). |
 | `/cobbleboosters editor export` | Exports the edits as a datapack zip. |
+| `/cobbleboosters editor retire effect\|card\|booster <old> <new\|none>` | Retires an id in one step: writes the remap (`<new>`, or `none` to take an effect or card off; a booster needs a replacement) to the editor layer's `cobbleboosters:editor_retired` remap file, and updates every reachable card at once. |
 | `/cobbleboosters find effect\|card\|set <id>` | Counts reachable cards (as above) with an effect, of a species or hand-made card, or marked with a set. Check the reach of a change before making it. |
 | `/cobbleboosters cards refresh` | Updates every reachable card to the current data (values, remaps) now, instead of when it next loads. |
 | `/cobbleboosters test_booster <booster> [count]` | Opens a booster `count` times (default 100) without giving anything, and shows the cards by rarity and how many species came up. |

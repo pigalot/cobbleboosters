@@ -22,7 +22,7 @@ import kotlin.io.path.relativeTo
  * restarts and `/reload`. A file replaces the datapack file with the same id; `"disabled": true` switches an entry off.
  */
 object EditorLayer {
-    private val GSON = GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create()
+    private val GSON = GsonBuilder().setPrettyPrinting().disableHtmlEscaping().serializeNulls().create()
 
     @Volatile
     private var root: Path? = null

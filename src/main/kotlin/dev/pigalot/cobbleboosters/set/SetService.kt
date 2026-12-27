@@ -331,6 +331,49 @@ object SetService {
     }
 
     /** Every level [player] has reached in sets that still exist, as (set, level id). */
+    /**
+     * Fills every open slot of [set] for [player] with a new card that fits it (for support tickets): the slot's lowest
+     * allowed rarity, or a rolled one. `owned` sets record them as had; nothing is given to the player. Level rewards
+     * follow as usual. Returns how many slots were filled.
+     */
+    fun complete(player: ServerPlayer, set: ResolvedSet): Int = batch(player) {
+        val data = CardDataManager.data
+        val p = store(player)
+        val open = if (set.def.mode == SetMode.OWNED) {
+            val had = p.owned[set.id].orEmpty().keys
+            set.slots.indices.filter { set.keys[it] !in had }
+        } else {
+            openSlots(player, set)
+        }
+        var filled = 0
+        for (i in open) {
+            val slot = set.slots[i]
+            val stack = make(slot, set, data) ?: continue
+            val done = if (set.def.mode == SetMode.OWNED) {
+                see(player, listOf(stack))
+                true
+            } else {
+                placeAt(player, stack, set, i)
+            }
+            if (done) filled++
+        }
+        filled
+    }
+
+    private fun make(slot: dev.pigalot.cobbleboosters.data.SetSlotSpec, set: ResolvedSet, data: dev.pigalot.cobbleboosters.data.CardDataSet): ItemStack? {
+        slot.card?.let { id ->
+            val kind = CustomCardKind.entries.firstOrNull { id in it.definitions() } ?: return null
+            return TrainerCardItem.create(id, kind)
+        }
+        val species = slot.species?.let { com.cobblemon.mod.common.api.pokemon.PokemonSpecies.getByIdentifier(it) } ?: return null
+        val rarity = slot.rarities?.mapNotNull { data.raritiesById[it] }?.minByOrNull { it.order }
+        val stack = dev.pigalot.cobbleboosters.card.PokemonCardItem.create(species, rarity = rarity, set = set.id) ?: return null
+        val card = stack.get(ModComponents.CARD) ?: return null
+        val form = if (slot.form == "any") card.form else slot.form
+        if (form != card.form) stack.set(ModComponents.CARD, card.copy(form = form))
+        return stack
+    }
+
     fun reachedLevels(player: ServerPlayer): List<Pair<ResourceLocation, String>> {
         val p = SetStore.get(player.server).peek(player.uuid) ?: return emptyList()
         return p.claimed.flatMap { (id, levels) ->
