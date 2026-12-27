@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test
 
 class EditorLayoutTest {
     private val sizes = listOf(
-        320 to 240, 427 to 240, 480 to 270, 640 to 360, 853 to 480, 960 to 540, 1147 to 480, 1280 to 720, 1920 to 1080, 960 to 270,
+        320 to 240, 399 to 300, 427 to 240, 480 to 270, 640 to 360, 853 to 480, 960 to 540, 1147 to 480, 1280 to 720, 1920 to 1080, 960 to 270,
         480 to 540
     )
 
@@ -19,7 +19,13 @@ class EditorLayoutTest {
             for (preview in listOf(true, false)) {
                 for (folded in listOf(false, true)) {
                     val l = EditorLayout.of(w, h, preview, folded)
-                    val rects = listOf(l.folder, l.search, l.list, l.newDup, l.tabs, l.entryLine, l.form, l.status, l.actions) + l.sections.map { it.rect }
+                    val rects = (
+                        if (l.narrow) {
+                            listOf(l.folder, l.entryButton, l.newDup, l.tabs, l.form, l.status, l.actions)
+                        } else {
+                            listOf(l.folder, l.search, l.list, l.newDup, l.tabs, l.entryLine, l.form, l.status, l.actions)
+                        }
+                        ) + l.sections.map { it.rect }
                     for (r in rects) {
                         assertTrue(r.x >= 0 && r.y >= 0 && r.right <= w && r.bottom <= h && r.w > 0 && r.h > 0, "$w×$h $r off screen")
                     }
@@ -29,13 +35,26 @@ class EditorLayoutTest {
                         }
                     }
                     assertTrue(l.form.w <= EditorLayout.FORM_CAP, "$w×$h form ${l.form.w} over its cap")
-                    assertEquals(h - EditorLayout.FRAME, l.form.h, "$w×$h form height")
+                    // Narrow: no entry line, so the frame is the two top rows, the status strip and the actions.
+                    assertEquals(h - if (l.narrow) 88 else EditorLayout.FRAME, l.form.h, "$w×$h form height")
                     // The rows add up to the height.
                     assertEquals(h - 2, l.actions.bottom, "$w×$h actions")
                     assertEquals(h - 2, l.newDup.bottom, "$w×$h new and duplicate")
                 }
             }
         }
+    }
+
+    @Test
+    fun narrowMatchesTheDesign() {
+        // Section 9.1: 320×240, folder 100 + entry 208, form 312×152.
+        val l = EditorLayout.of(320, 240, preview = true, folded = false)
+        assertTrue(l.narrow)
+        assertEquals(100, l.folder.w)
+        assertEquals(208, l.entryButton.w)
+        assertEquals(312, l.form.w)
+        assertEquals(152, l.form.h)
+        assertFalse(EditorLayout.of(400, 240, preview = true, folded = false).narrow)
     }
 
     @Test

@@ -435,3 +435,117 @@ class PastePopup(font: Font, heading: Component, private val onDone: (String) ->
 
     override fun take(text: String) = onDone(text)
 }
+
+/** A row of the entry dropdown: the entry id (null for a namespace heading), the text drawn, its mark and colour. */
+data class EntryRow(val id: String?, val text: String, val mark: String, val color: Int)
+
+/**
+ * Under 400 wide, where there is no list column: search and the entry list in a dropdown under the entry button.
+ * Type to filter, Up and Down to move, Enter or a click to open.
+ */
+class EntryDropdown(
+    font: Font,
+    private val anchorX: Int,
+    private val anchorY: Int,
+    private val anchorW: Int,
+    private val query: String,
+    private val rowsFor: (String) -> List<EntryRow>,
+    private val current: String?,
+    private val onQuery: (String) -> Unit,
+    private val onPick: (String) -> Unit,
+) : Overlay(font) {
+    override val dim = false
+    private lateinit var input: EditBox
+    private var rows: List<EntryRow> = emptyList()
+    private var scroll = 0
+    private var selected = -1
+    private val rowH = 11
+
+    override fun place(screenW: Int, screenH: Int) {
+        w = anchorW
+        x = anchorX
+        y = anchorY
+        h = (screenH - y - 4).coerceAtMost(190)
+        val old = if (this::input.isInitialized) input.value else query
+        widgets.clear()
+        input = EditBox(font, x + 2, y + 2, w - 4, 16, Component.translatable("screen.cobbleboosters.editor.search"))
+        input.setHint(Component.translatable("screen.cobbleboosters.editor.search"))
+        input.value = old
+        input.setResponder {
+            onQuery(it)
+            refresh()
+        }
+        widgets += input
+        focus(input)
+        refresh()
+        selected = rows.indexOfFirst { it.id == current }.takeIf { it >= 0 } ?: rows.indexOfFirst { it.id != null }
+        keepInView()
+    }
+
+    private fun refresh() {
+        rows = rowsFor(input.value)
+        scroll = scroll.coerceIn(0, (rows.size - visibleRows()).coerceAtLeast(0))
+        if (selected >= rows.size || rows.getOrNull(selected)?.id == null) selected = rows.indexOfFirst { it.id != null }
+    }
+
+    private fun visibleRows() = ((h - 22) / rowH).coerceAtLeast(1)
+
+    override fun draw(g: GuiGraphics, mouseX: Int, mouseY: Int) {
+        for ((n, row) in rows.drop(scroll).take(visibleRows()).withIndex()) {
+            val ry = y + 20 + n * rowH
+            val i = n + scroll
+            if (row.id == null) {
+                g.drawString(font, font.plainSubstrByWidth(row.text, w - 6), x + 3, ry + 2, 0x909090, false)
+                continue
+            }
+            val over = mouseX >= x && mouseX < x + w && mouseY >= ry && mouseY < ry + rowH
+            if (i == selected || over) g.fill(x, ry, x + w, ry + rowH, if (over) 0x60FFFFFF else 0x40FFFFFF)
+            g.drawString(font, row.mark, x + 3, ry + 2, row.color, false)
+            g.drawString(font, font.plainSubstrByWidth(row.text, w - 16), x + 13, ry + 2, if (row.id == current) 0xFFD050 else row.color, false)
+        }
+        if (rows.isEmpty()) g.drawString(font, "…", x + 4, y + 22, 0x909090, false)
+    }
+
+    override fun clickedInside(mx: Double, my: Double) {
+        if (my < y + 20) return
+        val n = ((my - y - 20) / rowH).toInt()
+        if (n >= visibleRows()) return
+        rows.getOrNull(n + scroll)?.id?.let { pick(it) }
+    }
+
+    private fun pick(id: String) {
+        close()
+        onPick(id)
+    }
+
+    override fun mouseScrolled(rows: Int): Boolean {
+        scroll = (scroll - rows).coerceIn(0, (this.rows.size - visibleRows()).coerceAtLeast(0))
+        return true
+    }
+
+    override fun submit() {
+        rows.getOrNull(selected)?.id?.let { pick(it) }
+    }
+
+    override fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
+        val step = when (keyCode) {
+            264 -> 1
+            265 -> -1
+            else -> return super.keyPressed(keyCode, scanCode, modifiers)
+        }
+        // The next row with an entry (headings are skipped).
+        var i = selected
+        do {
+            i += step
+        } while (i in rows.indices && rows[i].id == null)
+        if (i in rows.indices) selected = i
+        keepInView()
+        return true
+    }
+
+    private fun keepInView() {
+        if (selected < 0) return
+        if (selected < scroll) scroll = selected
+        if (selected >= scroll + visibleRows()) scroll = selected - visibleRows() + 1
+    }
+}

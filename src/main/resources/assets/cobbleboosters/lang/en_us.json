@@ -614,5 +614,9 @@
   "screen.cobbleboosters.editor.form.group.art": "Art",
   "screen.cobbleboosters.editor.form.group.more": "More",
   "screen.cobbleboosters.editor.form.group.other": "Other fields",
-  "screen.cobbleboosters.editor.problems.loose": "Not about one entry"
+  "screen.cobbleboosters.editor.problems.loose": "Not about one entry",
+  "screen.cobbleboosters.editor.pick_short": "Pick an entry ▾",
+  "screen.cobbleboosters.editor.tools.all": "All ▾",
+  "screen.cobbleboosters.editor.tools.common": "any folder",
+  "screen.cobbleboosters.editor.tools.confirm": "Run with confirm"
 }

@@ -3,6 +3,8 @@ package dev.pigalot.cobbleboosters.client
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import dev.pigalot.cobbleboosters.client.editor.ChoicePopup
+import dev.pigalot.cobbleboosters.client.editor.EntryDropdown
+import dev.pigalot.cobbleboosters.client.editor.EntryRow
 import dev.pigalot.cobbleboosters.client.editor.FolderDropdown
 import dev.pigalot.cobbleboosters.client.editor.FormPanel
 import dev.pigalot.cobbleboosters.client.editor.IdPopup
@@ -315,7 +317,15 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         )
         search = EditBox(font, l.search.x, l.search.y, l.search.w, 18, Component.translatable("screen.cobbleboosters.editor.search"))
         search.setHint(Component.translatable("screen.cobbleboosters.editor.search"))
-        addRenderableWidget(search)
+        // Narrow: search lives in the entry dropdown, which writes this box (kept off the screen).
+        if (!l.narrow) addRenderableWidget(search)
+        entryButton = if (l.narrow) {
+            addRenderableWidget(
+                Button.builder(entryLabel()) { openEntries() }.bounds(l.entryButton.x, l.entryButton.y, l.entryButton.w, 20).build(),
+            )
+        } else {
+            null
+        }
         val half = (l.newDup.w - 4) / 2
         addRenderableWidget(
             Button.builder(Component.translatable("screen.cobbleboosters.editor.new")) { askNew() }
@@ -420,6 +430,12 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
 
     private var historyAsked = false
 
+    /** Narrow only: the entry button (id and state), opening the entry dropdown. */
+    private var entryButton: Button? = null
+
+    /** Under 640 wide: the preview pinned in place of the entry list. */
+    private var previewPinned = false
+
     private val tabButtons = mutableListOf<Pair<Button, View>>()
     private val toolsWidgets = mutableListOf<AbstractWidget>()
     private val historyWidgets = mutableListOf<AbstractWidget>()
@@ -444,28 +460,45 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         )
         var px = r.x
         var py = r.y + 22
+        fun fill(command: String) {
+            tb.value = command.replace("<id>", ClientEditor.id ?: "<id>")
+            // Enter then runs it, instead of pressing the preset again.
+            setFocused(tb)
+        }
+        val allLabel = Component.translatable("screen.cobbleboosters.editor.tools.all")
+        val allW = font.width(allLabel) + 10
         for (preset in presets()) {
             val w = (font.width(preset.first) + 10).coerceAtMost(r.w)
-            if (px + w > r.right) {
+            if (px + w > r.right - allW - 4 && px > r.x) {
                 px = r.x
                 py += 22
             }
-            toolsWidgets += addRenderableWidget(
-                Button.builder(Component.literal(preset.first)) {
-                    tb.value = preset.second.replace("<id>", ClientEditor.id ?: "<id>")
-                    // Enter then runs it, instead of pressing the preset again.
-                    setFocused(tb)
-                }.bounds(px, py, w, 20).build(),
-            )
+            toolsWidgets += addRenderableWidget(Button.builder(Component.literal(preset.first)) { fill(preset.second) }.bounds(px, py, w, 20).build())
             px += w + 4
         }
+        // Every preset, by folder, as a dropdown.
+        val allX = r.right - allW
+        toolsWidgets += addRenderableWidget(
+            Button.builder(allLabel) { openAllPresets(allX, py + 20, ::fill) }.bounds(allX, py, allW, 20).build(),
+        )
         toolTop = py + 24
     }
 
     private var toolTop = 0
 
-    /** The presets that fit the open folder, then the ones for every folder. */
-    private fun presets(): List<Pair<String, String>> = (FOLDER_PRESETS[ClientEditor.folder] ?: emptyList()) + COMMON_PRESETS
+    /** The presets that fit the open folder (the common ones for folders with none). */
+    private fun presets(): List<Pair<String, String>> = FOLDER_PRESETS[ClientEditor.folder] ?: COMMON_PRESETS
+
+    /** All ▾: every preset under its folder; picking one fills the box. */
+    private fun openAllPresets(ax: Int, ay: Int, fill: (String) -> Unit) {
+        val groups = FOLDER_PRESETS.map { (folder, list) -> Component.literal(folder) to list.map { it.second } } +
+            listOf(Component.translatable("screen.cobbleboosters.editor.tools.common") to COMMON_PRESETS.map { it.second })
+        val w = (groups.flatMap { it.second }.maxOf { font.width(it) } + 20).coerceAtMost(width - 8)
+        open(FolderDropdown(font, (ax + 60 - w).coerceAtLeast(4), ay, w, groups, "") { fill(it) })
+    }
+
+    /** Commands run from Tools, newest last; Up and Down in the box walk them. */
+    private var toolHistoryAt = -1
 
     /** Where [panel] shows now (its content, under a section's strip), or null when it isn't in view. */
     private fun panelRect(panel: EditorLayout.Panel): EditorLayout.Rect? {
@@ -578,8 +611,23 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
     private fun runTool() {
         val cmd = toolBox?.value?.trim().orEmpty()
         if (cmd.isEmpty()) return
+        runCommand(cmd)
+    }
+
+    private fun runCommand(cmd: String) {
         toolScroll = 0
+        TOOL_HISTORY.remove(cmd)
+        TOOL_HISTORY += cmd
+        while (TOOL_HISTORY.size > 10) TOOL_HISTORY.removeAt(0)
+        toolHistoryAt = -1
         ClientEditor.send("tool", body = cmd)
+    }
+
+    /** The last command, if it is one that only changes things when run again with `confirm` (retire, reroll). */
+    private fun needsConfirm(): String? {
+        val first = ClientEditor.toolLines.firstOrNull()?.removePrefix("> ")?.trim() ?: return null
+        if (!ClientEditor.toolOk || first.endsWith(" confirm")) return null
+        return first.takeIf { c -> CONFIRMABLE.any { c.startsWith(it) } }
     }
 
     // ---- entries --------------------------------------------------------------------------------------------------
@@ -645,6 +693,42 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         } else {
             applyView()
         }
+    }
+
+    /** The narrow entry button's label: state mark, id (or "pick"), and unsaved or conflict. */
+    private fun entryLabel(): Component {
+        val e = ClientEditor
+        val id = e.id ?: return Component.translatable("screen.cobbleboosters.editor.pick_short")
+        val entry = e.entries.firstOrNull { it.id == id }
+        val mark = entry?.let { mark(it).first } ?: if (!e.pack) "+" else "·"
+        val tail = if (serverMoved) {
+            " ⚠"
+        } else if (unsaved()) {
+            " ●"
+        } else {
+            ""
+        }
+        return Component.literal("$mark ${id.substringAfter(':')}$tail ▾")
+    }
+
+    /** Narrow: the entry dropdown (search and list) under the entry button. */
+    private fun openEntries() {
+        val l = layout
+        open(
+            EntryDropdown(
+                font,
+                l.folder.x,
+                l.entryButton.bottom + 2,
+                l.width - 2 * EditorLayout.MARGIN,
+                search.value,
+                { q ->
+                    if (search.value != q) search.value = q
+                    rows().map { r -> r.entry?.let { EntryRow(it.id, r.text, mark(it).first, mark(it).second) } ?: EntryRow(null, r.text, "", 0x909090) }
+                },
+                ClientEditor.id,
+                { q -> search.value = q },
+            ) { id -> if (id != ClientEditor.id) guard { openEntry(id) } },
+        )
     }
 
     private fun openFolders() {
@@ -785,6 +869,7 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         duplicate.active = open
         duplicate.setTooltip(if (open) null else Tooltip.create(Component.translatable("screen.cobbleboosters.editor.duplicate.none")))
         (children().firstOrNull { it is Button && it.x == layout.folder.x && it.y == layout.folder.y } as? Button)?.message = folderLabel()
+        entryButton?.message = entryLabel()
     }
 
     /** The list's rows: entries, under namespace headings while the list is too narrow for whole ids. */
@@ -828,12 +913,20 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
             return true
         }
         if (hasControlDown() && !hasAltDown() && keyCode == 70) {
-            setFocused(search)
+            if (layout.narrow) openEntries() else setFocused(search)
             return true
         }
         val tb = toolBox
         if (tb != null && tb.isFocused && (keyCode == 257 || keyCode == 335)) {
             runTool()
+            return true
+        }
+        if (tb != null && tb.isFocused && (keyCode == 265 || keyCode == 264) && TOOL_HISTORY.isNotEmpty()) {
+            // Up: older; Down: newer, then an empty box.
+            val at = if (toolHistoryAt < 0) TOOL_HISTORY.size else toolHistoryAt
+            val next = if (keyCode == 265) (at - 1).coerceAtLeast(0) else at + 1
+            toolHistoryAt = if (next >= TOOL_HISTORY.size) -1 else next
+            tb.value = if (toolHistoryAt < 0) "" else TOOL_HISTORY[toolHistoryAt]
             return true
         }
         val handled = super.keyPressed(keyCode, scanCode, modifiers)
@@ -941,7 +1034,7 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
             }
         }
         val l = layout.list
-        if (l.contains(mouseX, mouseY)) {
+        if (l.contains(mouseX, mouseY) && !(previewPinned && previewIcon() != null)) {
             val i = ((mouseY - l.y) / rowH).toInt() + scroll
             rows().getOrNull(i)?.entry?.let { entry ->
                 if (entry.id != ClientEditor.id) guard { openEntry(entry.id) }
@@ -989,7 +1082,7 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
     override fun renderBackground(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         super.renderBackground(g, mouseX, mouseY, partialTick)
         val l = layout
-        g.fill(l.list.x, l.list.y, l.list.right, l.list.bottom, 0x80000000.toInt())
+        if (l.list.w > 0) g.fill(l.list.x, l.list.y, l.list.right, l.list.bottom, 0x80000000.toInt())
         if (shownView == View.FORM && ClientEditor.id != null) {
             g.fill(l.form.x, l.form.y, l.form.right, l.form.bottom, 0x80000000.toInt())
             form.renderBack(g, mouseX, mouseY)
@@ -1008,20 +1101,28 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         super.render(g, mx, my, partialTick)
         hits.clear()
         val e = ClientEditor
-        renderList(g, mx, my)
+        if (previewPinned && previewIcon() != null && !layout.narrow) {
+            renderPinned(g, mx, my)
+        } else if (layout.list.w > 0) {
+            renderList(g, mx, my)
+        }
         renderTabs(g)
-        renderEntryLine(g)
+        if (layout.entryLine.h > 0) renderEntryLine(g)
         val v = shownView
         if (v == View.FORM || v == View.JSON) renderStatus(g, mx, my)
         for (s in layout.sections) renderSection(g, s, mx, my)
         if (!layout.dock) {
-            if (view == View.TOOLS) renderTools(g, layout.formTall)
+            if (view == View.TOOLS) renderTools(g, layout.formTall, mx, my)
             if (view == View.HISTORY) renderHistory(g, layout.formTall, mx, my)
         }
         // Under 640 wide the preview is an icon in the tab row; hover for the card.
         previewIcon()?.let { (px, py) ->
             g.renderItem(e.preview, px, py)
-            if (mx >= px && mx < px + 16 && my >= py && my < py + 16) g.renderTooltip(font, e.preview, mx, my)
+            if (previewPinned) g.fill(px - 1, py + 16, px + 17, py + 17, 0xFFFFFFFF.toInt())
+            val over = mx >= px && mx < px + 16 && my >= py && my < py + 16
+            if (over && !previewPinned) g.renderTooltip(font, e.preview, mx, my)
+            // Click pins it in place of the list (not narrow: there is no list); again to bring the list back.
+            if (!layout.narrow) hits += EditorLayout.Rect(px, py, 16, 16) to { previewPinned = !previewPinned }
         }
         if (v == View.FORM) {
             form.render(g, mx, my)
@@ -1032,6 +1133,16 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
 
     /** Opens a page of the form (null: General); for tests. */
     fun formPage(key: String?) = form.page(key)
+
+    /** Narrow: opens the entry dropdown; for tests. */
+    fun openEntriesForTest() = openEntries()
+
+    /** Clicks the preview icon (pins the preview over the list); for tests. False if there is no icon. */
+    fun pinPreviewForTest(): Boolean {
+        previewIcon() ?: return false
+        previewPinned = !previewPinned
+        return true
+    }
 
     /** Next ▸ in the status strip; for tests. True if it jumped. */
     fun formNext(): Boolean = form.next().also { if (it) focusForm() }
@@ -1282,9 +1393,19 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         when (shown) {
             EditorLayout.Panel.PREVIEW -> renderPreview(g, c, mx, my)
             EditorLayout.Panel.PROBLEMS -> renderProblems(g, c, mx, my)
-            EditorLayout.Panel.TOOLS -> renderTools(g, c)
+            EditorLayout.Panel.TOOLS -> renderTools(g, c, mx, my)
             EditorLayout.Panel.HISTORY -> renderHistory(g, c, mx, my)
         }
+    }
+
+    /** The preview pinned over the list, with ✕ to bring the list back. */
+    private fun renderPinned(g: GuiGraphics, mx: Int, my: Int) {
+        val l = layout.list
+        renderPreview(g, l, mx, my)
+        val cx = l.right - 10
+        val over = mx >= cx - 2 && mx < l.right && my >= l.y && my < l.y + 12
+        g.drawString(font, "✕", cx, l.y + 2, if (over) 0xFFFF80 else 0xA0A0A0, false)
+        hits += EditorLayout.Rect(cx - 2, l.y, 12, 12) to { previewPinned = false }
     }
 
     /** The card as players see it, drawn in place and clipped to its panel. */
@@ -1380,10 +1501,23 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         openEntry(id)
     }
 
-    private fun renderTools(g: GuiGraphics, r: EditorLayout.Rect) {
+    private fun renderTools(g: GuiGraphics, r: EditorLayout.Rect, mx: Int, my: Int) {
         val top = toolTop.coerceAtLeast(r.y + 22)
         val lines = ClientEditor.toolLines.flatMap { font.split(Component.literal(it), r.w - 8) }
-        val fit = ((r.bottom - top) / 10).coerceAtLeast(0)
+        // A dry run (retire, reroll): a button to run it for real, under the output.
+        val confirm = needsConfirm()
+        val bottom = if (confirm != null) r.bottom - 22 else r.bottom
+        if (confirm != null) {
+            val label = Component.translatable("screen.cobbleboosters.editor.tools.confirm")
+            val bw = font.width(label) + 12
+            val by = r.bottom - 20
+            val over = mx >= r.x && mx < r.x + bw && my >= by && my < by + 18
+            g.fill(r.x, by, r.x + bw, by + 18, if (over) 0xC0A03030.toInt() else 0x80A03030.toInt())
+            g.drawString(font, label, r.x + 6, by + 5, 0xFFFFFF, false)
+            if (over) g.renderTooltip(font, Component.literal("$confirm confirm"), mx, my)
+            hits += EditorLayout.Rect(r.x, by, bw, 18) to { runCommand("$confirm confirm") }
+        }
+        val fit = ((bottom - top) / 10).coerceAtLeast(0)
         toolScroll = toolScroll.coerceIn(0, (lines.size - fit).coerceAtLeast(0))
         for ((i, line) in lines.drop(toolScroll).take(fit).withIndex()) {
             val color = if (i == 0 && toolScroll == 0) {
@@ -1531,6 +1665,13 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
                     "Reset set" to "sets reset <player> <id>"
                 ),
         )
+
+        /** Commands that are a dry run without `confirm`. */
+        private val CONFIRMABLE = listOf("editor retire ", "reroll ")
+
+        /** The last 10 commands run from Tools, while the game runs. */
+        private val TOOL_HISTORY = mutableListOf<String>()
+
         private val COMMON_PRESETS = listOf("Pool check" to "pools <species>", "Apply remaps" to "cards refresh", "Export folder" to "editor export folder")
     }
 }

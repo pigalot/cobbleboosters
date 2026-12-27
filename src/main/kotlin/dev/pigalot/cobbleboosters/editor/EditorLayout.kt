@@ -29,6 +29,12 @@ data class EditorLayout(
     val dock: Boolean,
     /** Wide enough for a dock (840+), so the fold button applies. */
     val dockPossible: Boolean,
+    /**
+     * Under [NARROW] wide: no list column. The entry is picked from [entryButton]'s dropdown (search and list in it);
+     * [search], [list] and [entryLine] are empty, and New and Duplicate sit at the right of the action row.
+     */
+    val narrow: Boolean = false,
+    val entryButton: Rect = Rect(0, 0, 0, 0),
 ) {
     data class Rect(val x: Int, val y: Int, val w: Int, val h: Int) {
         val right get() = x + w
@@ -56,7 +62,10 @@ data class EditorLayout(
         const val PREVIEW_H = 200
         const val CONTENT_CAP = 1706
 
-        /** The list's width for a screen width (section 2.2). Under 400 it narrows to 100 (the entry dropdown is later). */
+        /** Narrower than this, the list column gives way to an entry dropdown (section 9.1). */
+        const val NARROW = 400
+
+        /** The list's width for a screen width (section 2.2); under [NARROW] there is no list (see [narrow]). */
         fun listWidth(w: Int) = when {
             w < 400 -> 100
             w < 480 -> 120
@@ -70,6 +79,7 @@ data class EditorLayout(
          * dock is folded away (the form takes its room, Tools and History go back to the tabs).
          */
         fun of(w: Int, h: Int, preview: Boolean, folded: Boolean): EditorLayout {
+            if (w < NARROW) return narrow(w, h)
             val listW = listWidth(w)
             // Width for the form and anything beside it.
             val avail = w - 2 * MARGIN - listW - GAP
@@ -163,6 +173,32 @@ data class EditorLayout(
                 sections = sections,
                 dock = dock > 0,
                 dockPossible = dockPossible,
+            )
+        }
+
+        /** Under 400 wide: folder and entry buttons on top, then the tabs and the form at full width (section 9.1). */
+        private fun narrow(w: Int, h: Int): EditorLayout {
+            val inner = w - 2 * MARGIN
+            val none = Rect(0, 0, 0, 0)
+            val newDupW = 96
+            return EditorLayout(
+                width = w,
+                height = h,
+                folder = Rect(MARGIN, MARGIN, 100, 20),
+                search = none,
+                list = none,
+                newDup = Rect(w - MARGIN - newDupW, h - 22, newDupW, 20),
+                tabs = Rect(MARGIN, 26, inner, 20),
+                entryLine = none,
+                form = Rect(MARGIN, 48, inner, (h - 88).coerceAtLeast(40)),
+                status = Rect(MARGIN, h - 36, inner, 12),
+                actions = Rect(MARGIN, h - 22, inner - newDupW - 4, 20),
+                formTall = Rect(MARGIN, 48, inner, h - 48 - MARGIN),
+                sections = emptyList(),
+                dock = false,
+                dockPossible = false,
+                narrow = true,
+                entryButton = Rect(MARGIN + 104, MARGIN, inner - 104, 20),
             )
         }
 

@@ -901,6 +901,34 @@ object ClientTestHarness : ClientModInitializer {
             (mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen).keyPressed(256, 0, 0)
             true
         }
+        // Under 640: the preview icon pins the card over the list.
+        step("editor pin preview", 5) { mc ->
+            if (!(mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen).pinPreviewForTest()) results += "FAIL editor pin: no preview icon"
+            true
+        }
+        step("editor pin preview shot", 5) { mc ->
+            shot(mc, "13r_editor_pinned")
+            (mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen).pinPreviewForTest()
+            // Under 400 wide (as on a small window): the entry dropdown in place of the list.
+            mc.screen!!.resize(mc, 360, 240)
+            true
+        }
+        step("editor narrow", 5) { mc ->
+            val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
+            val entry = screen.children().filterIsInstance<net.minecraft.client.gui.components.Button>().firstOrNull {
+                it.message.string.contains("kanto_professor")
+            }
+            if (entry == null) results += "FAIL editor narrow: no entry button"
+            screen.openEntriesForTest()
+            true
+        }
+        step("editor narrow shot", 5) { mc ->
+            shot(mc, "13s_editor_narrow")
+            val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
+            screen.keyPressed(256, 0, 0)
+            screen.resize(mc, mc.window.guiScaledWidth, mc.window.guiScaledHeight)
+            true
+        }
         // Other GUI scales: 960×540 (dock: preview, problems, Tools and History beside the form) and 640×360 (preview column).
         step("editor scale 2", 5) { mc ->
             editorScaleBefore = mc.options.guiScale().get()
