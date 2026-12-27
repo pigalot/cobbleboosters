@@ -21,7 +21,7 @@ Shown in the vanilla Statistics screen, under General.
 | `cobbleboosters:cards_crafted` | Pokémon cards made at the Workbench: random and Pokédex crafts, merges, trade-ups. |
 | `cobbleboosters:card_dex` | Species in the player's Card Dex (its current size). |
 | `cobbleboosters:set_levels` | Card set levels the player has reached, across all sets. |
-| `cobbleboosters:sets_completed` | Card sets with every slot filled. |
+| `cobbleboosters:sets_completed` | Card sets the player has had every slot of filled at some point (taking cards out again doesn't lower it). |
 
 `card_dex`, `set_levels` and `sets_completed` follow the current value, but never go down (a set reset or a removed set leaves them where they were).
 

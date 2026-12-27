@@ -150,6 +150,7 @@
   "commands.cobbleboosters.not_in_set": "That Pokémon has no slot in set %s",
   "commands.cobbleboosters.sets.none": "No card sets are loaded",
   "commands.cobbleboosters.sets.header": "Card sets for %s:",
+  "commands.cobbleboosters.sets.gone": "  %s (no longer in the data): %s card(s) kept",
   "commands.cobbleboosters.sets.reset": "Reset %s for %s player(s); %s card(s) given back",
   "commands.cobbleboosters.booster": "Gave %s %s to %s player(s)",
   "commands.cobbleboosters.dust.changed": "Changed dust for %s players",

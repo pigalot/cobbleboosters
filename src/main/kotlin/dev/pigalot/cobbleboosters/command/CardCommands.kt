@@ -232,7 +232,11 @@ object CardCommands {
                             literal("reset").then(
                                 argument("targets", EntityArgument.players())
                                     .executes { resetSets(it, null) }
-                                    .then(argument("set", ResourceLocationArgument.id()).suggests(SET_SUGGESTIONS).executes { resetSets(it, setArgument(it)) }),
+                                    .then(
+                                        argument("set", ResourceLocationArgument.id()).suggests(SET_SUGGESTIONS).executes {
+                                            resetSets(it, idArgument(it, "set"))
+                                        }
+                                    ),
                             ),
                         ),
                 )
@@ -264,6 +268,14 @@ object CardCommands {
                 },
                 false,
             )
+        }
+        // Progress kept for sets no longer in the data (their cards come back with `sets reset <player> <set>`).
+        val store = dev.pigalot.cobbleboosters.set.SetStore.get(player.server).peek(player.uuid)
+        val gone = store?.let { (it.pockets.filterValues { m -> m.values.any { s -> !s.isEmpty } }.keys + it.claimed.keys + it.owned.keys) }
+            .orEmpty().filter { dev.pigalot.cobbleboosters.set.SetRegistry.get(it) == null }.distinct()
+        for (id in gone) {
+            val cards = store?.pockets?.get(id)?.values?.count { !it.isEmpty } ?: 0
+            ctx.source.sendSuccess({ Component.translatable("commands.cobbleboosters.sets.gone", id.toString(), cards) }, false)
         }
         return sets.size
     }

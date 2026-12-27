@@ -304,4 +304,26 @@ class SetGameTests : FabricGameTest {
         helper.check(boosters() == 2) { "reward after reset: ${boosters()}" }
         helper.succeed()
     }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun setsCompletedCountsSetsEverCompletedAndViewAlwaysRecordsTheSet(helper: GameTestHelper) {
+        val player = helper.player()
+        fun stat() = player.stats.getValue(net.minecraft.stats.Stats.CUSTOM.get(dev.pigalot.cobbleboosters.progress.ModStats.SETS_COMPLETED))
+        SetService.place(player, card("charmander"), locked)
+        helper.check(stat() == 1) { "locked set complete: stat ${stat()}" }
+        SetService.place(player, card("squirtle"), slotted)
+        SetService.place(player, card("wartortle"), slotted)
+        SetService.place(player, card("blastoise", "ultra_rare"), slotted)
+        helper.check(stat() == 2) { "two sets complete: stat ${stat()}" }
+        SetService.take(player, slotted, 0)
+        helper.check(stat() == 2 && SetService.store(player).completed.size == 2) { "taking a card out lowered it: ${stat()}" }
+
+        // Two views in the same tick: the server follows the second.
+        val menu = openBinder(player)
+        menu.clickMenuButton(player, dev.pigalot.cobbleboosters.binder.BinderMenu.BUTTON_TAB_SETS)
+        dev.pigalot.cobbleboosters.set.SetMenu.handle(player, dev.pigalot.cobbleboosters.set.SetActionPayload(0, slotted, -1, false))
+        dev.pigalot.cobbleboosters.set.SetMenu.handle(player, dev.pigalot.cobbleboosters.set.SetActionPayload(0, owned, -1, false))
+        helper.check(menu.viewedSet == owned) { "viewed set after two views: ${menu.viewedSet}" }
+        helper.succeed()
+    }
 }

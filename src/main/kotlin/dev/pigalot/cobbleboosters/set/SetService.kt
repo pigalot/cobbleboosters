@@ -285,25 +285,34 @@ object SetService {
     /**
      * Clears [player]'s progress in [setId] (every set when null): cards in its pockets go back to them (locked ones
      * too), and owned slots and reached levels are forgotten, so level rewards can be given again. Statistics don't go
-     * down. Returns the number of cards given back.
+     * down. An `owned` set refills at once from the cards the player has. Works for sets no longer in the data too.
+     * Returns the number of cards given back.
      */
     fun reset(player: ServerPlayer, setId: ResourceLocation?): Int {
         val store = SetStore.get(player.server)
         val p = store.of(player.uuid)
         val ids = setId?.let { listOf(it) } ?: (p.pockets.keys + p.owned.keys + p.claimed.keys).distinct()
         var cards = 0
+        // Through the return queue, so a failure part way loses nothing (the rest go back on joining).
         for (id in ids) {
-            p.pockets.remove(id)?.values?.forEach { stack ->
-                if (!stack.isEmpty) {
-                    cards++
-                    player.giveOrDrop(stack)
-                }
+            p.pockets.remove(id)?.values?.filter { !it.isEmpty }?.let {
+                cards += it.size
+                p.returns += it
             }
             p.owned.remove(id)
             p.claimed.remove(id)
         }
         store.changed(p)
-        notify(player)
+        batch(player) {
+            pending += player.uuid
+            while (p.returns.isNotEmpty()) {
+                player.giveOrDrop(p.returns.removeAt(0))
+                store.setDirty()
+            }
+            // Owned sets fill again at once from the cards the player still has (and give their rewards again).
+            CardDex.seeForSets(player)
+            SetRegistry.sets.values.forEach { checkLevels(player, it, p) }
+        }
         return cards
     }
 
@@ -314,7 +323,11 @@ object SetService {
         } catch (e: Exception) {
             CobbleBoosters.LOGGER.error("Card set progress events for {} failed", player.gameProfile.name, e)
         }
-        onChanged(player)
+        try {
+            onChanged(player)
+        } catch (e: Exception) {
+            CobbleBoosters.LOGGER.error("Card set update for {} failed", player.gameProfile.name, e)
+        }
     }
 
     /** Every level [player] has reached in sets that still exist, as (set, level id). */
@@ -330,8 +343,14 @@ object SetService {
         val levels = reachedLevels(player)
         ModStats.set(player, ModStats.SET_LEVELS, levels.size)
         val p = SetStore.get(player.server).peek(player.uuid)
-        val complete = if (p == null) 0 else SetRegistry.sets.values.count { it.size > 0 && fill(p, it).count >= it.size }
-        ModStats.set(player, ModStats.SETS_COMPLETED, complete)
+        if (p != null) {
+            val now = SetRegistry.sets.values.filter { it.size > 0 && it.id !in p.completed && fill(p, it).count >= it.size }
+            if (now.isNotEmpty()) {
+                p.completed += now.map { it.id }
+                SetStore.get(player.server).setDirty()
+            }
+            ModStats.set(player, ModStats.SETS_COMPLETED, p.completed.count { SetRegistry.get(it) != null })
+        }
         CardDex.TRIGGER.setLevels(player, levels)
     }
 
@@ -448,10 +467,10 @@ object SetService {
      */
     fun reconcile(player: ServerPlayer) {
         // The client hears about it however this ends (a bad set shouldn't leave its effects showing as off).
-        try {
-            batch(player) { reconcileNow(player) }
-        } finally {
-            flush(player)
+        // The pending mark makes the batch flush once at its end, even if reconciling fails.
+        batch(player) {
+            pending += player.uuid
+            reconcileNow(player)
         }
     }
 

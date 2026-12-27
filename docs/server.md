@@ -161,7 +161,7 @@ All commands need permission level 2. Names without a namespace mean `cobbleboos
 | `/cobbleboosters effects [player]` | The effect totals from a player's worn binder. |
 | `/cobbleboosters pools <species>` | What a species' cards can roll at each rarity. Use it to check data edits. |
 | `/cobbleboosters sets <player>` | A player's progress in every card set: cards in it out of its size, and the levels reached. |
-| `/cobbleboosters sets reset <players> [set]` | Clears a player's progress in one set, or in all of them: cards in its pockets (locked ones too) go back to the player, and owned slots and reached levels are forgotten, so level rewards are given again when reached again. |
+| `/cobbleboosters sets reset <players> [set]` | Clears a player's progress in one set, or in all of them: cards in its pockets (locked ones too) go back to the player, and owned slots and reached levels are forgotten, so level rewards are given again when reached again. An `owned` set fills again at once from the cards the player still has, and gives those rewards again straight away. The set can be one no longer in the data, to give back the cards still kept for it (`sets <player>` lists them). |
 
 ## Items for loot tables, quests and shops
 

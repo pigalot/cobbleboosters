@@ -153,7 +153,10 @@ object SetMenu {
 
     private fun act(player: ServerPlayer, menu: BinderMenu, set: ResolvedSet, payload: SetActionPayload) {
         // FILL walks the whole collection: twice a second at most.
-        if (payload.action == SetActionPayload.FILL || payload.action == SetActionPayload.VIEW) {
+        // A VIEW of another set is always answered (shift-click goes by it, and the client waits for the pockets);
+        // repeats of the same set are throttled.
+        val repeat = payload.action == SetActionPayload.VIEW && menu.viewedSet == set.id
+        if (payload.action == SetActionPayload.FILL || repeat) {
             val now = player.server.tickCount
             val gap = if (payload.action == SetActionPayload.FILL) 10 else 2
             val key = player.uuid to payload.action

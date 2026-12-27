@@ -28,6 +28,9 @@ class SetStore : SavedData() {
         val pockets = HashMap<ResourceLocation, MutableMap<Int, ItemStack>>()
         val owned = HashMap<ResourceLocation, MutableMap<String, String>>()
         val claimed = HashMap<ResourceLocation, MutableSet<String>>()
+
+        /** Sets that have had every slot filled at some point (for the `sets_completed` statistic; kept by resets). */
+        val completed = HashSet<ResourceLocation>()
         val returns = mutableListOf<ItemStack>()
 
         /**
@@ -82,6 +85,7 @@ class SetStore : SavedData() {
                     p.claimed.forEach { (set, levels) -> sets.put(set.toString(), ListTag().also { l -> levels.forEach { l.add(StringTag.valueOf(it)) } }) }
                 },
             )
+            if (p.completed.isNotEmpty()) c.put("completed", ListTag().also { l -> p.completed.forEach { l.add(StringTag.valueOf(it.toString())) } })
             c.put("returns", ListTag().also { l -> p.returns.forEach { s -> stack(s)?.let(l::add) } })
             if (p.unreadable.isNotEmpty()) c.put("unreadable", p.unreadable.copy())
             all.put(id.toString(), c)
@@ -142,6 +146,7 @@ class SetStore : SavedData() {
                     val id = ResourceLocation.tryParse(set) ?: continue
                     p.claimed[id] = claimed.getList(set, Tag.TAG_STRING.toInt()).map { it.asString }.toMutableSet()
                 }
+                c.getList("completed", Tag.TAG_STRING.toInt()).forEach { t -> ResourceLocation.tryParse(t.asString)?.let(p.completed::add) }
                 c.getList("returns", Tag.TAG_COMPOUND.toInt()).forEach { t ->
                     val read = stack(t)
                     if (read == null) {
