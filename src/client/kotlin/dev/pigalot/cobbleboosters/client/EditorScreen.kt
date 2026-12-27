@@ -905,7 +905,8 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         if (shownView == View.FORM && form.clickSuggestion(mouseX, mouseY)) return true
         if (super.mouseClicked(mouseX, mouseY, button)) {
             // A click that rebuilt the form (remove, move, add) mustn't leave focus on a widget that's gone.
-            if (focused != null && focused !in children()) focused = null
+            // A + in the form puts the cursor in the row or line it added.
+            if (focused != null && focused !in children()) focused = form.focusTarget?.takeIf { it in children() }
             return true
         }
         // Table rows and page tabs in the form.
@@ -963,7 +964,10 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         super.renderBackground(g, mouseX, mouseY, partialTick)
         val l = layout
         g.fill(l.list.x, l.list.y, l.list.right, l.list.bottom, 0x80000000.toInt())
-        if (shownView == View.FORM && ClientEditor.id != null) g.fill(l.form.x, l.form.y, l.form.right, l.form.bottom, 0x80000000.toInt())
+        if (shownView == View.FORM && ClientEditor.id != null) {
+            g.fill(l.form.x, l.form.y, l.form.right, l.form.bottom, 0x80000000.toInt())
+            form.renderBack(g, mouseX, mouseY)
+        }
         for (s in l.sections) g.fill(s.rect.x, s.rect.y, s.rect.right, s.rect.bottom, 0x80000000.toInt())
         if (!l.dock && (view == View.TOOLS || view == View.HISTORY)) {
             val r = l.formTall

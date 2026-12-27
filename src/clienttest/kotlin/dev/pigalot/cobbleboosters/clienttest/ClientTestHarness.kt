@@ -913,6 +913,10 @@ object ClientTestHarness : ClientModInitializer {
         step("editor set slots shot", 5) { mc ->
             val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
             screen.formSelect("/slots", 2)
+            true
+        }
+        step("editor set slots shown", 5) { mc ->
+            val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
             shot(mc, "13n_editor_set_slots")
             screen.formPage(null)
             dev.pigalot.cobbleboosters.client.ClientEditor.folder = "trainer_card"
