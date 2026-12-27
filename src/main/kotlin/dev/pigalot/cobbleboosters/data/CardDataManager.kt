@@ -37,6 +37,10 @@ object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(
         val errors: List<String>,
         val datapacks: RawData = emptyMap(),
         val raw: RawData = emptyMap(),
+        /** Errors reading the datapacks' files (bad JSON), kept for rebuilds. */
+        val readErrors: List<String> = emptyList(),
+        /** The editor layer this was built with. */
+        val layer: RawData = emptyMap(),
     )
 
     @Volatile
@@ -95,7 +99,8 @@ object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(
                 }
             }.toMap()
         }
-        return build(raw, merge(raw, layer()), errors, log = true)
+        val layer = layer()
+        return build(raw, merge(raw, layer), errors, log = true, readErrors = errors.toList(), layer = layer)
     }
 
     /** [base] with [over] on top, folder by folder. */
@@ -108,7 +113,14 @@ object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(
      * Builds data from [raw] (already merged). [errors] starts with any read errors. With [log], problems and a summary
      * go to the log, as on a datapack load.
      */
-    fun build(datapacks: RawData, raw: RawData, errors: MutableList<String> = mutableListOf(), log: Boolean = false): Loaded {
+    fun build(
+        datapacks: RawData,
+        raw: RawData,
+        errors: MutableList<String> = mutableListOf(),
+        log: Boolean = false,
+        readErrors: List<String> = errors.toList(),
+        layer: RawData = emptyMap(),
+    ): Loaded {
         fun read(dir: String) = raw[dir].orEmpty()
         val built = CardDataSet.build(
             rarityJson = read("rarity"),
@@ -156,15 +168,33 @@ object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(
                 set.trainerCards.size, set.itemCards.size, economy.foils.size, economy.metaCards.size, economy.addons.size, set.sets.size, errors.size,
             )
         }
-        return Loaded(set, economy, sync, errors.toList(), datapacks, raw)
+        return Loaded(set, economy, sync, errors.toList(), datapacks, raw, readErrors, layer)
     }
 
-    override fun apply(loaded: Loaded, manager: ResourceManager, profiler: ProfilerFiller) = install(loaded)
+    override fun apply(loaded: Loaded, manager: ResourceManager, profiler: ProfilerFiller) {
+        // An editor save while this reload was being prepared: build again with the layer as it is now.
+        val now = layer()
+        if (now !== loaded.layer) {
+            install(rebuild(loaded.datapacks, loaded.readErrors, now))
+        } else {
+            install(loaded)
+        }
+    }
+
+    /** Data from [datapacks] with the editor [layer] on top. */
+    fun rebuild(datapacks: RawData, readErrors: List<String>, layer: RawData, log: Boolean = true): Loaded =
+        build(datapacks, merge(datapacks, layer), readErrors.toMutableList(), log = log, readErrors = readErrors, layer = layer)
+
+    /** Errors reading the current datapacks' files. */
+    @Volatile
+    var readErrors: List<String> = emptyList()
+        private set
 
     /** Makes [loaded] the current data (a datapack load, or a live editor change). */
     fun install(loaded: Loaded) {
         datapackRaw = loaded.datapacks
         currentRaw = loaded.raw
+        readErrors = loaded.readErrors
         data = loaded.set
         roller = CardRoller(loaded.set) { economy.cardForms }
         economy = loaded.economy

@@ -62,8 +62,17 @@ class EditorGameTests : FabricGameTest {
             helper.check(probe() == null) { "disabled card still loaded" }
             val last = EditorService.history().last()
             helper.check(last.action == "disable" && last.who == "tester") { "history: $last" }
-            helper.check(EditorService.undo("tester", last) is EditorService.Result.Ok) { "undo" }
+            helper.check(EditorService.lastUndoable() == last.batch) { "last undoable: ${EditorService.lastUndoable()} vs ${last.batch}" }
+            helper.check(EditorService.undo("tester", last.batch) is EditorService.Result.Ok) { "undo" }
             helper.check(probe()?.effects?.singleOrNull()?.value == 0.2) { "after undo: ${probe()?.effects}" }
+            // The next undo goes further back (not undoing the undo): the 0.2 save.
+            helper.check(EditorService.lastUndoable() != last.batch && EditorService.history().last().undoes == last.batch) { "undo chain" }
+
+            // Ids that would leave the editor folder are refused.
+            for (bad in listOf("minecraft:../../../ops", "cbtest:a/../../b", "cbtest:con")) {
+                val r = EditorService.save("tester", "save", folder, net.minecraft.resources.ResourceLocation.parse(bad), first)
+                helper.check(r is EditorService.Result.Refused) { "unsafe id $bad was saved" }
+            }
 
             val zip = EditorService.export()
             helper.check(zip != null && Files.size(zip) > 0) { "export: $zip" }
@@ -72,6 +81,36 @@ class EditorGameTests : FabricGameTest {
             EditorService.save("tester", "clear", folder, id, null)
         }
         helper.check(probe() == null && EditorLayer.get(folder, id) == null) { "clear left the probe behind" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun editorCommandsParse(helper: GameTestHelper) {
+        val server = helper.level.server
+        val source = server.createCommandSourceStack().withPermission(4)
+        val commands = listOf(
+            "cobbleboosters editor list trainer_card",
+            "cobbleboosters editor get trainer_card cbtest:shore_master",
+            "cobbleboosters editor set trainer_card cbtest:x {\"name\": \"X\", \"effects\": []}",
+            "cobbleboosters editor disable set cbtest:slotted",
+            "cobbleboosters editor enable set cbtest:slotted",
+            "cobbleboosters editor clear set cbtest:slotted",
+            "cobbleboosters editor clear all",
+            "cobbleboosters editor history 5",
+            "cobbleboosters editor undo abc force",
+            "cobbleboosters editor export",
+            "cobbleboosters find effect cobbleboosters:experience",
+            "cobbleboosters cards refresh",
+            "cobbleboosters test_booster cobbleboosters:standard 10",
+            "cobbleboosters reroll held confirm",
+            "cobbleboosters reroll effect cobbleboosters:experience confirm",
+        )
+        for (cmd in commands) {
+            val parse = server.commands.dispatcher.parse(cmd, source)
+            helper.check(parse.exceptions.isEmpty() && !parse.reader.canRead() && parse.context.command != null) {
+                "doesn't parse to a command: $cmd (${parse.exceptions.values.firstOrNull()?.message})"
+            }
+        }
         helper.succeed()
     }
 }

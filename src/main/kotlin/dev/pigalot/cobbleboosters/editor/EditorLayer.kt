@@ -59,7 +59,7 @@ object EditorLayer {
                 if (parts.size < 3) continue
                 val folder = parts[1]
                 if (folder !in CardDataManager.FOLDERS) continue
-                val id = ResourceLocation.tryBuild(parts[0], parts.drop(2).joinToString("/").removeSuffix(".json")) ?: continue
+                val id = ResourceLocation.tryBuild(parts[0], parts.drop(2).joinToString("/").removeSuffix(".json"))?.takeIf(::safeId) ?: continue
                 try {
                     Files.newBufferedReader(path).use { out.getOrPut(folder) { HashMap() }[id] = JsonParser.parseReader(it) }
                 } catch (e: Exception) {
@@ -82,7 +82,11 @@ object EditorLayer {
             Files.createDirectories(path.parent)
             val tmp = path.resolveSibling(path.fileName.toString() + ".tmp")
             Files.writeString(tmp, GSON.toJson(json))
-            Files.move(tmp, path, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+            try {
+                Files.move(tmp, path, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+            } catch (e: java.nio.file.AtomicMoveNotSupportedException) {
+                Files.move(tmp, path, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
         }
         val next = files.mapValues { HashMap(it.value) }.toMutableMap()
         val map = next.getOrPut(folder) { HashMap() }
@@ -91,7 +95,23 @@ object EditorLayer {
         files = next
     }
 
-    fun path(dir: Path, folder: String, id: ResourceLocation): Path = dir.resolve(id.namespace).resolve(folder).resolve(id.path + ".json")
+    private val RESERVED = setOf("con", "prn", "aux", "nul") + (1..9).flatMap { listOf("com$it", "lpt$it") }
+
+    /**
+     * Whether [id] is safe as a file path: no empty, `.` or `..` parts (ResourceLocation allows `../x`), and no names
+     * Windows can't have as files.
+     */
+    fun safeId(id: ResourceLocation): Boolean {
+        val parts = listOf(id.namespace) + id.path.split('/')
+        return parts.all { p -> p.isNotEmpty() && p != "." && p != ".." && !p.endsWith(".") && p.substringBefore('.').lowercase() !in RESERVED }
+    }
+
+    fun path(dir: Path, folder: String, id: ResourceLocation): Path {
+        require(folder in CardDataManager.FOLDERS && safeId(id)) { "unsafe data id $folder $id" }
+        val path = dir.resolve(id.namespace).resolve(folder).resolve(id.path + ".json").normalize()
+        require(path.startsWith(dir.normalize())) { "unsafe data id $folder $id" }
+        return path
+    }
 
     fun pretty(json: JsonElement): String = GSON.toJson(json)
 }

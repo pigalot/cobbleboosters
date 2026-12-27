@@ -41,10 +41,14 @@ object CardWalker {
     /** Calls [visit] for each reachable card; it returns true when it changed the stack, which is then saved. */
     fun update(server: MinecraftServer, visit: (ItemStack) -> Boolean) {
         var any = false
-        walk(server) { stack -> visit(stack).also { if (it) any = true } }
+        val sets = SetStore.get(server)
+        walk(server, { p -> sets.changed(p) }) { stack -> visit(stack).also { if (it) any = true } }
         if (any) {
             CollectionStore.get(server).setDirty()
-            SetStore.get(server).setDirty()
+            sets.setDirty()
+            // Clients' collection copies and cached totals are out of date.
+            dev.pigalot.cobbleboosters.collection.CollectionService.forgetSentCopies()
+            ActiveCardEffects.invalidateAll()
         }
     }
 
@@ -52,11 +56,20 @@ object CardWalker {
     fun refreshOne(stack: ItemStack): Boolean {
         stack.get(ModComponents.CARD)?.let { raw ->
             val fixed = CardValues.card(raw)
+            var changed = false
             if (fixed != raw) {
                 stack.set(ModComponents.CARD, fixed)
-                return true
+                changed = true
             }
-            return false
+            // Foil effects follow data too.
+            stack.get(ModComponents.CARD_STATUS)?.let { status ->
+                val s = CardValues.status(status, fixed.rarity)
+                if (s != status) {
+                    stack.set(ModComponents.CARD_STATUS, s)
+                    changed = true
+                }
+            }
+            return changed
         }
         for (kind in CustomCardKind.entries) {
             val raw = stack.get(kind.component) ?: continue
@@ -71,7 +84,7 @@ object CardWalker {
     }
 
     /** [visit] returns true when it changed the stack (so a binder holding it is written back). */
-    private fun walk(server: MinecraftServer, visit: (ItemStack) -> Boolean) {
+    private fun walk(server: MinecraftServer, pocketsChanged: (SetStore.Player) -> Unit = {}, visit: (ItemStack) -> Boolean) {
         fun one(stack: ItemStack) {
             if (stack.isEmpty) return
             val contents = stack.get(ModComponents.BINDER_CONTENTS)
@@ -94,9 +107,15 @@ object CardWalker {
             ActiveCardEffects.wornBinder(player)?.let(::one)
         }
         CollectionStore.get(server).allLists().forEach { list -> list.forEach(::one) }
-        SetStore.get(server).all().forEach { p ->
-            p.pockets.values.forEach { pockets -> pockets.values.forEach(::one) }
-            p.returns.forEach(::one)
+        SetStore.get(server).all().toList().forEach { p ->
+            var changed = false
+            val wrapped: (ItemStack) -> Unit = { stack ->
+                if (!stack.isEmpty && visit(stack)) changed = true
+            }
+            p.pockets.values.forEach { pockets -> pockets.values.forEach(wrapped) }
+            p.returns.forEach(wrapped)
+            // Set totals are cached by the player's set version.
+            if (changed) pocketsChanged(p)
         }
     }
 }

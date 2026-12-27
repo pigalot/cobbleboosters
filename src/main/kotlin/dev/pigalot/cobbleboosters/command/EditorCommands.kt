@@ -4,6 +4,7 @@ import com.google.gson.JsonParser
 import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
+import com.mojang.brigadier.builder.RequiredArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
 import com.mojang.brigadier.suggestion.SuggestionProvider
 import dev.pigalot.cobbleboosters.data.CardDataManager
@@ -50,22 +51,25 @@ object EditorCommands {
                             .then(argument("filter", StringArgumentType.greedyString()).executes { list(it, StringArgumentType.getString(it, "filter")) }),
                     ),
                 )
-                .then(literal("get").then(folderId().executes(::get)))
-                .then(literal("set").then(folderId().then(argument("json", StringArgumentType.greedyString()).executes(::set))))
-                .then(literal("disable").then(folderId().executes { disable(it, true) }))
-                .then(literal("enable").then(folderId().executes { disable(it, false) }))
+                .then(literal("get").then(folderId { it.executes(::get) }))
+                .then(literal("set").then(folderId { it.then(argument("json", StringArgumentType.greedyString()).executes(::set)) }))
+                .then(literal("disable").then(folderId { it.executes { ctx -> disable(ctx, true) } }))
+                .then(literal("enable").then(folderId { it.executes { ctx -> disable(ctx, false) } }))
                 .then(
                     literal("clear")
                         .then(literal("all").executes { report(it, EditorService.clearAll(it.source.textName)) })
-                        .then(folderId().executes { ctx -> report(ctx, EditorService.save(ctx.source.textName, "clear", folder(ctx), id(ctx), null)) }),
+                        .then(folderId { it.executes { ctx -> report(ctx, EditorService.save(ctx.source.textName, "clear", folder(ctx), id(ctx), null)) } }),
                 )
                 .then(
                     literal("history").executes { history(it, 10) }
                         .then(argument("count", IntegerArgumentType.integer(1, 200)).executes { history(it, IntegerArgumentType.getInteger(it, "count")) }),
                 )
                 .then(
-                    literal("undo").executes { undo(it, 1) }
-                        .then(argument("back", IntegerArgumentType.integer(1, 1000)).executes { undo(it, IntegerArgumentType.getInteger(it, "back")) }),
+                    literal("undo").executes { undo(it, null, false) }
+                        .then(
+                            argument("save", StringArgumentType.word()).executes { undo(it, StringArgumentType.getString(it, "save"), false) }
+                                .then(literal("force").executes { undo(it, StringArgumentType.getString(it, "save"), true) }),
+                        ),
                 )
                 .then(literal("export").executes(::export)),
         )
@@ -105,8 +109,10 @@ object EditorCommands {
         )
     }
 
-    private fun folderId() =
-        argument("folder", StringArgumentType.word()).suggests(FOLDERS).then(argument("id", ResourceLocationArgument.id()).suggests(IDS))
+    /** `<folder> <id>`, with [leaf] adding what follows the id. */
+    private fun folderId(
+        leaf: (RequiredArgumentBuilder<CommandSourceStack, ResourceLocation>) -> RequiredArgumentBuilder<CommandSourceStack, ResourceLocation>,
+    ) = argument("folder", StringArgumentType.word()).suggests(FOLDERS).then(leaf(argument("id", ResourceLocationArgument.id()).suggests(IDS)))
 
     private fun folder(ctx: CommandContext<CommandSourceStack>) = StringArgumentType.getString(ctx, "folder")
 
@@ -173,20 +179,20 @@ object EditorCommands {
     private fun history(ctx: CommandContext<CommandSourceStack>, count: Int): Int {
         val list = EditorService.history().takeLast(count)
         if (list.isEmpty()) msg(ctx, "No editor changes yet")
-        list.forEachIndexed { i, c ->
-            val back = list.size - i
-            msg(ctx, "$back: ${TIME.format(Instant.ofEpochMilli(c.time))} ${c.who} ${c.action} ${c.folder} ${c.id}")
+        for (c in list) {
+            val undid = c.undoes?.let { " (undid $it)" } ?: ""
+            msg(ctx, "${c.batch}: ${TIME.format(Instant.ofEpochMilli(c.time))} ${c.who} ${c.action} ${c.folder} ${c.id}$undid")
         }
         return list.size
     }
 
-    private fun undo(ctx: CommandContext<CommandSourceStack>, back: Int): Int {
-        val change = EditorService.history().getOrNull(EditorService.history().size - back)
-        if (change == null) {
-            ctx.source.sendFailure(Component.literal("No history entry $back back"))
+    private fun undo(ctx: CommandContext<CommandSourceStack>, save: String?, force: Boolean): Int {
+        val batch = save ?: EditorService.lastUndoable()
+        if (batch == null) {
+            ctx.source.sendFailure(Component.literal("Nothing to undo"))
             return 0
         }
-        return report(ctx, EditorService.undo(ctx.source.textName, change))
+        return report(ctx, EditorService.undo(ctx.source.textName, batch, force))
     }
 
     private fun export(ctx: CommandContext<CommandSourceStack>): Int {

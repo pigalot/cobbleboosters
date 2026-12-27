@@ -39,8 +39,14 @@ object EditorService {
         val id: ResourceLocation,
         val before: JsonElement?,
         val after: JsonElement?,
+        /** The save this was part of (a `clear all` is one save of many files); undo works on whole saves. */
+        val batch: String = "",
+        /** For an undo: the save it undid. */
+        val undoes: String? = null,
     ) {
         fun toJson(): JsonObject = JsonObject().apply {
+            addProperty("batch", batch)
+            undoes?.let { addProperty("undoes", it) }
             addProperty("time", time)
             addProperty("who", who)
             addProperty("action", action)
@@ -61,7 +67,9 @@ object EditorService {
                     o.get("folder").asString,
                     id,
                     json("before"),
-                    json("after")
+                    json("after"),
+                    o.get("batch")?.asString ?: "",
+                    o.get("undoes")?.asString,
                 )
             }
         }
@@ -70,22 +78,34 @@ object EditorService {
     @Volatile
     private var server: MinecraftServer? = null
 
+    /** History as read at start plus everything since (oldest first). */
+    private val historyCache = mutableListOf<Change>()
+
+    /**
+     * The world is open: read its layer and history, and put the layer on top of the data (the first data load comes
+     * before the world is known). Also drops a layer left from another world.
+     */
     fun start(server: MinecraftServer) {
         this.server = server
         EditorLayer.open(server)
+        historyCache.clear()
+        historyCache += readHistory(server)
+        if (EditorLayer.files.isEmpty() && CardDataManager.currentRaw === CardDataManager.datapackRaw) return
+        CardDataManager.install(CardDataManager.rebuild(CardDataManager.datapackRaw, CardDataManager.readErrors, EditorLayer.files))
+        if (EditorLayer.files.isNotEmpty()) {
+            CobbleBoosters.LOGGER.info("Card data editor: {} edited files applied", EditorLayer.files.values.sumOf { it.size })
+        }
+    }
+
+    /** Before a `/reload`: read the layer again, so files changed by hand are picked up too. */
+    fun beforeReload(server: MinecraftServer) {
+        if (this.server === server) EditorLayer.open(server)
     }
 
     fun stop() {
         server = null
         EditorLayer.close()
-    }
-
-    /** The first data load comes before the world is open: put the layer on top once it is. */
-    fun applyLayerAtStart() {
-        if (EditorLayer.files.isEmpty()) return
-        val raw = CardDataManager.datapackRaw
-        CardDataManager.install(CardDataManager.build(raw, CardDataManager.merge(raw, EditorLayer.files), log = true))
-        CobbleBoosters.LOGGER.info("Card data editor: {} edited files applied", EditorLayer.files.values.sumOf { it.size })
+        historyCache.clear()
     }
 
     fun allowed(source: CommandSourceStack): Boolean = source.hasPermission(ModConfig.current.editor.permissionLevel)
@@ -131,18 +151,39 @@ object EditorService {
         return apply(who, "clear", files, emptyMap())
     }
 
-    /** Puts back the layer file as it was before history entry [change]. */
-    fun undo(who: String, change: Change): Result = save(who, "undo", change.folder, change.id, change.before)
+    /** The newest save that isn't an undo and hasn't been undone, or null. */
+    fun lastUndoable(): String? {
+        val undone = historyCache.mapNotNull { it.undoes }.toSet()
+        return historyCache.lastOrNull { it.action != "undo" && it.batch.isNotEmpty() && it.batch !in undone }?.batch
+    }
+
+    /**
+     * Undoes save [batch]: its files go back to how they were before it. Refused when a file has changed again since
+     * (undo the later save first), unless [force].
+     */
+    fun undo(who: String, batch: String, force: Boolean = false): Result {
+        val changes = historyCache.filter { it.batch == batch }
+        if (changes.isEmpty()) return Result.Refused(listOf("no saved change $batch"))
+        if (!force) {
+            val moved = changes.filter { EditorLayer.get(it.folder, it.id) != it.after }
+            if (moved.isNotEmpty()) {
+                return Result.Refused(moved.map { "${it.folder} ${it.id} changed again since; undo that first" })
+            }
+        }
+        return apply(who, "undo", changes.map { Triple(it.folder, it.id, it.before) }, emptyMap(), undoes = batch)
+    }
 
     private fun apply(
         who: String,
         action: String,
         changes: List<Triple<String, ResourceLocation, JsonElement?>>,
         expected: Map<Pair<String, ResourceLocation>, String>,
+        undoes: String? = null,
     ): Result {
         val server = server ?: return Result.Refused(listOf("no world is open"))
         for ((folder, id, json) in changes) {
             if (folder !in CardDataManager.FOLDERS) return Result.Refused(listOf("unknown folder $folder"))
+            if (!EditorLayer.safeId(id)) return Result.Refused(listOf("$id can't be a data file name (no empty, . or .. parts)"))
             if (json != null && !json.isJsonObject) return Result.Refused(listOf("$folder $id: must be a JSON object"))
             val want = expected[folder to id] ?: continue
             val now = fingerprint(current(folder, id))
@@ -157,25 +198,53 @@ object EditorService {
             val map = layer.getOrPut(folder) { HashMap() }
             if (json == null) map.remove(id) else map[id] = json
         }
-        val datapacks = CardDataManager.datapackRaw
-        val candidate = CardDataManager.build(datapacks, CardDataManager.merge(datapacks, layer.filterValues { it.isNotEmpty() }))
-        val before = CardDataManager.loadErrors.toSet()
-        val newErrors = candidate.errors.filter { it !in before }
+        val candidate = try {
+            CardDataManager.rebuild(CardDataManager.datapackRaw, CardDataManager.readErrors, layer.filterValues { it.isNotEmpty() }, log = false)
+        } catch (e: Exception) {
+            return Result.Refused(listOf("the data can't be built: $e"))
+        }
+        // Errors the data doesn't have now (counted, so a second copy of an existing message counts too).
+        val left = CardDataManager.loadErrors.groupingBy { it }.eachCount().toMutableMap()
+        val newErrors = candidate.errors.filter { e ->
+            val n = left[e] ?: 0
+            if (n > 0) left[e] = n - 1
+            n == 0
+        }
         if (newErrors.isNotEmpty()) return Result.Refused(newErrors)
 
         val history = mutableListOf<Change>()
         val now = System.currentTimeMillis()
-        for ((folder, id, json) in changes) {
-            val old = EditorLayer.get(folder, id)
-            if (old == json) continue
-            EditorLayer.write(folder, id, json)
-            history += Change(now, who, action, folder, id, old, json)
+        val batch = java.lang.Long.toString(now, 36) + java.lang.Integer.toString((Math.random() * 1296).toInt(), 36)
+        try {
+            for ((folder, id, json) in changes) {
+                val old = EditorLayer.get(folder, id)
+                if (old == json) continue
+                EditorLayer.write(folder, id, json)
+                history += Change(now, who, action, folder, id, old, json, batch, undoes)
+            }
+        } catch (e: Exception) {
+            // Put back what was written, so the files and the live data stay the same.
+            for (c in history.asReversed()) {
+                try {
+                    EditorLayer.write(c.folder, c.id, c.before)
+                } catch (e2: Exception) {
+                    CobbleBoosters.LOGGER.error("Card data editor: can't put back {} {}", c.folder, c.id, e2)
+                }
+            }
+            CobbleBoosters.LOGGER.error("Card data editor: save failed", e)
+            return Result.Refused(listOf("couldn't write the editor files: $e"))
         }
         if (history.isEmpty()) return Result.Ok(0)
-        appendHistory(server, history)
+        try {
+            appendHistory(server, history)
+        } catch (e: Exception) {
+            CobbleBoosters.LOGGER.error("Card data editor: can't write the history", e)
+        }
+        historyCache += history
         CardDataManager.install(candidate)
-        CobbleBoosters.afterDataChange(server)
+        // Cards first (a remapped card then still fits its set pocket), then caches, sets and the sync.
         val cards = CardWalker.refresh(server)
+        CobbleBoosters.afterDataChange(server)
         CobbleBoosters.LOGGER.info("Card data editor: {} {} by {} ({} cards updated)", action, history.joinToString { "${it.folder} ${it.id}" }, who, cards)
         return Result.Ok(cards)
     }
@@ -196,11 +265,18 @@ object EditorService {
     }
 
     /** The history, oldest first (the last [limit] entries). */
-    fun history(limit: Int = 1000): List<Change> {
-        val server = server ?: return emptyList()
+    fun history(limit: Int = 1000): List<Change> = historyCache.takeLast(limit)
+
+    private fun readHistory(server: MinecraftServer): List<Change> {
         val file = historyFile(server)
         if (!Files.exists(file)) return emptyList()
-        return Files.readAllLines(file).takeLast(limit).mapNotNull { line ->
+        val lines = try {
+            Files.readAllLines(file)
+        } catch (e: Exception) {
+            CobbleBoosters.LOGGER.error("Card data editor: can't read the history", e)
+            return emptyList()
+        }
+        return lines.takeLast(5000).mapNotNull { line ->
             try {
                 Change.parse(JsonParser.parseString(line).asJsonObject)
             } catch (e: Exception) {
@@ -220,7 +296,7 @@ object EditorService {
         if (files.isEmpty()) return null
         val dir = EditorLayer.dir(server).resolveSibling("editor_exports")
         Files.createDirectories(dir)
-        val zip = dir.resolve("cobbleboosters-editor-${LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))}.zip")
+        val zip = dir.resolve("cobbleboosters-editor-${LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS"))}.zip")
         ZipOutputStream(Files.newOutputStream(zip)).use { out ->
             out.putNextEntry(ZipEntry("pack.mcmeta"))
             out.write("""{"pack": {"pack_format": 48, "description": "CobbleBoosters data editor export"}}""".toByteArray())

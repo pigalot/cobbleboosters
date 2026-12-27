@@ -90,12 +90,9 @@ object CobbleBoosters : ModInitializer {
             dev.pigalot.cobbleboosters.editor.EditorService.start(server)
         }
         ServerLifecycleEvents.SERVER_STOPPED.register { dev.pigalot.cobbleboosters.editor.EditorService.stop() }
-        // Species are loaded by now, so booster covers can be worked out. The first data load comes before the world
-        // is open, so the editor layer is put on top here.
-        ServerLifecycleEvents.SERVER_STARTED.register {
-            dev.pigalot.cobbleboosters.editor.EditorService.applyLayerAtStart()
-            refreshDisplay()
-        }
+        // Species are loaded by now, so booster covers can be worked out.
+        ServerLifecycleEvents.SERVER_STARTED.register { refreshDisplay() }
+        ServerLifecycleEvents.START_DATA_PACK_RELOAD.register { server, _ -> dev.pigalot.cobbleboosters.editor.EditorService.beforeReload(server) }
         ServerLifecycleEvents.END_DATA_PACK_RELOAD.register { server, _, success ->
             // The config is re-read even when the data packs failed (the old data stays), so clients get the new
             // perk settings either way.
