@@ -61,6 +61,7 @@ object EditorNet {
         ServerPlayNetworking.registerGlobalReceiver(EditorRequestPayload.TYPE) { payload, context ->
             val player = context.player()
             context.server().execute {
+                current = payload
                 try {
                     handle(player, payload)
                 } catch (e: Exception) {
@@ -70,6 +71,8 @@ object EditorNet {
                     // JSON nested too deep to handle.
                     CobbleBoosters.LOGGER.error("Card data editor: {} from {} nested too deep", payload.action, player.gameProfile.name)
                     result(player, false, listOf("server error: $e"))
+                } finally {
+                    current = null
                 }
             }
         }
@@ -120,9 +123,14 @@ object EditorNet {
         ServerPlayNetworking.send(player, EditorReplyPayload(kind, text))
     }
 
+    /** The request being handled (on the server thread), echoed in its result so the screen can match them up. */
+    private var current: EditorRequestPayload? = null
+
     private fun result(player: ServerPlayer, ok: Boolean, messages: List<String>) {
         val o = JsonObject()
         o.addProperty("ok", ok)
+        o.addProperty("action", current?.action ?: "")
+        o.addProperty("id", current?.id ?: "")
         o.add("messages", JsonArray().also { a -> messages.forEach(a::add) })
         ServerPlayNetworking.send(player, EditorReplyPayload("result", o.toString()))
     }

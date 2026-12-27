@@ -224,8 +224,10 @@ class FolderDropdown(
     }
 
     override fun clickedInside(mx: Double, my: Double) {
-        val i = ((my - y - 1) / rowH).toInt() + scroll
-        rows.getOrNull(i)?.second?.let { pick(it) }
+        val row = ((my - y - 1) / rowH).toInt()
+        // The sliver under the last whole row isn't a row.
+        if (row >= visibleRows()) return
+        rows.getOrNull(row + scroll)?.second?.let { pick(it) }
     }
 
     private fun pick(folder: String) {
@@ -243,6 +245,7 @@ class FolderDropdown(
     }
 
     override fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
+        if (folders.isEmpty() && (keyCode == 264 || keyCode == 265)) return true
         when (keyCode) {
             264 -> selected = (selected + 1).coerceAtMost(folders.size - 1)
             265 -> selected = (selected - 1).coerceAtLeast(0)
@@ -255,6 +258,7 @@ class FolderDropdown(
     /** A letter jumps to the next folder starting with it. */
     override fun charTyped(c: Char, modifiers: Int): Boolean {
         val n = folders.size
+        if (n == 0) return true
         for (step in 1..n) {
             val i = (selected + step) % n
             if (folders[i].startsWith(c.lowercaseChar())) {
@@ -267,6 +271,7 @@ class FolderDropdown(
     }
 
     private fun keepInView() {
+        if (selected !in folders.indices) return
         val row = rows.indexOfFirst { it.second == folders[selected] }
         if (row < scroll) scroll = row
         if (row >= scroll + visibleRows()) scroll = row - visibleRows() + 1
