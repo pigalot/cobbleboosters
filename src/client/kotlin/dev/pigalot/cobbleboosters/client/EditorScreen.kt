@@ -271,6 +271,8 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         toolBox = EditBox(font, rightX, 46, rightW - 54, 18, Component.translatable("screen.cobbleboosters.editor.tool"))
         toolBox.setMaxLength(500)
         toolBox.setHint(Component.translatable("screen.cobbleboosters.editor.tool"))
+        toolDraft?.let { toolBox.value = it }
+        toolDraft = null
         toolWidgets += addRenderableWidget(toolBox)
         toolWidgets += addRenderableWidget(
             Button.builder(Component.translatable("screen.cobbleboosters.editor.run")) { runTool() }.bounds(rightX + rightW - 50, 45, 50, 20).build(),
@@ -284,7 +286,11 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
                 py += 22
             }
             toolWidgets += addRenderableWidget(
-                Button.builder(Component.literal(preset.first)) { toolBox.value = preset.second.replace("<id>", ClientEditor.id ?: "<id>") }
+                Button.builder(Component.literal(preset.first)) {
+                    toolBox.value = preset.second.replace("<id>", ClientEditor.id ?: "<id>")
+                    // Enter then runs it, instead of pressing the preset again.
+                    setFocused(toolBox)
+                }
                     .bounds(px, py, w, 20).build(),
             )
             px += w + 4
@@ -318,9 +324,11 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
     }
 
     private var drafts: Triple<String, String, String>? = null
+    private var toolDraft: String? = null
 
     override fun resize(minecraft: Minecraft, width: Int, height: Int) {
         drafts = Triple(box.value, search.value, newId.value)
+        toolDraft = toolBox.value
         super.resize(minecraft, width, height)
     }
 
@@ -364,6 +372,7 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         e.id = id
         e.json = json
         e.loadedJson = ""
+        e.preview = net.minecraft.world.item.ItemStack.EMPTY
         // "none" is the fingerprint of no entry: the save is refused if someone made it meanwhile.
         e.fingerprint = "none"
         e.pack = false
@@ -582,7 +591,7 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         val bottom = height - 32
         g.fill(rightX, toolTop - 2, rightX + rightW, bottom, 0xA0000000.toInt())
         val lines = ClientEditor.toolLines.flatMap { font.split(Component.literal(it), rightW - 8) }
-        val fit = (bottom - toolTop) / 10
+        val fit = ((bottom - toolTop) / 10).coerceAtLeast(0)
         toolScroll = toolScroll.coerceIn(0, (lines.size - fit).coerceAtLeast(0))
         for ((i, line) in lines.drop(toolScroll).take(fit).withIndex()) {
             val color = if (i == 0 && toolScroll == 0) {

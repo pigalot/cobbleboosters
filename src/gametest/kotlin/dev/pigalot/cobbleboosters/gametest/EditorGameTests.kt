@@ -109,6 +109,9 @@ class EditorGameTests : FabricGameTest {
             "cobbleboosters test_booster cobbleboosters:standard 10",
             "cobbleboosters reroll held confirm",
             "cobbleboosters reroll effect cobbleboosters:experience confirm",
+            "cobbleboosters editor retire effect cbtest:old none confirm",
+            "cobbleboosters editor retire card cbtest:old cbtest:new",
+            "cobbleboosters sets complete @s cbtest:slotted",
         )
         for (cmd in commands) {
             val parse = server.commands.dispatcher.parse(cmd, source)
@@ -142,6 +145,28 @@ class EditorGameTests : FabricGameTest {
             val text = java.nio.file.Files.readString(EditorLayer.path(dir, "remap", id))
             helper.check("\"cbtest:old_effect\": null" in text) { "file: $text" }
             helper.check(EditorService.retire("tester", "boosters", id, null) is EditorService.Result.Refused) { "booster retired to nothing" }
+            // Still defined: refused (it would keep being rolled); an unknown replacement too; a card can't be taken off.
+            helper.check(
+                EditorService.retire(
+                    "tester",
+                    "effects",
+                    net.minecraft.resources.ResourceLocation.parse("cobbleboosters:experience"),
+                    null
+                ) is EditorService.Result.Refused,
+            ) { "a live effect was retired" }
+            helper.check(
+                EditorService.retire(
+                    "tester",
+                    "cards",
+                    net.minecraft.resources.ResourceLocation.parse("cbtest:gone"),
+                    net.minecraft.resources.ResourceLocation.parse("cbtest:no_such_card"),
+                ) is EditorService.Result.Refused,
+            ) { "retired to an unknown card" }
+            helper.check(
+                EditorService.retire("tester", "cards", net.minecraft.resources.ResourceLocation.parse("cbtest:gone"), null) is EditorService.Result.Refused
+            ) {
+                "card taken off"
+            }
         } finally {
             EditorService.save("tester", "clear", "remap", id, null)
         }

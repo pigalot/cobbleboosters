@@ -79,9 +79,12 @@ object EditorCommands {
                 .then(
                     literal("retire").then(
                         argument("kind", StringArgumentType.word()).suggests { _, b -> SharedSuggestionProvider.suggest(RETIRE.keys, b) }.then(
-                            argument("old", ResourceLocationArgument.id()).then(
-                                argument("replacement", StringArgumentType.greedyString()).executes(::retire),
-                            ),
+                            argument("old", ResourceLocationArgument.id())
+                                .then(literal("none").executes { retire(it, false) }.then(literal("confirm").executes { retire(it, true) }))
+                                .then(
+                                    argument("replacement", ResourceLocationArgument.id()).executes { retire(it, false) }
+                                        .then(literal("confirm").executes { retire(it, true) }),
+                                ),
                         ),
                     ),
                 ),
@@ -201,21 +204,29 @@ object EditorCommands {
 
     private val RETIRE = mapOf("effect" to "effects", "card" to "cards", "booster" to "boosters")
 
-    private fun retire(ctx: CommandContext<CommandSourceStack>): Int {
+    private fun retire(ctx: CommandContext<CommandSourceStack>, confirm: Boolean): Int {
         val section = RETIRE[StringArgumentType.getString(ctx, "kind")] ?: run {
             ctx.source.sendFailure(Component.literal("Retire an effect, card or booster"))
             return 0
         }
-        val text = StringArgumentType.getString(ctx, "replacement").trim()
-        val replacement = if (text == "none") {
+        // No replacement argument: the "none" branch.
+        val replacement = try {
+            ResourceLocationArgument.getId(ctx, "replacement")
+        } catch (e: IllegalArgumentException) {
             null
-        } else {
-            ResourceLocation.tryParse(text) ?: run {
-                ctx.source.sendFailure(Component.literal("Not an id: $text"))
-                return 0
-            }
         }
         val old = ResourceLocationArgument.getId(ctx, "old")
+        if (!confirm) {
+            // Cards are changed straight away and Undo only brings back the remap file, so ask first.
+            val by = when (section) {
+                "effects" -> AdminTools.FindBy.EFFECT
+                "cards" -> AdminTools.FindBy.CARD
+                else -> null
+            }
+            val reach = by?.let { " (${AdminTools.find(ctx.source.server, it, old)} reachable cards now)" } ?: ""
+            ctx.source.sendFailure(Component.translatable("commands.cobbleboosters.retire.confirm", old.toString(), reach))
+            return 0
+        }
         return report(ctx, EditorService.retire(ctx.source.textName, section, old, replacement))
     }
 

@@ -153,9 +153,23 @@ object EditorService {
      * reachable card is updated straight away.
      */
     fun retire(who: String, section: String, old: ResourceLocation, replacement: ResourceLocation?): Result {
-        if (section !in listOf("effects", "cards", "boosters")) return Result.Refused(listOf("unknown remap section $section"))
-        if (replacement == null && section == "boosters") return Result.Refused(listOf("a booster needs a replacement"))
-        val json = (EditorLayer.get("remap", RETIRE_ID)?.deepCopy() as? JsonObject) ?: JsonObject()
+        val data = CardDataManager.data
+        val defined: Set<ResourceLocation> = when (section) {
+            "effects" -> data.effects.keys + data.perks.keys
+            "cards" -> data.trainerCards.keys + data.itemCards.keys + dev.pigalot.cobbleboosters.card.CustomCardKind.META.definitions().keys
+            "boosters" -> data.boosters.keys
+            else -> return Result.Refused(listOf("unknown remap section $section"))
+        }
+        if (replacement == null && section != "effects") return Result.Refused(listOf("a card or booster needs a replacement (only effects can be taken off)"))
+        // Still defined, it would still be rolled and given, then changed as it loads: switch it off first.
+        if (old in defined) return Result.Refused(listOf("$old is still in the data: disable it first, then retire it"))
+        if (replacement != null && replacement !in defined) return Result.Refused(listOf("unknown replacement $replacement"))
+        // From the file as it is now (a datapack may ship it, e.g. an exported editor layer), not the layer alone.
+        val now = current("remap", RETIRE_ID)
+        if (now != null && (now !is JsonObject || now.get(section)?.let { it !is JsonObject } == true || now.get("disabled")?.asBoolean == true)) {
+            return Result.Refused(listOf("remap $RETIRE_ID isn't a plain remap file (or is disabled): edit it in the editor instead"))
+        }
+        val json = now?.deepCopy() ?: JsonObject()
         val part = (json.get(section) as? JsonObject) ?: JsonObject().also { json.add(section, it) }
         if (replacement == null) part.add(old.toString(), com.google.gson.JsonNull.INSTANCE) else part.addProperty(old.toString(), replacement.toString())
         return save(who, "retire", "remap", RETIRE_ID, json)

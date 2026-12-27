@@ -563,5 +563,7 @@
   "screen.cobbleboosters.editor.tools": "Tools",
   "screen.cobbleboosters.editor.tools.tooltip": "Admin tools: find cards, retire effects, apply remaps, reroll, test boosters, pool check, players' sets, give",
   "screen.cobbleboosters.editor.tool": "Command (after /cobbleboosters)",
-  "screen.cobbleboosters.editor.run": "Run"
+  "screen.cobbleboosters.editor.run": "Run",
+  "commands.cobbleboosters.retire.confirm": "Retiring %s changes every reachable card at once%s, and Undo only brings back the remap file, not the cards. Add confirm to go ahead.",
+  "commands.cobbleboosters.sets.complete_skipped": "No card could be made for slot(s) %s"
 }

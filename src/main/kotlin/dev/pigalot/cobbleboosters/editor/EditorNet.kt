@@ -183,11 +183,14 @@ object EditorNet {
     private fun tool(player: ServerPlayer, command: String) {
         val cmd = command.trim().removePrefix("/").removePrefix("cobbleboosters ").trim()
         if (cmd.length > 512 || TOOLS.none { cmd.startsWith(it) || cmd == it.trim() }) {
-            result(player, false, listOf("not a tool command: $cmd"))
+            toolReply(player, cmd, false, listOf("not a tool command: $cmd"))
             return
         }
+        // Tool commands don't tell other admins (the output comes back here), so they're logged.
+        CobbleBoosters.LOGGER.info("Card data editor: {} ran /cobbleboosters {}", player.gameProfile.name, cmd)
         val lines = mutableListOf<String>()
-        var failed = false
+        // Worked only if the command ran and returned more than 0: parse errors and refusals leave this false.
+        var ok = false
         val sink = object : net.minecraft.commands.CommandSource {
             override fun sendSystemMessage(component: net.minecraft.network.chat.Component) {
                 if (lines.size < 200) lines += component.string
@@ -196,11 +199,15 @@ object EditorNet {
             override fun acceptsFailure() = true
             override fun shouldInformAdmins() = false
         }
-        val source = player.createCommandSourceStack().withSource(sink).withCallback { ok, _ -> if (!ok) failed = true }
+        val source = player.createCommandSourceStack().withSource(sink).withCallback { success, result -> ok = success && result > 0 }
         player.server.commands.performPrefixedCommand(source, "cobbleboosters $cmd")
+        toolReply(player, cmd, ok, lines)
+    }
+
+    private fun toolReply(player: ServerPlayer, cmd: String, ok: Boolean, lines: List<String>) {
         val o = JsonObject()
         o.addProperty("command", cmd)
-        o.addProperty("ok", !failed)
+        o.addProperty("ok", ok)
         o.add("lines", JsonArray().also { a -> lines.forEach(a::add) })
         send(player, "tool", o)
     }

@@ -334,16 +334,16 @@ class SetGameTests : FabricGameTest {
             val set = SetRegistry.get(slotted)!!
             SetService.placeAt(player, card("squirtle"), set, 0)
             val filled = SetService.complete(player, set)
-            helper.check(filled == 2) { "filled $filled of the 2 open slots" }
+            helper.check(filled.filled == 2 && filled.skipped.isEmpty()) { "filled $filled, wanted the 2 open slots" }
             helper.check(fill(player, slotted).filled.size == 3) { "slotted after complete: ${fill(player, slotted)}" }
             // The blastoise slot takes ultra rare only, so the made card is that.
             val blastoise = SetService.store(player).pockets[slotted]?.get(2)?.get(ModComponents.CARD)
             helper.check(blastoise?.rarity == parseId("ultra_rare")) { "blastoise card: $blastoise" }
             helper.check("cbtest_set_done" in player.tags) { "complete level reward not given" }
-            helper.check(SetService.complete(player, set) == 0) { "a full set filled again" }
+            helper.check(SetService.complete(player, set).filled == 0) { "a full set filled again" }
 
             val ownedSet = SetRegistry.get(owned)!!
-            helper.check(SetService.complete(player, ownedSet) == 2 && fill(player, owned).filled.size == 2) { "owned: ${fill(player, owned)}" }
+            helper.check(SetService.complete(player, ownedSet).filled == 2 && fill(player, owned).filled.size == 2) { "owned: ${fill(player, owned)}" }
             helper.check(player.inventory.isEmpty || player.inventory.items.none { it.has(ModComponents.CARD) }) { "complete gave cards to the player" }
         } finally {
             SetService.reset(player, null)

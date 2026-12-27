@@ -331,47 +331,67 @@ object SetService {
     }
 
     /** Every level [player] has reached in sets that still exist, as (set, level id). */
+    /** What [complete] did: slots filled, and the slots it couldn't make a card for. */
+    data class Completed(val filled: Int, val skipped: List<Int>)
+
     /**
      * Fills every open slot of [set] for [player] with a new card that fits it (for support tickets): the slot's lowest
-     * allowed rarity, or a rolled one. `owned` sets record them as had; nothing is given to the player. Level rewards
-     * follow as usual. Returns how many slots were filled.
+     * rarity that can have its form, or a rolled one; marked with the set. `owned` sets record them as had (for this set
+     * only); nothing is given to the player. Level rewards follow as usual.
      */
-    fun complete(player: ServerPlayer, set: ResolvedSet): Int = batch(player) {
+    fun complete(player: ServerPlayer, set: ResolvedSet): Completed = batch(player) {
         val data = CardDataManager.data
         val p = store(player)
-        val open = if (set.def.mode == SetMode.OWNED) {
+        val owned = set.def.mode == SetMode.OWNED
+        val open = if (owned) {
             val had = p.owned[set.id].orEmpty().keys
             set.slots.indices.filter { set.keys[it] !in had }
         } else {
             openSlots(player, set)
         }
         var filled = 0
+        val skipped = mutableListOf<Int>()
         for (i in open) {
-            val slot = set.slots[i]
-            val stack = make(slot, set, data) ?: continue
-            val done = if (set.def.mode == SetMode.OWNED) {
-                see(player, listOf(stack))
-                true
-            } else {
-                placeAt(player, stack, set, i)
+            val stack = make(set.slots[i], set, data)
+            val done = when {
+                stack == null -> false
+                owned -> {
+                    seeAll(player, listOf(stack), listOf(set))
+                    set.keys[i] in p.owned[set.id].orEmpty()
+                }
+                else -> placeAt(player, stack, set, i)
             }
-            if (done) filled++
+            if (done) filled++ else skipped += i
         }
-        filled
+        Completed(filled, skipped)
     }
 
+    /** A new card for [slot] that fits it, or null if none can be made. */
     private fun make(slot: dev.pigalot.cobbleboosters.data.SetSlotSpec, set: ResolvedSet, data: dev.pigalot.cobbleboosters.data.CardDataSet): ItemStack? {
         slot.card?.let { id ->
             val kind = CustomCardKind.entries.firstOrNull { id in it.definitions() } ?: return null
             return TrainerCardItem.create(id, kind)
         }
         val species = slot.species?.let { com.cobblemon.mod.common.api.pokemon.PokemonSpecies.getByIdentifier(it) } ?: return null
-        val rarity = slot.rarities?.mapNotNull { data.raritiesById[it] }?.minByOrNull { it.order }
-        val stack = dev.pigalot.cobbleboosters.card.PokemonCardItem.create(species, rarity = rarity, set = set.id) ?: return null
-        val card = stack.get(ModComponents.CARD) ?: return null
-        val form = if (slot.form == "any") card.form else slot.form
-        if (form != card.form) stack.set(ModComponents.CARD, card.copy(form = form))
-        return stack
+        val info = dev.pigalot.cobbleboosters.card.PokemonCardItem.speciesInfo(species)
+        val anyForm = slot.form == "any"
+        // The slot's rarities, lowest first; for a set form without rarities, every rarity (the form may start higher).
+        val rarities: List<dev.pigalot.cobbleboosters.data.Rarity?> = slot.rarities?.mapNotNull { data.raritiesById[it] }?.sortedBy { it.order }
+            ?: if (anyForm || slot.form == null) listOf(null) else data.rarities.sortedBy { it.order }
+        for (rarity in rarities) {
+            // Rolled for the slot's form, so the effects are that form's.
+            val card = CardDataManager.roller.roll(
+                info,
+                species.resourceIdentifier,
+                kotlin.random.Random.Default,
+                rarity,
+                form = if (anyForm) null else slot.form,
+                rollForm = anyForm,
+                set = set.id,
+            ) ?: continue
+            if (SetRules.fits(set, slot, card)) return dev.pigalot.cobbleboosters.economy.CardFinishes.pokemonStack(card, kotlin.random.Random.Default)
+        }
+        return null
     }
 
     fun reachedLevels(player: ServerPlayer): List<Pair<ResourceLocation, String>> {

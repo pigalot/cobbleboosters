@@ -294,8 +294,17 @@ object CardCommands {
         val set = SetRegistry.get(id) ?: throw UNKNOWN_SET.create(id.toString())
         val targets = EntityArgument.getPlayers(ctx, "targets")
         var filled = 0
-        for (player in targets) filled += dev.pigalot.cobbleboosters.set.SetService.complete(player, set)
+        val skipped = sortedSetOf<Int>()
+        for (player in targets) {
+            val r = dev.pigalot.cobbleboosters.set.SetService.complete(player, set)
+            filled += r.filled
+            skipped += r.skipped
+        }
         ctx.source.sendSuccess({ Component.translatable("commands.cobbleboosters.sets.complete", id.toString(), targets.size, filled) }, true)
+        if (skipped.isNotEmpty()) {
+            // Slot numbers as players see them (from 1).
+            ctx.source.sendFailure(Component.translatable("commands.cobbleboosters.sets.complete_skipped", skipped.joinToString(", ") { "${it + 1}" }))
+        }
         return targets.size
     }
 
