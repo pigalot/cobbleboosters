@@ -449,7 +449,7 @@ A set is a numbered list of cards to collect, like a real card set. Players fill
 | Field | Meaning |
 |---|---|
 | `name`, `series` | Shown in the Sets tab. Sets with the same `series` are listed together. The name can also come from the lang key `cobbleboosters.set.<namespace>.<name>`. |
-| `mode` | `slotted` (default): cards go in the set's pockets and can be taken out again, but a level only counts while its cards are in. `locked`: the same, but a card never comes out once it is in. `owned`: no pockets; a slot fills the first time the player has a fitting card, and stays filled. |
+| `mode` | `slotted` (default): cards go in the set's pockets and can be taken out again, but a level only counts while its cards are in. `locked`: the same, but a card never comes out once it is in. `owned`: no pockets; a slot fills the first time the player has a fitting card, and stays filled. Rewards are per player, so with `slotted` one lot of cards passed between players earns each of them the rewards; use `locked` where that matters. |
 | `marked_only` | Default `true`: only cards marked with this set fit its slots. `false`: any card of the species fits. |
 | `slots` | The set's cards, in order. Each is a `species` (no namespace means `cobblemon:`), optionally with a `form` (or `"any"`), a `rarity` (one or a list) and a `weight` (how much the slot counts in the rarity score, default 1); or a `card`: a trainer or item card's id. |
 | `fill` | Optional. Adds a slot for every species its `selector` matches that isn't listed, by Pokédex number, after `slots`. `rarity` limits those slots like a slot's `rarity`. |

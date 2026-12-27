@@ -185,6 +185,8 @@
   "message.cobbleboosters.booster.empty": "This booster has no Pokémon to pull",
   "message.cobbleboosters.booster.unknown": "Unknown booster: %s",
   "message.cobbleboosters.card_drop": "You got a %s card! (%s)",
+  "message.cobbleboosters.set_no_fit": "That card has no open pocket in this set",
+  "message.cobbleboosters.set_filled": "%s cards put in the set",
   "message.cobbleboosters.set_level": "%s: %s reached!",
   "message.cobbleboosters.set_returned": "%s set cards no longer fit their set and were given back",
   "message.cobbleboosters.effect_curse": "Curses can't be switched off",

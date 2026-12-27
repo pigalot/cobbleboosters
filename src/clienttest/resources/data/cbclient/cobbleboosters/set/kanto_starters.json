@@ -1,0 +1,16 @@
+{
+  "name": "Kanto Starters",
+  "series": "overworld",
+  "mode": "slotted",
+  "marked_only": false,
+  "slots": [
+    { "species": "bulbasaur" }, { "species": "ivysaur" }, { "species": "venusaur", "rarity": ["ultra_rare", "hyper_rare"] },
+    { "species": "charmander" }, { "species": "charmeleon" }, { "species": "charizard", "rarity": ["ultra_rare", "hyper_rare"] },
+    { "species": "squirtle" }, { "species": "wartortle" }, { "species": "blastoise", "rarity": ["ultra_rare", "hyper_rare"] },
+    { "species": "pikachu" }
+  ],
+  "levels": [
+    { "id": "half", "count": 0.5, "reward": { "boosters": { "cobbleboosters:standard": 2 }, "dust": 50 } },
+    { "id": "complete", "name": "Master Set", "reward": { "dust": 500 } }
+  ]
+}

@@ -3,6 +3,7 @@ package dev.pigalot.cobbleboosters.binder
 import dev.pigalot.cobbleboosters.card.PokemonCardItem
 import dev.pigalot.cobbleboosters.card.TrainerCardItem
 import dev.pigalot.cobbleboosters.collection.CollectionStore
+import dev.pigalot.cobbleboosters.data.SetMode
 import dev.pigalot.cobbleboosters.economy.EconomyService
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
 import dev.pigalot.cobbleboosters.effect.Curses
@@ -11,10 +12,14 @@ import dev.pigalot.cobbleboosters.effect.PlayerToggle
 import dev.pigalot.cobbleboosters.giveOrDrop
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModMenus
+import dev.pigalot.cobbleboosters.set.SetMenu
+import dev.pigalot.cobbleboosters.set.SetRegistry
+import dev.pigalot.cobbleboosters.set.SetService
 import io.netty.buffer.ByteBuf
 import net.minecraft.core.NonNullList
 import net.minecraft.network.codec.ByteBufCodecs
 import net.minecraft.network.codec.StreamCodec
+import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.Container
 import net.minecraft.world.SimpleContainer
@@ -91,7 +96,7 @@ class BinderMenu private constructor(
     private val validator: ((Player) -> Boolean)? = null,
 ) : AbstractContainerMenu(ModMenus.BINDER, syncId) {
 
-    enum class Tab { BINDER, COLLECTION }
+    enum class Tab { BINDER, COLLECTION, SETS }
 
     companion object {
         const val MAX_PAGES = 20
@@ -121,6 +126,7 @@ class BinderMenu private constructor(
 
         const val BUTTON_STRIP_PREV = 7
         const val BUTTON_STRIP_NEXT = 8
+        const val BUTTON_TAB_SETS = 9
 
         /** Switches PlayerToggle n on or off: button [BUTTON_TOGGLE] + n. */
         const val BUTTON_TOGGLE = 20
@@ -178,6 +184,9 @@ class BinderMenu private constructor(
 
     var tab = if (data.cabinet) Tab.COLLECTION else Tab.BINDER
         private set
+
+    /** The set open on the Sets tab (server: set by the client's view action; client: the one shown). */
+    var viewedSet: ResourceLocation? = null
 
     /** Index of the open spread (two pages). */
     var spread = 0
@@ -244,6 +253,14 @@ class BinderMenu private constructor(
             BUTTON_NEXT -> if (spread < spreads - 1) spread++ else return false
             BUTTON_TAB_BINDER -> if (!data.cabinet) tab = Tab.BINDER else return false
             BUTTON_TAB_COLLECTION -> if ((data.personal || data.team) && (data.collectionTab || data.cabinet)) tab = Tab.COLLECTION else return false
+            // The client can't check that sets exist the same way; the server refuses the tab when there are none.
+            BUTTON_TAB_SETS -> if (data.collectionTab || data.cabinet) {
+                if (player is ServerPlayer && !SetMenu.offered(this)) return false
+                tab = Tab.SETS
+                if (player is ServerPlayer) SetMenu.refresh(player)
+            } else {
+                return false
+            }
             BUTTON_WORKSHOP -> {
                 if (!data.workshop || data.cabinet) return false
                 openWorkshop?.invoke()
@@ -290,6 +307,19 @@ class BinderMenu private constructor(
             }
             if (!moveItemStackTo(stack, PLAYER_START, slots.size, true)) return ItemStack.EMPTY
         } else {
+            // Sets tab: into the open set (any set but locked ones if none is open). A locked set takes cards one at a
+            // time, with the client's confirmation, never by shift-click.
+            if (tab == Tab.SETS && isAnyCard(stack)) {
+                if (player !is ServerPlayer) return ItemStack.EMPTY
+                val set = SetRegistry.get(viewedSet)
+                if (set?.def?.mode == SetMode.LOCKED) return ItemStack.EMPTY
+                val before = stack.count
+                while (!stack.isEmpty && SetService.place(player, stack, set?.id) != null) continue
+                if (stack.count == before) return ItemStack.EMPTY
+                if (stack.isEmpty) slot.setByPlayer(ItemStack.EMPTY) else slot.setChanged()
+                // Not the original: vanilla repeats the move while it returns a stack that matches the slot.
+                return ItemStack.EMPTY
+            }
             val store = collectionStore
             if (tab == Tab.COLLECTION && store != null && isAnyCard(stack)) {
                 val left = store(stack.copy(), teamSection)

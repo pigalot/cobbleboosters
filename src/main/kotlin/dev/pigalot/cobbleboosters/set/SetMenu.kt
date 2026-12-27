@@ -1,0 +1,223 @@
+package dev.pigalot.cobbleboosters.set
+
+import com.mojang.serialization.JsonOps
+import dev.pigalot.cobbleboosters.binder.BinderMenu
+import dev.pigalot.cobbleboosters.booster.BoosterPackItem
+import dev.pigalot.cobbleboosters.card.CustomCardKind
+import dev.pigalot.cobbleboosters.card.TrainerCardItem
+import dev.pigalot.cobbleboosters.collection.CollectionService
+import dev.pigalot.cobbleboosters.data.CardDataManager
+import dev.pigalot.cobbleboosters.data.SetMode
+import dev.pigalot.cobbleboosters.data.SetReward
+import dev.pigalot.cobbleboosters.data.parseId
+import dev.pigalot.cobbleboosters.giveOrDrop
+import dev.pigalot.cobbleboosters.registry.ModComponents
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking
+import net.minecraft.ChatFormatting
+import net.minecraft.network.RegistryFriendlyByteBuf
+import net.minecraft.network.chat.Component
+import net.minecraft.network.codec.ByteBufCodecs
+import net.minecraft.network.codec.StreamCodec
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload
+import net.minecraft.resources.ResourceLocation
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.item.ItemStack
+import java.util.UUID
+
+/** Client -> server: a Sets tab action on [set]: view it, put the carried card in pocket [slot], take one out, fill it. */
+data class SetActionPayload(val action: Int, val set: ResourceLocation, val slot: Int, val confirm: Boolean) : CustomPacketPayload {
+    override fun type() = TYPE
+
+    companion object {
+        const val VIEW = 0
+        const val PLACE_CARRIED = 1
+        const val TAKE = 2
+
+        /** Every fitting card from the inventory and the personal collection. */
+        const val FILL = 3
+
+        val TYPE = CustomPacketPayload.Type<SetActionPayload>(parseId("set_action"))
+        val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, SetActionPayload> = StreamCodec.composite(
+            ByteBufCodecs.VAR_INT, SetActionPayload::action,
+            ResourceLocation.STREAM_CODEC, SetActionPayload::set,
+            ByteBufCodecs.VAR_INT, SetActionPayload::slot,
+            ByteBufCodecs.BOOL, SetActionPayload::confirm,
+            ::SetActionPayload,
+        )
+    }
+}
+
+/**
+ * Server -> client: the player's progress in the set they are looking at ([set]), and a filled count for every set
+ * (for the list). [pockets]: slot to card (`slotted` and `locked` sets); [owned]: slot to best rarity ("" for a
+ * hand-made card slot). [rewards]: a short description of each level's reward, in level order ("" for none).
+ */
+data class SetViewPayload(
+    val set: ResourceLocation,
+    val pockets: Map<Int, ItemStack>,
+    val owned: Map<Int, String>,
+    val claimed: List<String>,
+    val rewards: List<String>,
+    val counts: Map<ResourceLocation, Int>,
+) : CustomPacketPayload {
+    override fun type() = TYPE
+
+    companion object {
+        val TYPE = CustomPacketPayload.Type<SetViewPayload>(parseId("set_view"))
+        private val STRINGS = ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list())
+        val STREAM_CODEC: StreamCodec<RegistryFriendlyByteBuf, SetViewPayload> = StreamCodec.of(
+            { buf, p ->
+                ResourceLocation.STREAM_CODEC.encode(buf, p.set)
+                buf.writeVarInt(p.pockets.size)
+                p.pockets.forEach { (i, s) ->
+                    buf.writeVarInt(i)
+                    ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, s)
+                }
+                buf.writeVarInt(p.owned.size)
+                p.owned.forEach { (i, r) ->
+                    buf.writeVarInt(i)
+                    buf.writeUtf(r)
+                }
+                STRINGS.encode(buf, p.claimed)
+                STRINGS.encode(buf, p.rewards)
+                buf.writeVarInt(p.counts.size)
+                p.counts.forEach { (id, n) ->
+                    ResourceLocation.STREAM_CODEC.encode(buf, id)
+                    buf.writeVarInt(n)
+                }
+            },
+            { buf ->
+                val set = ResourceLocation.STREAM_CODEC.decode(buf)
+                val pockets = (0 until buf.readVarInt()).associate { buf.readVarInt() to ItemStack.OPTIONAL_STREAM_CODEC.decode(buf) }
+                val owned = (0 until buf.readVarInt()).associate { buf.readVarInt() to buf.readUtf() }
+                val claimed = STRINGS.decode(buf)
+                val rewards = STRINGS.decode(buf)
+                val counts = (0 until buf.readVarInt()).associate { ResourceLocation.STREAM_CODEC.decode(buf) to buf.readVarInt() }
+                SetViewPayload(set, pockets, owned, claimed, rewards, counts)
+            },
+        )
+    }
+}
+
+/** The Sets tab of the binder and Card Cabinet, server side: actions and what the client is sent. */
+object SetMenu {
+    private val lastAction = HashMap<UUID, Int>()
+
+    fun register() {
+        PayloadTypeRegistry.playC2S().register(SetActionPayload.TYPE, SetActionPayload.STREAM_CODEC)
+        PayloadTypeRegistry.playS2C().register(SetViewPayload.TYPE, SetViewPayload.STREAM_CODEC)
+        ServerPlayNetworking.registerGlobalReceiver(SetActionPayload.TYPE) { payload, context ->
+            context.server().execute { handle(context.player(), payload) }
+        }
+        ServerPlayConnectionEvents.DISCONNECT.register { handler, _ -> lastAction.remove(handler.player.uuid) }
+        SetService.onChanged = { refresh(it) }
+    }
+
+    /** Whether the menu offers the Sets tab: sets exist, and it has the Collection tab (or is a cabinet). */
+    fun offered(menu: BinderMenu): Boolean = SetRegistry.sets.isNotEmpty() && (menu.data.cabinet || menu.data.collectionTab)
+
+    /** Applies a Sets tab action from [player]. Public for game tests. */
+    fun handle(player: ServerPlayer, payload: SetActionPayload) {
+        val menu = player.containerMenu as? BinderMenu ?: return
+        if (!offered(menu) || !player.isAlive || !menu.stillValid(player)) return
+        val set = SetRegistry.get(payload.set) ?: return
+        // FILL walks the whole collection: twice a second at most.
+        if (payload.action == SetActionPayload.FILL) {
+            val now = player.server.tickCount
+            if (now - (lastAction[player.uuid] ?: Int.MIN_VALUE / 2) < 10) return
+            lastAction[player.uuid] = now
+        }
+        when (payload.action) {
+            SetActionPayload.VIEW -> {
+                menu.viewedSet = set.id
+                send(player, set)
+            }
+            SetActionPayload.PLACE_CARRIED -> {
+                val carried = menu.carried
+                if (carried.isEmpty) return
+                if (set.def.mode == SetMode.LOCKED && !payload.confirm) return
+                val placed = SetService.placeAt(player, carried, set, payload.slot) || SetService.place(player, carried, set.id) != null
+                if (!placed) {
+                    player.displayClientMessage(Component.translatable("message.cobbleboosters.set_no_fit").withStyle(ChatFormatting.RED), true)
+                }
+                menu.setCarried(carried)
+                menu.broadcastChanges()
+            }
+            SetActionPayload.TAKE -> {
+                val card = SetService.take(player, set.id, payload.slot) ?: return
+                if (menu.carried.isEmpty) menu.setCarried(card) else player.giveOrDrop(card)
+                menu.broadcastChanges()
+            }
+            SetActionPayload.FILL -> {
+                if (set.def.mode == SetMode.LOCKED && !payload.confirm) return
+                if (set.def.mode == SetMode.OWNED) return
+                var moved = 0
+                val inv = player.inventory
+                for (i in 0 until inv.items.size) {
+                    val stack = inv.items[i]
+                    if (!BinderMenu.isAnyCard(stack)) continue
+                    while (!stack.isEmpty && SetService.place(player, stack, set.id) != null) moved++
+                }
+                // From the collection: only cards with an open pocket, each pocket counted once.
+                val open = SetService.openSlots(player, set).toMutableSet()
+                val taken = CollectionService.takeWhere(player, false) { stack ->
+                    if (stack.get(ModComponents.CARD_STATUS)?.locked == true) return@takeWhere false
+                    val slot = SetService.fittingSlots(set, stack).firstOrNull { it in open } ?: return@takeWhere false
+                    open -= slot
+                    true
+                }
+                for (stack in taken) {
+                    if (SetService.place(player, stack, set.id) != null) moved++
+                    if (!stack.isEmpty) CollectionService.store(player, stack, false, autoDust = false).takeIf { !it.isEmpty }?.let(player::giveOrDrop)
+                }
+                menu.broadcastChanges()
+                player.displayClientMessage(Component.translatable("message.cobbleboosters.set_filled", moved), true)
+            }
+        }
+    }
+
+    /** Sends the viewed set again to [player] if they have the Sets tab open. */
+    fun refresh(player: ServerPlayer) {
+        val menu = player.containerMenu as? BinderMenu ?: return
+        if (menu.tab != BinderMenu.Tab.SETS) return
+        val set = SetRegistry.get(menu.viewedSet) ?: SetRegistry.sets.values.firstOrNull() ?: return
+        send(player, set)
+    }
+
+    fun send(player: ServerPlayer, set: ResolvedSet) {
+        if (!ServerPlayNetworking.canSend(player, SetViewPayload.TYPE)) return
+        val p = SetStore.get(player.server).peek(player.uuid)
+        val pockets = if (set.def.mode == SetMode.OWNED) emptyMap() else p?.pockets?.get(set.id).orEmpty().filterKeys { it in set.slots.indices }
+        val owned = if (set.def.mode == SetMode.OWNED) {
+            p?.owned?.get(set.id).orEmpty().mapNotNull { (k, r) -> set.indexOfKey[k]?.let { it to r } }.toMap()
+        } else {
+            emptyMap()
+        }
+        val counts = SetRegistry.sets.values.associate { s -> s.id to (p?.let { SetService.fill(it, s).count } ?: 0) }
+        val rewards = set.def.levels.map { l -> l.reward?.let { describe(player, it) } ?: "" }
+        ServerPlayNetworking.send(player, SetViewPayload(set.id, pockets, owned, p?.claimed?.get(set.id).orEmpty().toList(), rewards, counts))
+    }
+
+    /** A reward in a few words: "Tidal Booster, 200 dust, Shore Master". Commands aren't shown. */
+    private fun describe(player: ServerPlayer, r: SetReward): String {
+        val parts = mutableListOf<String>()
+        val ops = player.server.registryAccess().createSerializationContext(JsonOps.INSTANCE)
+        r.items.forEach { json ->
+            ItemStack.CODEC.parse(ops, json).result().ifPresent { parts += if (it.count > 1) "${it.count}x ${it.hoverName.string}" else it.hoverName.string }
+        }
+        r.boosters.forEach { (id, n) -> parts += (if (n > 1) "${n}x " else "") + BoosterPackItem.name(id).string }
+        val data = CardDataManager.data
+        r.cards.forEach { id ->
+            val kind = when (id) {
+                in data.trainerCards -> CustomCardKind.TRAINER
+                in data.itemCards -> CustomCardKind.ITEM
+                else -> CustomCardKind.META
+            }
+            TrainerCardItem.create(id, kind)?.let { parts += it.hoverName.string }
+        }
+        if (r.dust > 0) parts += "${r.dust} dust"
+        return parts.joinToString(", ")
+    }
+}

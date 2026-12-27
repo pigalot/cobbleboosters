@@ -195,4 +195,71 @@ class SetGameTests : FabricGameTest {
         helper.check(fill(player, owned).filled[0] == parseId("uncommon")) { "the returned card should count as seen" }
         helper.succeed()
     }
+
+    private fun openBinder(player: ServerPlayer): dev.pigalot.cobbleboosters.binder.BinderMenu {
+        val book = ItemStack(ModItems.BINDER).also { it.set(ModComponents.BINDER_TIER, "leather") }
+        player.inventory.setItem(0, book)
+        val data = dev.pigalot.cobbleboosters.binder.BinderOpenData(0, "leather", 1, 1, 2, true, false, "")
+        return dev.pigalot.cobbleboosters.binder.BinderMenu.server(1, player.inventory, book, 0, data).also { player.containerMenu = it }
+    }
+
+    private fun action(player: ServerPlayer, action: Int, set: ResourceLocation, slot: Int = -1, confirm: Boolean = false) =
+        dev.pigalot.cobbleboosters.set.SetMenu.handle(player, dev.pigalot.cobbleboosters.set.SetActionPayload(action, set, slot, confirm))
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun setsTabPlacesTakesAndLocks(helper: GameTestHelper) {
+        val player = helper.player()
+        val menu = openBinder(player)
+        helper.check(menu.clickMenuButton(player, dev.pigalot.cobbleboosters.binder.BinderMenu.BUTTON_TAB_SETS)) { "no Sets tab" }
+        // The carried card into its pocket (asked for the wrong pocket: it finds its own).
+        menu.setCarried(card("wartortle"))
+        action(player, dev.pigalot.cobbleboosters.set.SetActionPayload.PLACE_CARRIED, slotted, 0)
+        helper.check(menu.carried.isEmpty && fill(player, slotted).filled.keys == setOf(1)) { "carried card not placed: ${fill(player, slotted)}" }
+        // Out again, into the hand.
+        action(player, dev.pigalot.cobbleboosters.set.SetActionPayload.TAKE, slotted, 1)
+        helper.check(menu.carried.get(ModComponents.CARD)?.species?.path == "wartortle") { "taken card not carried: ${menu.carried}" }
+        // A locked set needs the client's confirmation.
+        menu.setCarried(card("charmander"))
+        action(player, dev.pigalot.cobbleboosters.set.SetActionPayload.PLACE_CARRIED, locked, 0)
+        helper.check(fill(player, locked).count == 0) { "locked without confirmation" }
+        action(player, dev.pigalot.cobbleboosters.set.SetActionPayload.PLACE_CARRIED, locked, 0, confirm = true)
+        helper.check(fill(player, locked).count == 1) { "confirmed lock didn't place" }
+        action(player, dev.pigalot.cobbleboosters.set.SetActionPayload.TAKE, locked, 0)
+        helper.check(fill(player, locked).count == 1 && menu.carried.isEmpty) { "a locked card came out" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun fillTakesFittingCardsFromInventoryAndCollection(helper: GameTestHelper) {
+        val player = helper.player()
+        val menu = openBinder(player)
+        menu.clickMenuButton(player, dev.pigalot.cobbleboosters.binder.BinderMenu.BUTTON_TAB_SETS)
+        player.inventory.setItem(5, card("squirtle"))
+        player.inventory.setItem(6, card("pikachu"))
+        dev.pigalot.cobbleboosters.collection.CollectionService.store(player, card("wartortle"), false, autoDust = false)
+        dev.pigalot.cobbleboosters.collection.CollectionService.store(player, card("wartortle"), false, autoDust = false)
+        action(player, dev.pigalot.cobbleboosters.set.SetActionPayload.FILL, slotted)
+        helper.check(fill(player, slotted).filled.keys == setOf(0, 1)) { "fill ${fill(player, slotted)}" }
+        helper.check(player.inventory.getItem(5).isEmpty && !player.inventory.getItem(6).isEmpty) { "inventory: Squirtle in, Pikachu stays" }
+        val left = dev.pigalot.cobbleboosters.collection.CollectionStore.get(player.server).list(player.uuid, false)
+        helper.check(left.size == 1) { "one Wartortle should stay in the collection, ${left.size} left" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun shiftClickPutsCardsInTheOpenSet(helper: GameTestHelper) {
+        val player = helper.player()
+        val menu = openBinder(player)
+        menu.clickMenuButton(player, dev.pigalot.cobbleboosters.binder.BinderMenu.BUTTON_TAB_SETS)
+        menu.viewedSet = slotted
+        player.inventory.setItem(9, card("squirtle"))
+        val index = menu.slots.indexOfFirst { it.container == player.inventory && it.containerSlot == 9 }
+        menu.quickMoveStack(player, index)
+        helper.check(player.inventory.getItem(9).isEmpty && fill(player, slotted).count == 1) { "shift-click didn't place" }
+        menu.viewedSet = locked
+        player.inventory.setItem(9, card("charmander"))
+        menu.quickMoveStack(player, index)
+        helper.check(!player.inventory.getItem(9).isEmpty && fill(player, locked).count == 0) { "shift-click locked a card in" }
+        helper.succeed()
+    }
 }

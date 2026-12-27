@@ -106,6 +106,25 @@ object CollectionService {
 
     private fun limit(team: Boolean) = with(ModConfig.current.collection) { if (team) this.team.maxCards else personal.maxCards }
 
+    /**
+     * Takes the cards [pick] chooses out of the player's section (in order, one card per stack), telling viewers.
+     * [pick] is asked about each card in turn and may change its mind as it goes (it sees each card once).
+     */
+    fun takeWhere(player: ServerPlayer, team: Boolean, pick: (ItemStack) -> Boolean): List<ItemStack> {
+        val list = list(player, team) ?: return emptyList()
+        val taken = mutableListOf<ItemStack>()
+        var i = 0
+        while (i < list.size) {
+            if (pick(list[i])) {
+                taken += list.removeAt(i)
+                changed(player, team, CollectionDeltaPayload.REMOVE, i, ItemStack.EMPTY)
+            } else {
+                i++
+            }
+        }
+        return taken
+    }
+
     /** Stores [stack] (a card) in the player's section; returns what didn't fit (empty if everything was stored). */
     fun store(player: ServerPlayer, stack: ItemStack, team: Boolean, autoDust: Boolean = true): ItemStack {
         if (!BinderMenu.isAnyCard(stack)) return stack

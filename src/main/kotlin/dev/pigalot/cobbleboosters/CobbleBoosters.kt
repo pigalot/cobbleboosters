@@ -69,6 +69,7 @@ object CobbleBoosters : ModInitializer {
         OpenBinderPayload.register()
         EffectSwitches.register()
         SetService.register()
+        dev.pigalot.cobbleboosters.set.SetMenu.register()
 
         ResourceManagerHelper.get(PackType.SERVER_DATA).registerReloadListener(CardDataManager)
 

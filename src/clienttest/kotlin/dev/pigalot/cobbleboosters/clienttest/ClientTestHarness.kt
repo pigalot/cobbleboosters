@@ -45,6 +45,7 @@ import io.wispforest.accessories.api.AccessoriesCapability
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.Screenshot
@@ -230,6 +231,20 @@ object ClientTestHarness : ClientModInitializer {
         val scale = mc.window.guiScale
         val x = (left + slot.x + 8) * scale
         val y = (top + slot.y + 8) * scale
+        GLFW.glfwSetCursorPos(mc.window.window, x, y)
+        setField(mc.mouseHandler, "xpos", x)
+        setField(mc.mouseHandler, "ypos", y)
+    }
+
+    /** Moves the mouse over pocket [index] of the Sets tab's grid (first row). */
+    private fun pointAtPocket(mc: Minecraft, index: Int) {
+        val screen = mc.screen as AbstractContainerScreen<*>
+        val left = field<Int>(screen, AbstractContainerScreen::class.java, "leftPos")
+        val top = field<Int>(screen, AbstractContainerScreen::class.java, "topPos")
+        // The binder screen draws at its own pixel scale, not the GUI scale.
+        val scale = field<Int>(screen, dev.pigalot.cobbleboosters.client.ui.ScaledContainerScreen::class.java, "pixelScale").toDouble()
+        val x = (left + dev.pigalot.cobbleboosters.binder.BinderLayout.CENTRE_X + 8 + index * 18 + 8) * scale
+        val y = (top + dev.pigalot.cobbleboosters.binder.BinderLayout.FRAME_Y + 6 + 8) * scale
         GLFW.glfwSetCursorPos(mc.window.window, x, y)
         setField(mc.mouseHandler, "xpos", x)
         setField(mc.mouseHandler, "ypos", y)
@@ -536,6 +551,42 @@ object ClientTestHarness : ClientModInitializer {
         }
         step("collection filter shot", 5) { mc ->
             shot(mc, "05e_collection_filtered")
+            true
+        }
+        step("sets tab", 5) { mc ->
+            ClientCollection.effect = ClientCollection.EffectGroup.ANY
+            onServer(mc) { player ->
+                val set = dev.pigalot.cobbleboosters.data.parseId("cbclient:kanto_starters")
+                listOf(card("bulbasaur", "common"), card("charmander", "rare"), card("charizard", "ultra_rare"), card("squirtle", "uncommon"))
+                    .forEach { dev.pigalot.cobbleboosters.set.SetService.place(player, it, set) }
+                dev.pigalot.cobbleboosters.set.SetService.see(player, listOf(card("pikachu", "rare")))
+            }
+            menuButton(mc, BinderMenu.BUTTON_TAB_SETS)
+            ClientPlayNetworking.send(
+                dev.pigalot.cobbleboosters.set.SetActionPayload(0, dev.pigalot.cobbleboosters.data.parseId("cbclient:kanto_starters"), -1, false),
+            )
+            true
+        }
+        step("point at a pocket", 20) { mc ->
+            pointAtPocket(mc, 2)
+            true
+        }
+        step("sets tab shot", 5) { mc ->
+            shot(mc, "05f_sets")
+            true
+        }
+        step("owned set", 5) { mc ->
+            ClientPlayNetworking.send(
+                dev.pigalot.cobbleboosters.set.SetActionPayload(0, dev.pigalot.cobbleboosters.data.parseId("cbclient:seen_it_all"), -1, false)
+            )
+            true
+        }
+        step("point at an owned pocket", 20) { mc ->
+            pointAtPocket(mc, 1)
+            true
+        }
+        step("owned set shot", 5) { mc ->
+            shot(mc, "05g_sets_owned")
             true
         }
         step("close binder", 5) { mc ->

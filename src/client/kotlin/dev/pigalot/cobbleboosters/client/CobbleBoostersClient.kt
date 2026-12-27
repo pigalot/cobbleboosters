@@ -112,6 +112,9 @@ object CobbleBoostersClient : ClientModInitializer {
         MenuScreens.register(ModMenus.WORKBENCH, ::WorkbenchScreen)
         BinderKey.register()
         ClientPlayNetworking.registerGlobalReceiver(SetSyncPayload.TYPE) { payload, context -> context.client().execute { ClientSets.receive(payload) } }
+        ClientPlayNetworking.registerGlobalReceiver(dev.pigalot.cobbleboosters.set.SetViewPayload.TYPE) { payload, context ->
+            context.client().execute { ClientSets.receive(payload) }
+        }
         ClientPlayNetworking.registerGlobalReceiver(EconomySyncPayload.TYPE) { payload, context ->
             // In single player the integrated server already holds the same data; only replace it on remote servers.
             if (context.client().singleplayerServer == null) {

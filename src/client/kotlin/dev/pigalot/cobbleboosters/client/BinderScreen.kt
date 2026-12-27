@@ -30,6 +30,7 @@ import dev.pigalot.cobbleboosters.client.ui.Shape
 import dev.pigalot.cobbleboosters.collection.CollectionActionPayload
 import dev.pigalot.cobbleboosters.data.CardDataManager
 import dev.pigalot.cobbleboosters.data.CardDisplayRegistry
+import dev.pigalot.cobbleboosters.data.SetMode
 import dev.pigalot.cobbleboosters.economy.BinderAddon
 import dev.pigalot.cobbleboosters.economy.BinderAddonItem
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
@@ -37,6 +38,10 @@ import dev.pigalot.cobbleboosters.effect.Perks
 import dev.pigalot.cobbleboosters.effect.PlayerToggle
 import dev.pigalot.cobbleboosters.effect.ToggleEffectPayload
 import dev.pigalot.cobbleboosters.registry.ModComponents
+import dev.pigalot.cobbleboosters.set.ResolvedSet
+import dev.pigalot.cobbleboosters.set.SetActionPayload
+import dev.pigalot.cobbleboosters.set.SetFill
+import dev.pigalot.cobbleboosters.set.SetProgress
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking
 import net.minecraft.ChatFormatting
 import net.minecraft.client.gui.GuiGraphics
@@ -85,14 +90,24 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
 
     // ---- rectangles (relative to the screen's top-left) ----------------------------------------------------------------
 
-    private enum class TabId(val label: String, val icon: String) { BINDER("Binder", "card"), COLLECTION("Collection", "ball"), WORKSHOP("Workshop", "wrench") }
+    private enum class TabId(val label: String, val icon: String) {
+        BINDER("Binder", "card"),
+        COLLECTION("Collection", "ball"),
+        SETS("Sets", "star"),
+        WORKSHOP("Workshop", "wrench"),
+    }
+
+    /** The Sets tab is offered: the server sent sets, and the binder has the Collection tab (or this is a cabinet). */
+    private val hasSets get() = ClientSets.sets.isNotEmpty() && (data.collectionTab || data.cabinet)
 
     private fun tabs(): List<TabId> = if (data.cabinet) {
-        emptyList()
+        // A cabinet is the collection alone, unless it has sets to show too.
+        if (hasSets) listOfNotNull(TabId.COLLECTION.takeIf { hasCollection }, TabId.SETS) else emptyList()
     } else {
         buildList {
             add(TabId.BINDER)
             if (hasCollection) add(TabId.COLLECTION)
+            if (hasSets) add(TabId.SETS)
             if (data.workshop) add(TabId.WORKSHOP)
         }
     }
@@ -236,10 +251,16 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         val mx = (mouseX - leftPos).toDouble()
         val my = (mouseY - topPos).toDouble()
         for ((t, r) in tabRects()) {
-            val on = (t == TabId.BINDER && tab == BinderMenu.Tab.BINDER) || (t == TabId.COLLECTION && tab == BinderMenu.Tab.COLLECTION)
+            val on = (t == TabId.BINDER && tab == BinderMenu.Tab.BINDER) ||
+                (t == TabId.COLLECTION && tab == BinderMenu.Tab.COLLECTION) ||
+                (t == TabId.SETS && tab == BinderMenu.Tab.SETS)
             button(g, c, r, t.label, t.icon, if (on) Paint.Button.ON else Paint.Button.GREY, r.has(mx, my))
         }
-        if (tab == BinderMenu.Tab.BINDER) binderButtons(g, c, mx, my) else collectionButtons(g, c, mx, my)
+        when (tab) {
+            BinderMenu.Tab.BINDER -> binderButtons(g, c, mx, my)
+            BinderMenu.Tab.COLLECTION -> collectionButtons(g, c, mx, my)
+            BinderMenu.Tab.SETS -> setsButtons(g, c, mx, my)
+        }
     }
 
     private fun binderButtons(g: GuiGraphics, c: Canvas, mx: Double, my: Double) {
@@ -296,14 +317,18 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         paintTitleTab(c, extra)
         paintHeader(c)
         paintCentre(c, extra)
-        if (tab == BinderMenu.Tab.BINDER) {
-            paintTrainerAndEffects(c)
-            paintParty(c, extra)
-            paintAddons(c, extra)
-        } else {
-            paintFilters(c)
-            paintStrip(c, extra)
-            paintStored(c, extra)
+        when (tab) {
+            BinderMenu.Tab.BINDER -> {
+                paintTrainerAndEffects(c)
+                paintParty(c, extra)
+                paintAddons(c, extra)
+            }
+            BinderMenu.Tab.COLLECTION -> {
+                paintFilters(c)
+                paintStrip(c, extra)
+                paintStored(c, extra)
+            }
+            BinderMenu.Tab.SETS -> paintSets(c, extra)
         }
         Paint.backing(c, 2, extra)
     }
@@ -681,11 +706,15 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         label(g, titleText(), LEFT_X + 15, TOP + 2, tierTitle, shadow = true)
         val sub = if (data.cabinet) "Card storage" else "${data.pages} page${if (data.pages == 1) "" else "s"} · ${data.pages * 9} pockets"
         label(g, fit(sub, LEFT_W - 10, s), LEFT_X + 6, TOP + 11, Palette.TEXT_DARK, s)
-        if (data.cabinet) {
+        if (tabRects().isEmpty()) {
             val r = recess()
             label(g, CABINET_RECESS, r.x + (r.w - width(CABINET_RECESS, s)) / 2, r.y + 5, Palette.LIGHT, s)
         }
-        if (tab == BinderMenu.Tab.BINDER) binderLabels(g, s) else collectionLabels(g, s)
+        when (tab) {
+            BinderMenu.Tab.BINDER -> binderLabels(g, s)
+            BinderMenu.Tab.COLLECTION -> collectionLabels(g, s)
+            BinderMenu.Tab.SETS -> setsLabels(g, s)
+        }
     }
 
     private fun binderLabels(g: GuiGraphics, s: Float) {
@@ -799,6 +828,7 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
     override fun renderScaled(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         search.visible = tab == BinderMenu.Tab.COLLECTION
         if (!search.visible) search.isFocused = false
+        if (tab == BinderMenu.Tab.SETS) return renderSets(g, mouseX, mouseY)
         if (tab != BinderMenu.Tab.COLLECTION) return
         if (data.cabinet) {
             previewCard(mouseX, mouseY)?.let { stack ->
@@ -877,6 +907,7 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
                 }
             }
         }
+        if (tab == BinderMenu.Tab.SETS && setsTooltip(g, mouseX, mouseY, designX - leftPos, designY - topPos)) return
         if (tab == BinderMenu.Tab.COLLECTION && menu.carried.isEmpty) {
             val col = (designX - leftPos - GRID_X) / GRID_STEP
             val row = (designY - topPos - GRID_Y) / GRID_STEP
@@ -907,10 +938,15 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
             when (t) {
                 TabId.BINDER -> press(BinderMenu.BUTTON_TAB_BINDER)
                 TabId.COLLECTION -> press(BinderMenu.BUTTON_TAB_COLLECTION)
+                TabId.SETS -> {
+                    press(BinderMenu.BUTTON_TAB_SETS)
+                    shownSet()?.let { viewSet(it.id) }
+                }
                 TabId.WORKSHOP -> press(BinderMenu.BUTTON_WORKSHOP)
             }
             return true
         }
+        if (tab == BinderMenu.Tab.SETS) return setsClick(mx, my, button) || super.onClick(x, y, button)
         if (tab == BinderMenu.Tab.BINDER) {
             when {
                 prevPage.has(mx, my) && menu.spread > 0 -> press(BinderMenu.BUTTON_PREV)
@@ -970,12 +1006,332 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
             ClientCollection.page = maxOf(0, ClientCollection.page - kotlin.math.sign(sy).toInt())
             return true
         }
+        if (tab == BinderMenu.Tab.SETS && mx >= CENTRE_X && mx < CENTRE_X + CENTRE_W && my >= FRAME_Y && my < FRAME_BOTTOM) {
+            ClientSets.page = (ClientSets.page - kotlin.math.sign(sy).toInt()).coerceIn(0, setPages() - 1)
+            return true
+        }
+        if (tab == BinderMenu.Tab.SETS && mx >= LEFT_X && mx < LEFT_X + LEFT_W && my >= BODY) {
+            ClientSets.listScroll = maxOf(0, ClientSets.listScroll - kotlin.math.sign(sy).toInt())
+            return true
+        }
         if (tab == BinderMenu.Tab.BINDER && mx >= CENTRE_X && mx < CENTRE_X + CENTRE_W && my >= FRAME_Y && my < FRAME_BOTTOM) {
             if (sy > 0 && menu.spread > 0) press(BinderMenu.BUTTON_PREV)
             if (sy < 0 && menu.spread < menu.spreads - 1) press(BinderMenu.BUTTON_NEXT)
             return true
         }
         return super.onScroll(x, y, sx, sy)
+    }
+
+    // ---- Sets tab ---------------------------------------------------------------------------------------------------
+    // Sets list (left) | the set's numbered pockets (centre) | the hovered card, and the set's levels (right).
+
+    private val setsPer get() = GRID_COLS * GRID_ROWS
+
+    private fun shownSet(): ResolvedSet? = ClientSets.get(ClientSets.selected) ?: ClientSets.sets.values.firstOrNull()
+
+    /** The server's view of [set], if it is the one it last sent. */
+    private fun viewOf(set: ResolvedSet) = ClientSets.view?.takeIf { it.set == set.id }
+
+    private fun setPages(): Int = maxOf(1, ((shownSet()?.size ?: 0) + setsPer - 1) / setsPer)
+
+    /** A pocket waiting for a second click to lock a card in for good (-2: the Fill button), else -1. */
+    private var pendingLock = -1
+
+    private fun viewSet(id: ResourceLocation) {
+        if (ClientSets.selected != id) ClientSets.page = 0
+        ClientSets.selected = id
+        pendingLock = -1
+        ClientPlayNetworking.send(SetActionPayload(SetActionPayload.VIEW, id, -1, false))
+    }
+
+    /** A row of the set list: a series heading, or a set. */
+    private class SetRow(val series: String?, val set: ResolvedSet?)
+
+    private fun setRows(): List<SetRow> = buildList {
+        val groups = ClientSets.bySeries().toSortedMap()
+        for ((series, sets) in groups) {
+            if (series.isNotEmpty()) add(SetRow(series, null))
+            sets.forEach { add(SetRow(null, it)) }
+        }
+    }
+
+    private val setHintsY get() = H - 3 - 4 - 40
+    private val setRowTop get() = BODY + 17
+
+    private fun visibleSetRows(): List<Pair<SetRow, Area>> {
+        val rows = setRows()
+        val fit = maxOf(1, (setHintsY - 4 - setRowTop) / 13)
+        ClientSets.listScroll = ClientSets.listScroll.coerceIn(0, maxOf(0, rows.size - fit))
+        return rows.drop(ClientSets.listScroll).take(fit).mapIndexed { i, r -> r to Area(LEFT_X + 4, setRowTop + i * 13, LEFT_W - 8, 12) }
+    }
+
+    private val setsWell get() = Area(RIGHT_X + 4, BODY + 2, RIGHT_W - 8, FRAME_BOTTOM - 12 - (BODY + 2))
+    private val levelsTop get() = LOWER + 17
+
+    private fun paintSets(c: Canvas, extra: MutableList<Shape>) {
+        // Left: the list on the same plate as the collection's filters.
+        Paint.plate(
+            c,
+            Shape.polygon(
+                LEFT_X to BODY,
+                LEFT_X + LEFT_W to BODY,
+                LEFT_X + LEFT_W to H - 9,
+                LEFT_X + LEFT_W - 6 to H - 3,
+                LEFT_X + 6 to H - 3,
+                LEFT_X + 6 to H - 36,
+                LEFT_X to H - 48,
+            ),
+        )
+        Paint.titleBar(c, LEFT_X + 4, BODY + 3, LEFT_W - 8, "star")
+        Paint.sunk(c, Shape.box(LEFT_X + 9, setHintsY, LEFT_W - 13, H - 3 - setHintsY - 4, 2))
+        // Right: the preview well, and the levels below.
+        partyPlate(c, extra, 24)
+        val w = setsWell
+        Paint.sunk(c, Shape.box(w.x, w.y, w.w, w.h, 1))
+        Paint.watermark(c, w.x + w.w / 2, w.y + w.h / 2, 26, 0xFF3A3A3A.toInt())
+        Paint.plate(c, Shape.box(RIGHT_X, LOWER, RIGHT_W, H - 3 - LOWER))
+        Paint.titleBar(c, RIGHT_X + 3, LOWER + 3, RIGHT_W - 6, "star")
+    }
+
+    private fun setsButtons(g: GuiGraphics, c: Canvas, mx: Double, my: Double) {
+        val set = shownSet()
+        ClientSets.page = ClientSets.page.coerceIn(0, setPages() - 1)
+        navButtons(g, c, mx, my, ClientSets.page > 0, ClientSets.page < setPages() - 1)
+        val counts = ClientSets.view?.counts.orEmpty()
+        for ((row, r) in visibleSetRows()) {
+            val s = row.set ?: continue
+            val done = counts[s.id] ?: 0
+            val text = "${ClientSets.name(s.id).string} $done/${s.size}"
+            button(g, c, r, fit(text, r.w - 6, smallText), null, if (s.id == set?.id) Paint.Button.ON else Paint.Button.GREY, r.has(mx, my))
+        }
+        if (set != null && set.def.mode != SetMode.OWNED) {
+            val label = if (pendingLock == -2) "Click again to lock in" else "Fill from collection"
+            button(g, c, cornerButton, label, "box", Paint.Button.RED, cornerButton.has(mx, my))
+        }
+    }
+
+    private fun setsLabels(g: GuiGraphics, s: Float) {
+        label(g, bold("Sets"), LEFT_X + 17, BODY + 6, Palette.WHITE, s)
+        for ((row, r) in visibleSetRows()) {
+            val series = row.series ?: continue
+            label(g, fit(ClientSets.seriesName(series).string, r.w - 4, s), r.x + 2, r.y + 3, Palette.LIGHT, s, shadow = true)
+        }
+        val set = shownSet()
+        val hints = when (set?.def?.mode) {
+            SetMode.OWNED -> listOf("Owned set: a card counts", "the first time you have", "it. Nothing goes in.")
+            SetMode.LOCKED -> listOf("Locked set: cards that go", "in never come out.", "Click a pocket to add.")
+            else -> listOf("Click a pocket to put the", "card you carry in, or to", "take one out.")
+        }
+        hints.forEachIndexed { i, h -> label(g, fit(h, LEFT_W - 20, s), LEFT_X + 13, setHintsY + 4 + i * 9, 0xFF9A9A9A.toInt(), s) }
+        label(g, bold("Card"), RIGHT_X + 14, TOP + 5, Palette.WHITE)
+        if (set == null) return
+        val view = viewOf(set)
+        val filled = (view?.pockets?.size ?: 0) + (view?.owned?.size ?: 0)
+        val nav = "Page ${ClientSets.page + 1}/${setPages()} · $filled/${set.size} cards"
+        label(g, nav, CENTRE_X + CENTRE_W / 2 - width(nav, s) / 2, FRAME_BOTTOM + 2, Palette.WHITE, s, shadow = true)
+        // Levels: name and slots needed; done ones in gold, the reward in grey.
+        label(g, bold(fit(ClientSets.name(set.id).string, RIGHT_W - 22, s)), RIGHT_X + 15, LOWER + 5, Palette.WHITE, s)
+        var y = levelsTop
+        val bottom = cornerButton.y - 4
+        val fill = SetFill(
+            view?.let { v ->
+                v.pockets.mapValues { (_, st) -> st.get(ModComponents.CARD)?.rarity } +
+                    v.owned.mapValues { (_, r) -> ResourceLocation.tryParse(r) }
+            }.orEmpty()
+        )
+        set.def.levels.forEachIndexed { i, level ->
+            if (y + 9 > bottom) return
+            val done = level.id in view?.claimed.orEmpty() || SetProgress.reached(set, level, fill)
+            val name = level.name ?: level.id.split('_').joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
+            val need = "${minOf(fill.count, SetProgress.needed(set, level))}/${SetProgress.needed(set, level)}"
+            val right = RIGHT_X + RIGHT_W - 6
+            label(g, need, right - width(need, s), y, if (done) 0xFFE8C547.toInt() else Palette.LIGHT, s)
+            label(
+                g,
+                fit((if (done) "✔ " else "") + name, right - width(need, s) - 4 - (RIGHT_X + 6), s),
+                RIGHT_X + 6,
+                y,
+                if (done) 0xFFE8C547.toInt() else Palette.WHITE,
+                s,
+                shadow = true
+            )
+            y += 9
+            val reward = view?.rewards?.getOrNull(i).orEmpty()
+            if (reward.isNotEmpty() && y + 9 <= bottom) {
+                label(g, fit(reward, RIGHT_W - 16, s), RIGHT_X + 10, y, 0xFF9A9A9A.toInt(), s)
+                y += 9
+            }
+        }
+    }
+
+    /** The pocket under the design point ([x], [y] relative to the screen), as a slot index of the shown set. */
+    private fun pocketAt(x: Double, y: Double): Int? {
+        val set = shownSet() ?: return null
+        if (x < GRID_X || y < GRID_Y || x >= GRID_X + GRID_COLS * GRID_STEP || y >= GRID_Y + GRID_ROWS * GRID_STEP) return null
+        val i = ClientSets.page * setsPer + ((y - GRID_Y) / GRID_STEP).toInt() * GRID_COLS + ((x - GRID_X) / GRID_STEP).toInt()
+        return i.takeIf { it < set.size }
+    }
+
+    private fun renderSets(g: GuiGraphics, mouseX: Int, mouseY: Int) {
+        val set = shownSet() ?: return
+        val view = viewOf(set)
+        val hovered = pocketAt((mouseX - leftPos).toDouble(), (mouseY - topPos).toDouble())
+        val canvas = GuiCanvas(g)
+        for (cell in 0 until setsPer) {
+            val i = ClientSets.page * setsPer + cell
+            if (i >= set.size) break
+            val sx = leftPos + GRID_X + (cell % GRID_COLS) * GRID_STEP
+            val sy = topPos + GRID_Y + (cell / GRID_COLS) * GRID_STEP
+            val slot = set.slots[i]
+            val stack = view?.pockets?.get(i)
+            val owned = view?.owned?.get(i)
+            when {
+                stack != null -> g.renderItem(stack, sx, sy)
+                slot.species != null -> faded(g, slot.species!!, sx, sy, 16, 16, if (owned != null) 1f else 0.28f)
+                else -> Paint.icon(canvas, "card", sx + 5, sy + 4, if (owned != null) Palette.WHITE else 0xFF5A5A5A.toInt())
+            }
+            // An owned slot's best rarity, as a coloured bar.
+            owned?.let(ResourceLocation::tryParse)?.let(CardDisplayRegistry::rarity)?.let { r ->
+                g.fill(RenderType.guiOverlay(), sx, sy + 15, sx + 16, sy + 16, r.color or (0xFF shl 24))
+            }
+            if (stack == null) label(g, "${i + 1}", sx + 1, sy + 1, 0xFFB0B0B0.toInt(), 0.5f, shadow = true)
+            if (i == pendingLock) g.fill(RenderType.guiOverlay(), sx, sy, sx + 16, sy + 16, 0x60E85050)
+            if (i == hovered) g.fill(RenderType.guiOverlay(), sx, sy, sx + 16, sy + 16, 0x60FFFFFF)
+        }
+        // The hovered pocket, large.
+        val i = hovered ?: return
+        val w = setsWell
+        val stack = view?.pockets?.get(i)
+        if (stack != null) {
+            val size = 16 * PREVIEW_SCALE
+            g.pose().pushPose()
+            g.pose().translate(leftPos + w.x + (w.w - size) / 2f, topPos + w.y + (w.h - size) / 2f, 0f)
+            g.pose().scale(PREVIEW_SCALE, PREVIEW_SCALE, 1f)
+            g.renderItem(stack, 0, 0)
+            g.pose().popPose()
+        } else {
+            set.slots[i].species?.let {
+                faded(
+                    g,
+                    it,
+                    leftPos + w.x + 4,
+                    topPos + w.y + 4,
+                    w.w - 8,
+                    w.h - 8,
+                    if (view?.owned?.containsKey(i) ==
+                        true
+                    ) {
+                        1f
+                    } else {
+                        0.35f
+                    }
+                )
+            }
+        }
+    }
+
+    /** [portrait] drawn at [alpha] (an empty pocket shows its Pokémon faded). */
+    private fun faded(g: GuiGraphics, species: ResourceLocation, x: Int, y: Int, w: Int, h: Int, alpha: Float) {
+        // Above the painted background (drawn later in the same batch).
+        g.flush()
+        g.pose().pushPose()
+        g.pose().translate(0f, 0f, 50f)
+        com.mojang.blaze3d.systems.RenderSystem.enableBlend()
+        com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1f, 1f, 1f, alpha)
+        // Flipped by its texture coordinates (render-target images are upside down), not a negative scale.
+        ModelArtBaker.art(species)?.let { art ->
+            val aspect = CardStyle.art.w / CardStyle.art.h
+            val dw = minOf(w.toFloat(), h * aspect).toInt().coerceAtLeast(1)
+            val dh = (dw / aspect).toInt().coerceAtLeast(1)
+            g.blit(art, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh, 0f, 1f, 1, -1, 1, 1)
+        }
+        g.flush()
+        com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1f, 1f, 1f, 1f)
+        g.pose().popPose()
+    }
+
+    /** The tooltip for a pocket: the card in it, or what it takes. */
+    private fun setsTooltip(g: GuiGraphics, mouseX: Int, mouseY: Int, x: Int, y: Int): Boolean {
+        val set = shownSet() ?: return false
+        val i = pocketAt(x.toDouble(), y.toDouble()) ?: return false
+        val view = viewOf(set)
+        val stack = view?.pockets?.get(i)
+        if (stack != null && menu.carried.isEmpty) {
+            val tip = getTooltipFromContainerItem(stack).toMutableList()
+            if (set.def.mode == SetMode.SLOTTED) tip += Component.literal("Click to take it out").withStyle(ChatFormatting.DARK_GRAY)
+            g.renderComponentTooltip(font, tip, mouseX, mouseY)
+            return true
+        }
+        val slot = set.slots[i]
+        val tip = mutableListOf<Component>()
+        val name = slot.species?.let { com.cobblemon.mod.common.api.pokemon.PokemonSpecies.getByIdentifier(it)?.translatedName?.string ?: it.path }
+            ?: slot.card?.let { CardDisplayRegistry.trainer(it)?.name ?: CardDisplayRegistry.itemCard(it)?.name ?: it.path } ?: "?"
+        tip += Component.literal("#${"%03d".format(i + 1)} $name").withStyle(ChatFormatting.WHITE)
+        slot.form?.takeIf { it != "any" }?.let { tip += Component.literal("Form: $it").withStyle(ChatFormatting.GRAY) }
+        slot.rarities?.let { r ->
+            tip +=
+                Component.literal("Rarity: ").append(
+                    Component.literal(
+                        r.joinToString(", ") {
+                            CardDisplayRegistry.rarityName(it).string
+                        }
+                    )
+                ).withStyle(ChatFormatting.GRAY)
+        }
+        if (set.def.markedOnly && slot.species != null) tip += Component.literal("Only cards marked with this set").withStyle(ChatFormatting.GRAY)
+        view?.owned?.get(i)?.let { r ->
+            val rarity = ResourceLocation.tryParse(r)
+            tip += Component.literal(if (rarity != null) "Had: ${CardDisplayRegistry.rarityName(rarity).string}" else "Had").withStyle(ChatFormatting.GOLD)
+        }
+        if (!menu.carried.isEmpty) {
+            tip += when {
+                set.def.mode == SetMode.OWNED -> Component.literal("Owned sets fill by themselves").withStyle(ChatFormatting.DARK_GRAY)
+                set.def.mode == SetMode.LOCKED && pendingLock == i -> Component.literal("Click again: it can never come out").withStyle(ChatFormatting.RED)
+                set.def.mode == SetMode.LOCKED -> Component.literal("Click to lock the card in").withStyle(ChatFormatting.GOLD)
+                else -> Component.literal("Click to put the card in").withStyle(ChatFormatting.DARK_GRAY)
+            }
+        }
+        g.renderComponentTooltip(font, tip, mouseX, mouseY)
+        return true
+    }
+
+    private fun setsClick(mx: Double, my: Double, button: Int): Boolean {
+        for ((row, r) in visibleSetRows()) {
+            if (row.set != null && r.has(mx, my)) {
+                viewSet(row.set.id)
+                return true
+            }
+        }
+        val set = shownSet() ?: return false
+        when {
+            prevPage.has(mx, my) -> ClientSets.page = maxOf(0, ClientSets.page - 1)
+            nextPage.has(mx, my) -> ClientSets.page = minOf(setPages() - 1, ClientSets.page + 1)
+            cornerButton.has(mx, my) && set.def.mode != SetMode.OWNED -> {
+                if (set.def.mode == SetMode.LOCKED && pendingLock != -2) {
+                    pendingLock = -2
+                } else {
+                    ClientPlayNetworking.send(SetActionPayload(SetActionPayload.FILL, set.id, -1, true))
+                    pendingLock = -1
+                }
+            }
+            else -> {
+                val i = pocketAt(mx, my) ?: return false
+                if (button != 0) return true
+                val filled = viewOf(set)?.pockets?.containsKey(i) == true
+                when {
+                    !menu.carried.isEmpty && !filled && set.def.mode != SetMode.OWNED -> {
+                        if (set.def.mode == SetMode.LOCKED && pendingLock != i) {
+                            pendingLock = i
+                        } else {
+                            ClientPlayNetworking.send(SetActionPayload(SetActionPayload.PLACE_CARRIED, set.id, i, true))
+                            pendingLock = -1
+                        }
+                    }
+                    filled && set.def.mode == SetMode.SLOTTED -> ClientPlayNetworking.send(SetActionPayload(SetActionPayload.TAKE, set.id, i, false))
+                }
+            }
+        }
+        return true
     }
 
     private fun send(action: Int, index: Int, expect: ItemStack) {

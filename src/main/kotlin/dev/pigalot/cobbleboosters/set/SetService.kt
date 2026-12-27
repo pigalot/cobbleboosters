@@ -130,6 +130,24 @@ object SetService {
 
     // ---- pockets -----------------------------------------------------------------------------------------------------
 
+    /** The open pockets of [set] (none for `owned` sets). */
+    fun openSlots(player: ServerPlayer, set: ResolvedSet): List<Int> {
+        if (set.def.mode == SetMode.OWNED) return emptyList()
+        val taken = SetStore.get(player.server).peek(player.uuid)?.pockets?.get(set.id).orEmpty().keys
+        return set.slots.indices.filter { it !in taken }
+    }
+
+    /** Puts one of [stack] in pocket [slot] of [set] if it is open and the card fits it (as [place]). */
+    fun placeAt(player: ServerPlayer, stack: ItemStack, set: ResolvedSet, slot: Int): Boolean {
+        if (stack.isEmpty || stack.get(ModComponents.CARD_STATUS)?.locked == true || set.def.mode == SetMode.OWNED) return false
+        val p = store(player)
+        if (p.pockets[set.id]?.containsKey(slot) == true || slot !in fittingSlots(set, stack)) return false
+        p.pockets.getOrPut(set.id) { HashMap() }[slot] = stack.copyWithCount(1)
+        stack.shrink(1)
+        changed(player, set)
+        return true
+    }
+
     /** The open pockets of [set] (a `slotted` or `locked` set) that [stack] fits, in order. */
     fun openSlotsFor(player: ServerPlayer, set: ResolvedSet, stack: ItemStack): List<Int> {
         if (set.def.mode == SetMode.OWNED) return emptyList()
