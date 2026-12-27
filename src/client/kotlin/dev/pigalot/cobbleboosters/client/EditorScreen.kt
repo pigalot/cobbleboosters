@@ -77,6 +77,11 @@ object ClientEditor {
 
     /** The request the last result answered (save, disable, find...). */
     var lastAction = ""
+
+    /** A result for a change (save, disable, undo...) came in since the screen last asked for the problems list. */
+    var changedSince = false
+
+    private val CHANGE_ACTIONS = setOf("save", "clear", "disable", "enable", "undo", "undo_force")
     var saveResults = 0
 
     fun register() {
@@ -152,6 +157,7 @@ object ClientEditor {
                 ok = o.get("ok").asBoolean
                 messages = o.getAsJsonArray("messages").map { it.asString }
                 lastAction = o.get("action")?.asString.orEmpty()
+                if (lastAction in CHANGE_ACTIONS) changedSince = true
                 if (lastAction == "save") saveResults++
                 results++
             }
@@ -366,6 +372,7 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         form.y = l.form.y
         form.w = l.form.w
         form.h = l.form.h
+        form.screenH = height
         form.folder = e.folder
         val draft = drafts
         val old = if (this::box.isInitialized) box else null
@@ -975,7 +982,10 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
             }
             if (panelRect(EditorLayout.Panel.HISTORY) != null) e.send("history")
             // A change may have fixed or broken something (not a find, a test or an export).
-            if (e.lastAction in CHANGES) e.send("problems")
+            if (e.changedSince) {
+                e.changedSince = false
+                e.send("problems")
+            }
         }
         if (seen != e.revision) {
             seen = e.revision
@@ -1042,6 +1052,16 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
             }
         }
         return false
+    }
+
+    override fun mouseDragged(mouseX: Double, mouseY: Double, button: Int, dragX: Double, dragY: Double): Boolean {
+        overlay?.let { return it.mouseDragged(mouseX, mouseY, button, dragX, dragY) }
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY)
+    }
+
+    override fun mouseReleased(mouseX: Double, mouseY: Double, button: Int): Boolean {
+        overlay?.let { return it.mouseReleased(mouseX, mouseY, button) }
+        return super.mouseReleased(mouseX, mouseY, button)
     }
 
     override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
@@ -1325,26 +1345,26 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         val e = ClientEditor
         e.ok = true
         e.messages = emptyList()
-        // Disabled or enabled meanwhile (by your own button, say): keep that, so the next Save doesn't quietly undo it.
+        val base = boxBase
+        boxBase = e.loadedJson
+        boxFingerprint = e.fingerprint
+        serverMoved = false
+        // Disabled or enabled meanwhile (by your own button, say) while your edit left it alone: keep that, so the next
+        // Save doesn't quietly undo it. A change to it in your edit wins.
         try {
-            val theirs = JsonParser.parseString(e.loadedJson).takeIf { it.isJsonObject }?.asJsonObject
-            val mine = JsonParser.parseString(current()).takeIf { it.isJsonObject }?.asJsonObject
-            if (theirs != null && mine != null && theirs.get("disabled") != mine.get("disabled")) {
+            fun obj(t: String) = JsonParser.parseString(t).takeIf { it.isJsonObject }?.asJsonObject
+            val theirs = obj(e.loadedJson)
+            val mine = obj(current())
+            val was = obj(base)
+            if (theirs != null && mine != null && theirs.get("disabled") != was?.get("disabled") && mine.get("disabled") == was?.get("disabled")) {
                 if (theirs.has("disabled")) mine.add("disabled", theirs.get("disabled")) else mine.remove("disabled")
                 val text = FormPanel.GSON.toJson(mine)
-                drafts = Pair(text, search.value)
-                boxBase = e.loadedJson
-                boxFingerprint = e.fingerprint
-                serverMoved = false
-                rebuildWidgets()
-                return
+                if (formOn) form.load(text, keepScroll = true) else box.setValue(text)
+                relayout()
             }
         } catch (ex: Exception) {
             // Not JSON yet: nothing to carry over.
         }
-        boxBase = e.loadedJson
-        boxFingerprint = e.fingerprint
-        serverMoved = false
     }
 
     private fun panelName(p: EditorLayout.Panel): Component = Component.translatable(
@@ -1437,10 +1457,12 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
 
     /** This entry's errors, then every broken entry's (click one to open it). */
     /** The Problems panel's lines, by reply revision, width and edit (built once, not every frame). */
-    private var problemRows: Pair<Triple<Int, Int, Int>, List<Triple<net.minecraft.util.FormattedCharSequence, Int, (() -> Unit)?>>>? = null
+    private var problemRows: Pair<List<Any?>, List<Triple<net.minecraft.util.FormattedCharSequence, Int, (() -> Unit)?>>>? = null
 
     private fun renderProblems(g: GuiGraphics, r: EditorLayout.Rect, mx: Int, my: Int) {
-        val key = Triple(ClientEditor.revision, r.w, current().hashCode())
+        val e = ClientEditor
+        // Everything the lines depend on (a refusal's lines are clickable once tick has passed them to the form).
+        val key = listOf(e.revision, r.w, current().hashCode(), formErrors, e.ok, e.messages, e.id, e.folder, e.problems)
         val rows = problemRows?.takeIf { it.first == key }?.second ?: buildProblemRows(r).also { problemRows = key to it }
         val fit = (r.h - 4) / 10
         problemsScroll = problemsScroll.coerceIn(0, (rows.size - fit).coerceAtLeast(0))
@@ -1629,9 +1651,6 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         private var formMode = true
         private var dockFolded = false
         private val sectionChoice = HashMap<String, EditorLayout.Panel>()
-
-        /** Requests that change data, after which the problems list is asked for again. */
-        private val CHANGES = setOf("save", "clear", "disable", "enable", "undo", "undo_force")
 
         /** Folders whose entries have a card or booster preview. */
         private val PREVIEW_FOLDERS = setOf("trainer_card", "item_card", "meta_card", "booster")

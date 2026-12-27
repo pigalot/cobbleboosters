@@ -66,6 +66,17 @@ abstract class Overlay(protected val font: Font) {
 
     open fun mouseScrolled(rows: Int): Boolean = true
 
+    /** Drags and releases go to the widgets (selecting text in a box, its scroll bar). */
+    open fun mouseDragged(mx: Double, my: Double, button: Int, dx: Double, dy: Double): Boolean {
+        widgets.forEach { it.mouseDragged(mx, my, button, dx, dy) }
+        return true
+    }
+
+    open fun mouseReleased(mx: Double, my: Double, button: Int): Boolean {
+        widgets.forEach { it.mouseReleased(mx, my, button) }
+        return true
+    }
+
     open fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
         when (keyCode) {
             256 -> close()
@@ -352,7 +363,8 @@ abstract class TextPopup(font: Font, private val heading: Component, private val
         y = (screenH - h) / 2
         val old = if (this::editor.isInitialized) editor.value else initial
         widgets.clear()
-        editor = net.minecraft.client.gui.components.MultiLineEditBox(font, x + 4, y + 15, w - 8, h - 15 - 36, Component.empty(), heading)
+        // Room on the right for its scroll bar, inside the popup.
+        editor = net.minecraft.client.gui.components.MultiLineEditBox(font, x + 4, y + 15, w - 16, h - 15 - 36, Component.empty(), heading)
         editor.setCharacterLimit(dev.pigalot.cobbleboosters.editor.EditorNet.MAX_REQUEST - 64)
         editor.setValue(old)
         editor.isFocused = true
@@ -368,6 +380,9 @@ abstract class TextPopup(font: Font, private val heading: Component, private val
         close()
         take(text)
     }
+
+    /** Only Escape or Cancel close it: a stray click outside mustn't throw the text away. */
+    override fun clickedOutside() {}
 
     override fun draw(g: GuiGraphics, mouseX: Int, mouseY: Int) {
         title(g, heading)

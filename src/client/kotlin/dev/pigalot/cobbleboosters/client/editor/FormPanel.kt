@@ -66,6 +66,9 @@ class FormPanel(private val host: Host) {
     var w = 0
     var h = 0
     var folder = ""
+
+    /** The screen's height in GUI px: groups start open from 480. */
+    var screenH = 0
     var root = JsonObject()
         private set
 
@@ -136,6 +139,7 @@ class FormPanel(private val host: Host) {
         if (!keepScroll) {
             scroll = 0
             selected.clear()
+            filters.clear()
         }
         return parsed != null
     }
@@ -299,12 +303,14 @@ class FormPanel(private val host: Host) {
     }
 
     /** Errors on [members] (top-level fields), counted for a group's header. */
-    private fun groupErrors(members: List<FieldSpec>): Int =
-        errors.count { e -> hits()[e].orEmpty().any { h -> members.any { h == "/${it.key}" || h.startsWith("/${it.key}/") } } }
+    private fun groupErrors(members: List<FieldSpec>): Int = errors.count { e ->
+        hits()[e].orEmpty().any { h -> members.any { h == "/${it.key}" || h.startsWith("/${it.key}/") } } ||
+            members.any { e in errorsFor("/${it.key}", it.key) }
+    }
 
     /** Open: as the user left it; else open when the form is tall (a screen of 480 GUI px or more) or a field has an error. */
     private fun groupOpen(group: String, members: List<FieldSpec>): Boolean =
-        groupErrors(members) > 0 || (GROUPS_OPEN["$folder/$group"] ?: (h >= 402))
+        groupErrors(members) > 0 || (GROUPS_OPEN["$folder/$group"] ?: (screenH >= 480))
 
     /** A group's header row: ▾ or ▸, its name, how many fields are set, and a red count of errors. Click to open or close. */
     private fun groupHeader(group: String, members: List<FieldSpec>, x0: Int, width: Int, cy: Int): Int {
@@ -462,7 +468,7 @@ class FormPanel(private val host: Host) {
                     if (kind == FieldKind.Json) {
                         // The one-line box for quick fixes, and … for the whole value on several lines.
                         add(editor(obj, FieldSpec(key, kind), ex, cy0, ew - 22), here)
-                        add(jsonButton(obj, key, ex + ew - 20, cy0), null)
+                        add(jsonButton(path, key, ex + ew - 20, cy0), null)
                     } else {
                         add(editor(obj, FieldSpec(key, kind), ex, cy0, ew), here)
                     }
@@ -569,6 +575,19 @@ class FormPanel(private val host: Host) {
         // Read at the press: a non-object row's box edits the list in place.
         fun items() = list.toList()
         val firstCol = specs.firstOrNull { it.column != null }?.key ?: specs.firstOrNull()?.key
+        val bigTable = (obj === root) && FormSpecs.of(folder).any { it.key == key && (it.kind as? FieldKind.Objects)?.page == true }
+        // The filter, on big tables only (its box is there); the selected row always shows.
+        val filter = filters[path]?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && bigTable }
+        fun shownRow(i: Int): Boolean {
+            if (filter == null || i == sel) return true
+            val item = list[i]
+            return filter in ((item as? JsonObject)?.entrySet()?.joinToString(" ") { cellText(it.value) } ?: item.toString()).lowercase()
+        }
+        fun step(d: Int): Int {
+            var i = sel + d
+            while (i in 0 until list.size() && !shownRow(i)) i += d
+            return if (i in 0 until list.size()) i else -1
+        }
         val ops = TableOps(
             add = {
                 val items = items()
@@ -583,8 +602,9 @@ class FormPanel(private val host: Host) {
                 }
             },
             move = { d ->
-                val to = sel + d
-                if (sel >= 0 && to in 0 until list.size()) {
+                // Past rows the filter hides, to the next one shown.
+                val to = step(d)
+                if (sel >= 0 && to >= 0) {
                     val items = items()
                     val m = items.toMutableList()
                     m[sel] = items[to]
@@ -611,16 +631,17 @@ class FormPanel(private val host: Host) {
                     rebuild()
                 }
             },
+            step = ::step,
             selected = sel,
             size = list.size(),
             lastColumn = null,
+            plain = list.size() > 0 && list.all { it !is JsonObject },
         )
         tableOps[path] = ops
-        val bigTable = (obj === root) && FormSpecs.of(folder).any { it.key == key && (it.kind as? FieldKind.Objects)?.page == true }
 
         // Toolbar: name and count, a filter on big tables, then the row buttons.
         if (visible(cy)) {
-            val title = "$key (${list.size()})"
+            val title = if (filter != null) "$key (${(0 until list.size()).count { shownRow(it) }}/${list.size()})" else "$key (${list.size()})"
             val ty = cy
             draw { g, _, _ -> g.drawString(font, title, x0, ty + 6, 0xFFFFFF, false) }
             val tools = 6
@@ -654,13 +675,13 @@ class FormPanel(private val host: Host) {
             tool("↑", "row_up", sel > 0) { ops.move(-1) }
             tool("↓", "row_down", sel >= 0 && sel < list.size() - 1) { ops.move(1) }
             tool("✕", "row_remove", sel >= 0) { ops.remove() }
-            tool("⎘", "row_paste", true) { pasteInto(key, firstCol, ops) }
+            tool("⎘", "row_paste", true) { pasteInto(path, specs.firstOrNull { it.key == firstCol }) }
         }
         cy += 22
 
         val cols = columns(specs, width - 4)
         val rest = specs.filter { s -> cols.none { it.first == s } }
-        tableOps[path] = ops.copy(lastColumn = cols.lastOrNull()?.first?.key)
+        tableOps[path] = ops.copy(lastColumn = cols.lastOrNull()?.first?.key, columns = cols.map { it.first.key }.toSet())
         // Column names.
         if (visible(cy, 10)) {
             val hy = cy
@@ -680,13 +701,12 @@ class FormPanel(private val host: Host) {
         }
         if (list.size() == 0) cy += textRowH
         positions[path] = cy0 + scroll
-        val filter = filters[path]?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
         for (i in 0 until list.size()) {
             positions["$path/$i/"] = cy + scroll
             val item = list[i]
             val o = item as? JsonObject
             // Filtered out (the selected row always shows).
-            if (filter != null && i != sel && filter !in (o?.entrySet()?.joinToString(" ") { cellText(it.value) } ?: item.toString()).lowercase()) continue
+            if (!shownRow(i)) continue
             val rowErrs = errors.filter { e -> errorHits[e]?.any { it.startsWith("$path/$i/") } == true }
             if (i == sel) {
                 if (reveal == path) {
@@ -727,7 +747,7 @@ class FormPanel(private val host: Host) {
                             val spec = if (primitiveOk(s, o.get(s.key))) s else FieldSpec(s.key, FieldKind.Json)
                             if (spec.kind == FieldKind.Json && cw >= 60) {
                                 add(editor(o, spec, cx, cy, cw - 24), "$path/$i/${s.key}")
-                                add(jsonButton(o, s.key, cx + cw - 22, cy), null)
+                                add(jsonButton("$path/$i", s.key, cx + cw - 22, cy), null)
                             } else {
                                 add(editor(o, spec, cx, cy, cw - 2), "$path/$i/${s.key}")
                             }
@@ -800,9 +820,14 @@ class FormPanel(private val host: Host) {
         val remove: () -> Unit,
         val paste: (List<JsonElement>) -> Unit,
         val select: (Int, String?) -> Unit,
+        /** The next row shown (the filter aside) from the selected one, in direction -1 or 1; -1 if none. */
+        val step: (Int) -> Int,
         val selected: Int,
         val size: Int,
         val lastColumn: String?,
+        /** The table's rows are plain values, not objects. */
+        val plain: Boolean = false,
+        val columns: Set<String> = emptySet(),
     )
 
     /** Each table's actions, by path, from the last build. */
@@ -811,9 +836,27 @@ class FormPanel(private val host: Host) {
     /** Each big table's filter text, by path. */
     private val filters = HashMap<String, String>()
 
-    private fun jsonButton(obj: JsonObject, key: String, bx: Int, by: Int): Button = small("…", bx, by) {
+    /** The object at [path] (`""` the root, `/slots/2` a row) in the form as it is now, or null if it's gone. */
+    private fun objectAt(path: String): JsonObject? {
+        var e: JsonElement = root
+        for (seg in path.split('/').filter { it.isNotEmpty() }) {
+            e = when {
+                e is JsonObject -> e.get(seg) ?: return null
+                e is JsonArray -> seg.toIntOrNull()?.takeIf { it in 0 until e.size() }?.let { e.get(it) } ?: return null
+                else -> return null
+            }
+        }
+        return e as? JsonObject
+    }
+
+    /**
+     * … beside a JSON value: the value on several lines. Done looks the field up again by its path, since the form may
+     * have reloaded while the popup was open (a resize, a save's reply).
+     */
+    private fun jsonButton(parent: String, key: String, bx: Int, by: Int): Button = small("…", bx, by) {
         host.popup(
-            JsonPopup(font, Component.literal(key), obj.get(key)?.let { GSON.toJson(it) } ?: "") { value ->
+            JsonPopup(font, Component.literal(key), objectAt(parent)?.get(key)?.let { GSON.toJson(it) } ?: "") { value ->
+                val obj = objectAt(parent) ?: return@JsonPopup
                 if (value == null) obj.remove(key) else obj.add(key, value)
                 changed()
                 rebuild()
@@ -821,20 +864,29 @@ class FormPanel(private val host: Host) {
         )
     }.also { it.setTooltip(Tooltip.create(Component.translatable("screen.cobbleboosters.editor.form.json_popup"))) }
 
-    /** Rows from pasted text: a JSON array (or one object), else a line each, put in the first column. */
-    private fun pasteInto(key: String, firstCol: String?, ops: TableOps) {
+    /**
+     * Rows from pasted text: a JSON array (or one object), else a line each, put in the first column (a number when
+     * that column is one). In a list of plain values, lines are values. The table is looked up when Done is pressed.
+     */
+    private fun pasteInto(path: String, firstCol: FieldSpec?) {
         host.popup(
-            PastePopup(font, Component.translatable("screen.cobbleboosters.editor.form.paste_title", key)) { text ->
+            PastePopup(font, Component.translatable("screen.cobbleboosters.editor.form.paste_title", path.substringAfterLast('/'))) { text ->
+                val ops = tableOps[path] ?: return@PastePopup
                 val parsed = try {
                     JsonParser.parseString(text).takeIf { it.isJsonArray || it.isJsonObject }
                 } catch (e: Exception) {
                     null
                 }
+                fun value(line: String): JsonElement = when (firstCol?.kind) {
+                    FieldKind.Number, FieldKind.Int, FieldKind.Scalar -> finite(line)?.let { number(line, it) } ?: JsonPrimitive(line)
+                    else -> JsonPrimitive(line)
+                }
                 val rows: List<JsonElement> = when {
                     parsed is JsonArray -> parsed.toList()
                     parsed is JsonObject -> listOf(parsed)
+                    ops.plain -> text.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { scalar(it) }
                     else -> text.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { line ->
-                        JsonObject().also { o -> if (firstCol != null) o.addProperty(firstCol, line) }
+                        JsonObject().also { o -> if (firstCol != null) o.add(firstCol.key, value(line)) }
                     }
                 }
                 if (rows.isNotEmpty()) ops.paste(rows)
@@ -857,13 +909,33 @@ class FormPanel(private val host: Host) {
         val alt = modifiers and 4 != 0
         val ctrl = modifiers and 2 != 0
         if (row != ops.selected) return false
+        val table = m.groupValues[1]
+        val cursor = (focused as? EditBox)?.cursorPosition ?: -1
+
+        // The cursor follows the row to where it goes (a move or copy renumbers it).
+        fun followTo(newRow: Int) {
+            pendingFocus = if (col == null) "$table/$newRow" else "$table/$newRow/$col"
+            pendingCursor = cursor
+        }
+        // Up and Down keep the column when it is one; from a field under the row, the first column.
+        val keepCol = col?.takeIf { it in ops.columns }
+        val noSuggestions = suggestionBox()?.let { matches(it).isEmpty() } ?: true
         when {
-            keyCode == 265 && alt -> ops.move(-1)
-            keyCode == 264 && alt -> ops.move(1)
-            keyCode == 265 && !ctrl -> ops.select(row - 1, col)
-            keyCode == 264 && !ctrl -> ops.select(row + 1, col)
-            keyCode == 68 && ctrl && !alt -> ops.copy()
-            (keyCode == 257 || keyCode == 335) && focused is EditBox && (col == ops.lastColumn || col == null) && suggestionBox() == null -> ops.add()
+            keyCode == 265 && alt -> ops.step(-1).takeIf { it >= 0 }?.let {
+                followTo(it)
+                ops.move(-1)
+            }
+            keyCode == 264 && alt -> ops.step(1).takeIf { it >= 0 }?.let {
+                followTo(it)
+                ops.move(1)
+            }
+            keyCode == 265 && !ctrl -> ops.step(-1).takeIf { it >= 0 }?.let { ops.select(it, keepCol) }
+            keyCode == 264 && !ctrl -> ops.step(1).takeIf { it >= 0 }?.let { ops.select(it, keepCol) }
+            keyCode == 68 && ctrl && !alt -> {
+                followTo(row + 1)
+                ops.copy()
+            }
+            (keyCode == 257 || keyCode == 335) && focused is EditBox && (col == ops.lastColumn || col == null) && noSuggestions && !ops.plain -> ops.add()
             else -> return false
         }
         return true
@@ -1210,13 +1282,13 @@ class FormPanel(private val host: Host) {
         lastJump = error
         val hit = hits()[error].orEmpty()
         // A field if one is named, else the row.
-        val target = hit.filter { !it.endsWith("/") }.minByOrNull { it.length } ?: hit.firstOrNull() ?: return false
+        val rowHits = hit.filter { it.endsWith("/") }
+        // A field in the row named, else the row, else any field named.
+        val inRow = hit.filter { h -> !h.endsWith("/") && (rowHits.isEmpty() || rowHits.any { h.startsWith(it) }) }
+        val target = inRow.minByOrNull { it.length } ?: rowHits.firstOrNull() ?: hit.firstOrNull() ?: return false
         val segs = target.trim('/').split('/')
         val pages = FormSpecs.of(folder).filter { (it.kind as? FieldKind.Objects)?.page == true }.map { it.key }
         if (segs[0] in pages) PAGES[folder] = segs[0] else PAGES.remove(folder)
-        // A field in a closed group: open it.
-        (FormSpecs.groupOf(folder, segs[0]) ?: if (FormSpecs.of(folder).none { it.key == segs[0] }) "other" else null)
-            ?.let { GROUPS_OPEN["$folder/$it"] = true }
         val row = segs.getOrNull(1)?.toIntOrNull()?.takeIf { root.get(segs[0]) is JsonArray }
         scroll = 0
         if (row != null) {
