@@ -180,16 +180,18 @@ CobbleBoosters' data can be changed in game, live, without `/reload` or a restar
 
 ### The editor screen
 
-`/cobbleboosters editor` (as a player) opens the editor screen:
+`/cobbleboosters editor` (as a player) opens the editor screen. It fits any GUI scale: the list is on the left, the open entry in the middle, and on wider screens (840 GUI pixels and up, for example 1440p at GUI scale 2 or 3, or 1080p at scale 2) the preview, problems, Tools and History sit beside the entry instead of in place of it.
 
-- **Folder** (top left) steps through the data folders; Shift-click goes back. **Search** filters the entries. Colours: white from a datapack, yellow edited, green made in the editor, grey disabled.
-- Click an entry to open it on the right as a form: a field for each of the folder's settings (from this page and data.md), with lists you can add to, reorder (↑ ↓) and remove from, and id fields that suggest ids as you type (Tab or click to take one, Escape to close the list). Fields a file has that the form doesn't know are listed after the others, so nothing is hidden or lost; **Add field** adds one by name. A field an error names is shown in red; hover its name for the error. **JSON** switches to the whole file as text (and **Form** back), carrying the edit across.
-- Edit, then **Save**. A refused save shows the loader's errors under the box and changes nothing. "Unsaved" shows while the box differs from the server's copy.
-- **New** starts an empty entry with the id typed under the list; **Duplicate** starts one with a copy of the open entry's JSON.
-- **Disable** / **Enable**, **Revert** (back to the datapack version), **Test x100** (boosters: opens 100 without giving anything), **Export**.
-- **History** shows the latest saves (scroll for more); click **Undo** on one to undo it (Shift-click to undo over later edits).
-- **Tools** runs the admin commands below from the screen, with their output shown there: type a command (what follows `/cobbleboosters`) and press Run or Enter, or click a preset to fill one in with the open entry's id: find cards, retire an effect, apply remaps, reroll an effect, test a booster, pool check, a player's sets (look, complete, reset), give a card or booster. The commands check permissions as usual.
-- Trainer, item and meta cards and boosters show the card as players get it at the top right; hover it for the full card. It shows the saved version, so it changes on Save.
+- **The folder button** (top left, with the entry count) opens a list of the data folders in groups; click one, or use the arrow keys, a letter and Enter. **Search** filters the entries (Ctrl+F). Each entry starts with a mark: `·` from a datapack, `✎` edited, `+` made in the editor, `○` disabled. On a narrow list the entries are grouped by namespace.
+- Click an entry to open it. **Form** shows it as fields: a field for each of the folder's settings (from this page and data.md), lists you can add to, reorder (↑ ↓) and remove from, and id fields that suggest ids as you type (Tab or click to take one, Escape to close the list). Fields a file has that the form doesn't know are listed after the others, so nothing is hidden or lost; **Add field** adds one by name. A field an error names is shown in red; hover its name for the error. **JSON** shows the whole file as text; the edit carries across.
+- The line above the entry shows its id and state, and `● unsaved` while your edit differs from the server's copy (`⚠ changed on server` if someone else saved it meanwhile).
+- **Save** (Ctrl+S) checks the edit with the data loader and makes it live; a refused save changes nothing. The line under the entry shows the last result; hover it for all of it. **Revert** goes back to the datapack version (or removes an entry made in the editor). **Disable** / **Enable**. **Test ×100** (boosters only) opens the booster 100 times without giving anything and shows the counts in Tools.
+- Opening another entry, changing folder or closing the screen with unsaved changes asks first: **Save**, **Discard** or **Cancel**.
+- **New** and **Duplicate** ask for the id (Duplicate fills in the open id with `_copy`, ready to rename). Nothing is saved until you press Save.
+- **History** (a tab, or a panel on wide screens) shows the latest saves; click **Undo** on one to undo it (Shift-click to undo over later edits). **Export zip** writes the edits as a datapack zip.
+- **Tools** runs the admin commands below from the screen, with their output shown there: type a command (what follows `/cobbleboosters`) and press Run or Enter, or click a preset to fill one in with the open entry's id. The presets fit the folder (find, give, retire, test, reroll, a player's sets), plus a pool check, applying remaps and exporting as a folder. The commands check permissions as usual.
+- **Preview:** trainer, item and meta cards and boosters show the card as players get it: in its own panel on wider screens, or as an icon at the top right (hover it for the full card). It shows the saved version, so it changes on Save.
+- On wide screens, **»** folds the side panels away to give the entry more room, and **«** brings them back.
 
 Every action is checked on the server against `editor.permission_level`; the screen only asks.
 

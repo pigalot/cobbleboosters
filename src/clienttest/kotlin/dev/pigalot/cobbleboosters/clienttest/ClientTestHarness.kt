@@ -737,10 +737,10 @@ object ClientTestHarness : ClientModInitializer {
             val crosses = buttons().filter { it.message.string == "✕" }
             val right = crosses.maxOf { it.x }
             val remove = crosses.filter { it.x == right }.maxByOrNull { it.y } ?: error("no remove button")
-            val before = crosses.size
+            val before = crosses.count { it.x == right }
             screen.mouseClicked(remove.x + 5.0, remove.y + 5.0, 0)
-            val after = buttons().count { it.message.string == "✕" }
-            if (after != before - 1) results += "FAIL editor form remove: a click on ✕ left $after of $before"
+            val after = buttons().count { it.message.string == "✕" && it.x == right }
+            if (after != before - 1) results += "FAIL editor form remove: a click on a line's ✕ left $after of $before"
             screen.keyPressed(32, 0, 0)
             screen.keyPressed(257, 0, 0)
             dev.pigalot.cobbleboosters.client.ClientEditor.messages = emptyList()
@@ -817,13 +817,14 @@ object ClientTestHarness : ClientModInitializer {
         step("editor preview hover", 5) { mc ->
             val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
             if (dev.pigalot.cobbleboosters.client.ClientEditor.preview.isEmpty) results += "FAIL editor preview empty"
-            // Back to the JSON view, mouse on the preview icon (top right of the entry header).
+            // Back to the form, mouse on the preview icon (the tab row's right end).
             screen.children().filterIsInstance<net.minecraft.client.gui.components.Button>()
-                .first { it.message.string == net.minecraft.network.chat.Component.translatable("screen.cobbleboosters.editor.tools").string }
+                .first { it.message.string == net.minecraft.network.chat.Component.translatable("screen.cobbleboosters.editor.tab.form").string }
                 .onPress()
+            val (ix, iy) = screen.previewIcon() ?: (0 to 0).also { results += "FAIL editor preview icon not shown" }
             val scale = mc.window.guiScale
-            val x = (screen.width - 6 - 10) * scale
-            val y = 33.0 * scale
+            val x = (ix + 8.0) * scale
+            val y = (iy + 8.0) * scale
             GLFW.glfwSetCursorPos(mc.window.window, x, y)
             setField(mc.mouseHandler, "xpos", x)
             setField(mc.mouseHandler, "ypos", y)
@@ -831,6 +832,67 @@ object ClientTestHarness : ClientModInitializer {
         }
         step("editor preview shot", 10) { mc ->
             shot(mc, "13f_editor_preview")
+            true
+        }
+        // Popups: unsaved changes on close, Duplicate's id, the folder dropdown. Escape closes each.
+        step("editor unsaved popup", 5) { mc ->
+            val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
+            val name = screen.children().filterIsInstance<net.minecraft.client.gui.components.EditBox>().firstOrNull { it.value == "Kanto Professor" }
+            if (name == null) {
+                results += "FAIL editor unsaved: no name box"
+                return@step true
+            }
+            name.value = "Kanto Professor X"
+            screen.onClose()
+            true
+        }
+        step("editor unsaved shot", 5) { mc ->
+            shot(mc, "13i_editor_unsaved")
+            val screen = mc.screen
+            if (screen !is dev.pigalot.cobbleboosters.client.EditorScreen) {
+                results += "FAIL editor unsaved: closed without asking"
+                return@step true
+            }
+            screen.keyPressed(256, 0, 0)
+            if (mc.screen !is dev.pigalot.cobbleboosters.client.EditorScreen) results += "FAIL editor unsaved: Escape on the popup closed the editor"
+            screen.children().filterIsInstance<net.minecraft.client.gui.components.EditBox>().firstOrNull { it.value == "Kanto Professor X" }?.value =
+                "Kanto Professor"
+            screen.children().filterIsInstance<net.minecraft.client.gui.components.Button>()
+                .first { it.message.string == net.minecraft.network.chat.Component.translatable("screen.cobbleboosters.editor.duplicate").string }
+                .onPress()
+            true
+        }
+        step("editor duplicate shot", 5) { mc ->
+            shot(mc, "13j_editor_duplicate")
+            val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
+            screen.keyPressed(256, 0, 0)
+            screen.children().filterIsInstance<net.minecraft.client.gui.components.Button>()
+                .first { it.message.string.startsWith("trainer_card") }
+                .onPress()
+            true
+        }
+        step("editor folders shot", 5) { mc ->
+            shot(mc, "13k_editor_folders")
+            (mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen).keyPressed(256, 0, 0)
+            true
+        }
+        // Other GUI scales: 960×540 (dock: preview, problems, Tools and History beside the form) and 640×360 (preview column).
+        step("editor scale 2", 5) { mc ->
+            editorScaleBefore = mc.options.guiScale().get()
+            mc.options.guiScale().set(2)
+            mc.resizeDisplay()
+            true
+        }
+        step("editor scale 2 shot", 5) { mc ->
+            shot(mc, "13l_editor_960x540")
+            mc.options.guiScale().set(3)
+            mc.resizeDisplay()
+            true
+        }
+        step("editor scale 3 shot", 5) { mc ->
+            shot(mc, "13m_editor_640x360")
+            mc.options.guiScale().set(editorScaleBefore)
+            mc.resizeDisplay()
             true
         }
         step("editor set form", 5) { _ ->
@@ -1583,6 +1645,8 @@ object ClientTestHarness : ClientModInitializer {
 }
 
 /** Waits a few ticks after the editor's last reply, so the screen has taken it. */
+private var editorScaleBefore = 0
+
 private object ClientEditorWait {
     private var rev = -1
     private var ticks = 0

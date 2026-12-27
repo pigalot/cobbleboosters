@@ -1,0 +1,274 @@
+package dev.pigalot.cobbleboosters.client.editor
+
+import net.minecraft.client.gui.Font
+import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.components.AbstractWidget
+import net.minecraft.client.gui.components.Button
+import net.minecraft.client.gui.components.EditBox
+import net.minecraft.network.chat.Component
+
+/**
+ * Something drawn over the editor screen (a popup or a dropdown). While one is open it gets every click and key first,
+ * and the screen's own widgets get none. Its widgets are its own, not the screen's, so nothing under it can take a
+ * click or focus.
+ */
+abstract class Overlay(protected val font: Font) {
+    var closed = false
+        private set
+
+    protected val widgets = mutableListOf<AbstractWidget>()
+    protected var box: EditBox? = null
+
+    /** Where it is, in GUI px; set by [place] from the screen size. */
+    var x = 0
+    var y = 0
+    var w = 0
+    var h = 0
+
+    open val dim = true
+
+    abstract fun place(screenW: Int, screenH: Int)
+
+    fun close() {
+        closed = true
+    }
+
+    /** Enter: the main action. */
+    open fun submit() {}
+
+    protected open fun draw(g: GuiGraphics, mouseX: Int, mouseY: Int) {}
+
+    fun render(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+        g.pose().pushPose()
+        g.pose().translate(0f, 0f, 500f)
+        if (dim) g.fill(0, 0, g.guiWidth(), g.guiHeight(), 0x90000000.toInt())
+        g.fill(x - 1, y - 1, x + w + 1, y + h + 1, 0xFF808080.toInt())
+        g.fill(x, y, x + w, y + h, 0xF0181818.toInt())
+        draw(g, mouseX, mouseY)
+        for (widget in widgets) widget.render(g, mouseX, mouseY, partialTick)
+        g.pose().popPose()
+    }
+
+    open fun mouseClicked(mx: Double, my: Double, button: Int): Boolean {
+        for (widget in widgets) {
+            if (widget.mouseClicked(mx, my, button)) {
+                if (widget is EditBox) focus(widget)
+                return true
+            }
+        }
+        if (mx < x || mx >= x + w || my < y || my >= y + h) clickedOutside() else clickedInside(mx, my)
+        return true
+    }
+
+    protected open fun clickedOutside() = close()
+
+    protected open fun clickedInside(mx: Double, my: Double) {}
+
+    open fun mouseScrolled(rows: Int): Boolean = true
+
+    open fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
+        when (keyCode) {
+            256 -> close()
+            257, 335 -> submit()
+            else -> box?.keyPressed(keyCode, scanCode, modifiers)
+        }
+        return true
+    }
+
+    open fun charTyped(c: Char, modifiers: Int): Boolean {
+        box?.charTyped(c, modifiers)
+        return true
+    }
+
+    protected fun focus(b: EditBox) {
+        box?.isFocused = false
+        box = b
+        b.isFocused = true
+    }
+
+    protected fun button(text: Component, bx: Int, by: Int, bw: Int, action: () -> Unit): Button =
+        Button.builder(text) { action() }.bounds(bx, by, bw, 20).build().also { widgets += it }
+
+    protected fun title(g: GuiGraphics, text: Component) {
+        g.drawString(font, font.substrByWidth(text, w - 8).string, x + 4, y + 4, 0xFFFFFF, false)
+    }
+}
+
+/** New or Duplicate: an id box, with the reason under it while the id can't be used. */
+class IdPopup(
+    font: Font,
+    private val heading: Component,
+    private val initial: String,
+    /** Select from here to the end (Duplicate: the name after the colon), so typing replaces it. */
+    private val selectFrom: Int?,
+    /** Why an id can't be used, or null if it can. */
+    private val check: (String) -> Component?,
+    private val onCreate: (String) -> Unit,
+) : Overlay(font) {
+    private lateinit var input: EditBox
+    private var create: Button? = null
+
+    override fun place(screenW: Int, screenH: Int) {
+        w = 240.coerceAtMost(screenW - 40)
+        h = 64
+        x = (screenW - w) / 2
+        y = (screenH - h) / 2
+        val old = if (this::input.isInitialized) input.value else initial
+        widgets.clear()
+        input = EditBox(font, x + 4, y + 15, w - 8, 18, heading)
+        input.setMaxLength(200)
+        input.value = old
+        input.setResponder { create?.active = check(it.trim()) == null }
+        widgets += input
+        focus(input)
+        input.moveCursorToEnd(false)
+        if (selectFrom != null && old == initial) input.setHighlightPos(selectFrom)
+        val bw = 60
+        create = button(Component.translatable("screen.cobbleboosters.editor.popup.create"), x + w - 2 * bw - 8, y + h - 22, bw) { submit() }
+        button(Component.translatable("screen.cobbleboosters.editor.popup.cancel"), x + w - bw - 4, y + h - 22, bw) { close() }
+        create?.active = check(old.trim()) == null
+    }
+
+    override fun submit() {
+        val id = input.value.trim()
+        if (check(id) != null) return
+        close()
+        onCreate(id)
+    }
+
+    override fun draw(g: GuiGraphics, mouseX: Int, mouseY: Int) {
+        title(g, heading)
+        check(input.value.trim())?.let { g.drawString(font, font.substrByWidth(it, w - 8).string, x + 4, y + 36, 0xFF6060, false) }
+    }
+}
+
+/** A question with buttons (Save, Discard, Cancel): the first is Enter, Escape is the last. */
+class ChoicePopup(font: Font, private val heading: Component, private val choices: List<Pair<Component, () -> Unit>>) : Overlay(font) {
+    override fun place(screenW: Int, screenH: Int) {
+        w = (font.width(heading) + 12).coerceIn(200, (screenW - 40).coerceAtLeast(120))
+        h = 44
+        x = (screenW - w) / 2
+        y = (screenH - h) / 2
+        widgets.clear()
+        val bw = ((w - 8 - 4 * (choices.size - 1)) / choices.size).coerceAtMost(70)
+        var bx = x + w - 4 - choices.size * bw - (choices.size - 1) * 4
+        for ((text, action) in choices) {
+            button(text, bx, y + h - 22, bw) {
+                close()
+                action()
+            }
+            bx += bw + 4
+        }
+    }
+
+    override fun submit() {
+        close()
+        choices.first().second()
+    }
+
+    override fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
+        if (keyCode == 256) {
+            close()
+            choices.last().second()
+            return true
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers)
+    }
+
+    override fun draw(g: GuiGraphics, mouseX: Int, mouseY: Int) = title(g, heading)
+}
+
+/** The folder dropdown: folders under group headings, under the folder button. */
+class FolderDropdown(
+    font: Font,
+    private val anchorX: Int,
+    private val anchorY: Int,
+    private val anchorW: Int,
+    private val groups: List<Pair<Component, List<String>>>,
+    private val current: String,
+    private val onPick: (String) -> Unit,
+) : Overlay(font) {
+    private val rowH = 11
+
+    /** Rows: a heading (null folder) or a folder. */
+    private val rows = groups.flatMap { (name, folders) -> listOf<Pair<Component, String?>>(name to null) + folders.map { Component.literal(it) to it } }
+    private val folders = rows.mapNotNull { it.second }
+    private var selected = folders.indexOf(current).coerceAtLeast(0)
+    private var scroll = 0
+
+    override val dim = false
+
+    override fun place(screenW: Int, screenH: Int) {
+        x = anchorX
+        y = anchorY
+        w = anchorW
+        h = (rows.size * rowH + 2).coerceAtMost(screenH - y - 4)
+    }
+
+    private fun visibleRows() = (h - 2) / rowH
+
+    override fun draw(g: GuiGraphics, mouseX: Int, mouseY: Int) {
+        val sel = folders.getOrNull(selected)
+        scroll = scroll.coerceIn(0, (rows.size - visibleRows()).coerceAtLeast(0))
+        for ((i, row) in rows.drop(scroll).take(visibleRows()).withIndex()) {
+            val ry = y + 1 + i * rowH
+            val folder = row.second
+            if (folder == null) {
+                g.drawString(font, row.first.string.uppercase(), x + 3, ry + 2, 0x909090, false)
+                continue
+            }
+            val over = mouseX >= x && mouseX < x + w && mouseY >= ry && mouseY < ry + rowH
+            if (folder == sel || over) g.fill(x, ry, x + w, ry + rowH, if (over) 0x60FFFFFF else 0x40FFFFFF)
+            g.drawString(font, font.plainSubstrByWidth(folder, w - 14), x + 11, ry + 2, if (folder == current) 0xFFD050 else 0xFFFFFF, false)
+        }
+    }
+
+    override fun clickedInside(mx: Double, my: Double) {
+        val i = ((my - y - 1) / rowH).toInt() + scroll
+        rows.getOrNull(i)?.second?.let { pick(it) }
+    }
+
+    private fun pick(folder: String) {
+        close()
+        onPick(folder)
+    }
+
+    override fun mouseScrolled(rows: Int): Boolean {
+        scroll -= rows
+        return true
+    }
+
+    override fun submit() {
+        folders.getOrNull(selected)?.let { pick(it) }
+    }
+
+    override fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
+        when (keyCode) {
+            264 -> selected = (selected + 1).coerceAtMost(folders.size - 1)
+            265 -> selected = (selected - 1).coerceAtLeast(0)
+            else -> return super.keyPressed(keyCode, scanCode, modifiers)
+        }
+        keepInView()
+        return true
+    }
+
+    /** A letter jumps to the next folder starting with it. */
+    override fun charTyped(c: Char, modifiers: Int): Boolean {
+        val n = folders.size
+        for (step in 1..n) {
+            val i = (selected + step) % n
+            if (folders[i].startsWith(c.lowercaseChar())) {
+                selected = i
+                keepInView()
+                break
+            }
+        }
+        return true
+    }
+
+    private fun keepInView() {
+        val row = rows.indexOfFirst { it.second == folders[selected] }
+        if (row < scroll) scroll = row
+        if (row >= scroll + visibleRows()) scroll = row - visibleRows() + 1
+    }
+}
