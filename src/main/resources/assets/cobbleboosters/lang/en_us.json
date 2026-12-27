@@ -148,6 +148,9 @@
   "cobbleboosters.workbench.action.trade_up": "Trade up",
   "commands.cobbleboosters.unknown_set": "Unknown card set: %s",
   "commands.cobbleboosters.not_in_set": "That Pokémon has no slot in set %s",
+  "commands.cobbleboosters.sets.none": "No card sets are loaded",
+  "commands.cobbleboosters.sets.header": "Card sets for %s:",
+  "commands.cobbleboosters.sets.reset": "Reset %s for %s player(s); %s card(s) given back",
   "commands.cobbleboosters.booster": "Gave %s %s to %s player(s)",
   "commands.cobbleboosters.dust.changed": "Changed dust for %s players",
   "commands.cobbleboosters.dust.get": "%s has %s dust",
@@ -507,5 +510,7 @@
   "stat.cobbleboosters.cards_graded": "Cards Graded",
   "stat.cobbleboosters.cards_crafted": "Cards Crafted",
   "stat.cobbleboosters.card_dex": "Card Dex Species",
+  "stat.cobbleboosters.set_levels": "Card Set Levels Reached",
+  "stat.cobbleboosters.sets_completed": "Card Sets Completed",
   "block.cobbleboosters.card_display": "Card Display"
 }

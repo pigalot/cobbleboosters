@@ -27,6 +27,8 @@ import java.util.Optional
  *   `shiny`, `form` (a form id, a card form group such as `mega`, or `any`) and `species` (a species selector).
  * - `"event": "booster_opened"`: optional `god_pack`.
  * - `"event": "dex"`: the player's Card Dex has at least `count` species, of those matching optional `species`.
+ * - `"event": "set_level"`: the player has reached at least `count` card set levels, of those matching optional
+ *   `set` and `level` (ids). Checked when a level is reached and on joining, so levels reached earlier count.
  */
 class CardTrigger : SimpleCriterionTrigger<CardTrigger.Instance>() {
     override fun codec(): Codec<Instance> = Instance.CODEC
@@ -36,6 +38,9 @@ class CardTrigger : SimpleCriterionTrigger<CardTrigger.Instance>() {
     fun boosterOpened(player: ServerPlayer, godPack: Boolean) = trigger(player) { it.conditions.booster(godPack) }
 
     fun dex(player: ServerPlayer, species: Collection<ResourceLocation>) = trigger(player) { it.conditions.dex(species) }
+
+    /** [levels]: every set level the player has reached, as (set, level id). */
+    fun setLevels(player: ServerPlayer, levels: Collection<Pair<ResourceLocation, String>>) = trigger(player) { it.conditions.setLevels(levels) }
 
     class Instance(private val player: Optional<ContextAwarePredicate>, val conditions: Conditions) : SimpleInstance {
         override fun player(): Optional<ContextAwarePredicate> = player
@@ -68,7 +73,14 @@ class CardTrigger : SimpleCriterionTrigger<CardTrigger.Instance>() {
         val godPack: Boolean?,
         val count: Int,
         val json: JsonObject,
+        val set: ResourceLocation? = null,
+        val level: String? = null,
     ) {
+        fun setLevels(levels: Collection<Pair<ResourceLocation, String>>): Boolean {
+            if (event != SET_LEVEL) return false
+            return levels.count { (s, l) -> (set == null || s == set) && (level == null || l == level) } >= count
+        }
+
         fun obtained(card: CardData, status: CardStatus): Boolean {
             if (event != OBTAINED) return false
             if (shiny != null && status.shiny != shiny) return false
@@ -102,10 +114,11 @@ class CardTrigger : SimpleCriterionTrigger<CardTrigger.Instance>() {
             const val OBTAINED = "obtained"
             const val BOOSTER = "booster_opened"
             const val DEX = "dex"
+            const val SET_LEVEL = "set_level"
 
             fun parse(o: JsonObject): Conditions {
                 val event = o.get("event")?.asString ?: OBTAINED
-                require(event in setOf(OBTAINED, BOOSTER, DEX)) { "event must be obtained, booster_opened or dex, not $event" }
+                require(event in setOf(OBTAINED, BOOSTER, DEX, SET_LEVEL)) { "event must be obtained, booster_opened, dex or set_level, not $event" }
                 val count = o.get("count")?.asInt ?: 1
                 require(count >= 1) { "count must be 1 or more" }
                 return Conditions(
@@ -117,6 +130,8 @@ class CardTrigger : SimpleCriterionTrigger<CardTrigger.Instance>() {
                     godPack = o.get("god_pack")?.asBoolean,
                     count = count,
                     json = o,
+                    set = o.get("set")?.asString?.let(::parseId),
+                    level = o.get("level")?.asString,
                 )
             }
         }

@@ -20,6 +20,10 @@ Shown in the vanilla Statistics screen, under General.
 | `cobbleboosters:cards_graded` | Cards graded at the Workbench. |
 | `cobbleboosters:cards_crafted` | Pokémon cards made at the Workbench: random and Pokédex crafts, merges, trade-ups. |
 | `cobbleboosters:card_dex` | Species in the player's Card Dex (its current size). |
+| `cobbleboosters:set_levels` | Card set levels the player has reached, across all sets. |
+| `cobbleboosters:sets_completed` | Card sets with every slot filled. |
+
+`card_dex`, `set_levels` and `sets_completed` follow the current value, but never go down (a set reset or a removed set leaves them where they were).
 
 ## The `cobbleboosters:card` advancement trigger
 
@@ -39,6 +43,7 @@ Shown in the vanilla Statistics screen, under General.
 | `obtained` (the default) | A Pokémon card reaches the player's inventory, on its own or in a binder (and, on joining, for the cards they already have). | `min_rarity` (a rarity id; that one or rarer), `shiny` (true or false), `form` (a Showdown form id such as `alola`, a card form group from economy data such as `regional` or `mega`, or `any`), `species` (a species selector, as in pools: `{"type": "fire"}`, `{"label": "legendary"}`, `{"species": ["pikachu"]}`). |
 | `booster_opened` | The player opens a booster. | `god_pack` (true or false). |
 | `dex` | The player's Card Dex changes, and once on joining. | `count` (default 1): at least this many species, of those matching the optional `species` selector. |
+| `set_level` | The player reaches a card set level, any set change, and once on joining (so levels reached before the advancement existed count). | `set` (a set id), `level` (a level id from that set's `levels`), `count` (default 1): at least this many reached levels, of those matching `set` and `level`. |
 
 All conditions given must match. `player` (an entity predicate) works as in vanilla triggers.
 
@@ -49,6 +54,7 @@ A CobbleBoosters tab: first card, first booster, God Pack, an Ultra Rare or rare
 ## FTB Quests
 
 - **Stat task:** pick a statistic above, for example "Open 10 boosters" with `cobbleboosters:boosters_opened` and value 10, or "Have 50 species in your Card Dex" with `cobbleboosters:card_dex`.
-- **Advancement task:** any shipped advancement or one of your own using the trigger above, for set goals such as "every Fire type".
+- **Advancement task:** any shipped advancement or one of your own using the trigger above, for set goals such as "every Fire type". For card sets (see [data.md](data.md#sets-setnamejson)), use `"event": "set_level"`, for example `{"event": "set_level", "set": "myserver:kanto", "level": "complete"}` to finish a quest when the player completes that set.
+- **Quest-only cards:** give a trainer card with `weight: 0` from a command reward, `/cobbleboosters trainer {p} myserver:guzzlords_feast`; it never shows up in boosters.
 - **Item task:** hand in Card Dust, a binder, or any card item. Cards of one species can't be told apart from others by item id alone; use an advancement for that.
 - **Rewards:** an item reward with a booster pack (see [server.md](server.md#items-for-loot-tables-quests-and-shops) for the component), or a command reward such as `/cobbleboosters booster {p} cobbleboosters:legendary`.

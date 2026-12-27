@@ -15,6 +15,8 @@ import dev.pigalot.cobbleboosters.data.SetLevel
 import dev.pigalot.cobbleboosters.data.SetMode
 import dev.pigalot.cobbleboosters.economy.EconomyService
 import dev.pigalot.cobbleboosters.giveOrDrop
+import dev.pigalot.cobbleboosters.progress.CardDex
+import dev.pigalot.cobbleboosters.progress.ModStats
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents
 import net.minecraft.ChatFormatting
@@ -277,7 +279,60 @@ object SetService {
     private val pending = HashSet<java.util.UUID>()
 
     private fun notify(player: ServerPlayer) {
-        if (player.uuid in batching) pending += player.uuid else onChanged(player)
+        if (player.uuid in batching) pending += player.uuid else flush(player)
+    }
+
+    /**
+     * Clears [player]'s progress in [setId] (every set when null): cards in its pockets go back to them (locked ones
+     * too), and owned slots and reached levels are forgotten, so level rewards can be given again. Statistics don't go
+     * down. Returns the number of cards given back.
+     */
+    fun reset(player: ServerPlayer, setId: ResourceLocation?): Int {
+        val store = SetStore.get(player.server)
+        val p = store.of(player.uuid)
+        val ids = setId?.let { listOf(it) } ?: (p.pockets.keys + p.owned.keys + p.claimed.keys).distinct()
+        var cards = 0
+        for (id in ids) {
+            p.pockets.remove(id)?.values?.forEach { stack ->
+                if (!stack.isEmpty) {
+                    cards++
+                    player.giveOrDrop(stack)
+                }
+            }
+            p.owned.remove(id)
+            p.claimed.remove(id)
+        }
+        store.changed(p)
+        notify(player)
+        return cards
+    }
+
+    /** After a change: statistics, the `set_level` advancement trigger, then [onChanged] (the client). */
+    private fun flush(player: ServerPlayer) {
+        try {
+            progressEvents(player)
+        } catch (e: Exception) {
+            CobbleBoosters.LOGGER.error("Card set progress events for {} failed", player.gameProfile.name, e)
+        }
+        onChanged(player)
+    }
+
+    /** Every level [player] has reached in sets that still exist, as (set, level id). */
+    fun reachedLevels(player: ServerPlayer): List<Pair<ResourceLocation, String>> {
+        val p = SetStore.get(player.server).peek(player.uuid) ?: return emptyList()
+        return p.claimed.flatMap { (id, levels) ->
+            val set = SetRegistry.get(id) ?: return@flatMap emptyList()
+            levels.filter { l -> set.def.levels.any { it.id == l } }.map { id to it }
+        }
+    }
+
+    private fun progressEvents(player: ServerPlayer) {
+        val levels = reachedLevels(player)
+        ModStats.set(player, ModStats.SET_LEVELS, levels.size)
+        val p = SetStore.get(player.server).peek(player.uuid)
+        val complete = if (p == null) 0 else SetRegistry.sets.values.count { it.size > 0 && fill(p, it).count >= it.size }
+        ModStats.set(player, ModStats.SETS_COMPLETED, complete)
+        CardDex.TRIGGER.setLevels(player, levels)
     }
 
     /** Runs [block] (many cards at once) telling the client once at the end, not once per card. */
@@ -287,7 +342,7 @@ object SetService {
             return block()
         } finally {
             batching -= player.uuid
-            if (pending.remove(player.uuid)) onChanged(player)
+            if (pending.remove(player.uuid)) flush(player)
         }
     }
 
@@ -396,7 +451,7 @@ object SetService {
         try {
             batch(player) { reconcileNow(player) }
         } finally {
-            onChanged(player)
+            flush(player)
         }
     }
 

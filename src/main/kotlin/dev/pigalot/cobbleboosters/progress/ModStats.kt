@@ -24,7 +24,12 @@ object ModStats {
     /** Species in the player's Card Dex (set, not added to: see CardDex). */
     val CARD_DEX = parseId("card_dex")
 
-    val ALL = listOf(BOOSTERS_OPENED, GOD_PACKS_OPENED, CARDS_PULLED, CARD_DROPS, CARDS_DUSTED, CARDS_GRADED, CARDS_CRAFTED, CARD_DEX)
+    /** Card set levels reached, and sets with every slot filled (set, not added to; they never go down). */
+    val SET_LEVELS = parseId("set_levels")
+    val SETS_COMPLETED = parseId("sets_completed")
+
+    val ALL =
+        listOf(BOOSTERS_OPENED, GOD_PACKS_OPENED, CARDS_PULLED, CARD_DROPS, CARDS_DUSTED, CARDS_GRADED, CARDS_CRAFTED, CARD_DEX, SET_LEVELS, SETS_COMPLETED)
 
     fun register() {
         for (id in ALL) {

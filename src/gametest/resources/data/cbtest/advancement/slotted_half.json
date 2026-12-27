@@ -1,0 +1,8 @@
+{
+  "criteria": {
+    "half": {
+      "trigger": "cobbleboosters:card",
+      "conditions": { "event": "set_level", "set": "cbtest:slotted", "level": "half" }
+    }
+  }
+}

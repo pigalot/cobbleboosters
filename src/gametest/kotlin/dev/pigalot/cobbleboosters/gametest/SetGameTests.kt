@@ -280,4 +280,28 @@ class SetGameTests : FabricGameTest {
         helper.check(left.item is dev.pigalot.cobbleboosters.booster.BoosterPackItem) { "the level reward was lost: slot 9 holds $left" }
         helper.succeed()
     }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun setLevelsCountInStatsAndAdvancementsAndResetGivesCardsBack(helper: GameTestHelper) {
+        val player = helper.player()
+        fun stat(id: ResourceLocation) = player.stats.getValue(net.minecraft.stats.Stats.CUSTOM.get(id))
+        fun done() = player.server.advancements.get(parseId("cbtest:slotted_half"))?.let { player.advancements.getOrStartProgress(it).isDone } == true
+        fun boosters() = (0 until player.inventory.containerSize).sumOf {
+            player.inventory.getItem(it).takeIf { s -> s.get(ModComponents.BOOSTER) == parseId("standard") }?.count ?: 0
+        }
+        helper.check(!done()) { "advancement done before any level" }
+        SetService.place(player, card("squirtle"), slotted)
+        SetService.place(player, card("wartortle"), slotted)
+        helper.check(stat(dev.pigalot.cobbleboosters.progress.ModStats.SET_LEVELS) >= 1) { "set_levels stat not raised" }
+        helper.check(done()) { "set_level trigger didn't grant the advancement" }
+        helper.check(boosters() == 1) { "first reward: ${boosters()}" }
+        val back = SetService.reset(player, slotted)
+        helper.check(back == 2 && fill(player, slotted).count == 0) { "reset gave back $back, fill ${fill(player, slotted).count}" }
+        helper.check(SetService.store(player).claimed[slotted].isNullOrEmpty()) { "claimed after reset: ${SetService.store(player).claimed}" }
+        // Reached again after a reset: the reward is given again.
+        SetService.place(player, card("squirtle"), slotted)
+        SetService.place(player, card("wartortle"), slotted)
+        helper.check(boosters() == 2) { "reward after reset: ${boosters()}" }
+        helper.succeed()
+    }
 }

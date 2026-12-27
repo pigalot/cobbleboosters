@@ -147,7 +147,7 @@ All commands need permission level 2. Names without a namespace mean `cobbleboos
 
 | Command | Does |
 |---|---|
-| `/cobbleboosters give <players> <species> [rarity]` | A newly rolled card. |
+| `/cobbleboosters give <players> <species> [rarity] [set]` | A newly rolled card, marked with a card set when one is given. |
 | `/cobbleboosters random <players> [count]` | Cards of random species. |
 | `/cobbleboosters booster <players> <booster> [count]` | Booster packs. |
 | `/cobbleboosters boosters` | Lists every booster and how many species it can contain. |
@@ -160,6 +160,8 @@ All commands need permission level 2. Names without a namespace mean `cobbleboos
 | `/cobbleboosters dust set <players> <amount>` | Sets dust. |
 | `/cobbleboosters effects [player]` | The effect totals from a player's worn binder. |
 | `/cobbleboosters pools <species>` | What a species' cards can roll at each rarity. Use it to check data edits. |
+| `/cobbleboosters sets <player>` | A player's progress in every card set: cards in it out of its size, and the levels reached. |
+| `/cobbleboosters sets reset <players> [set]` | Clears a player's progress in one set, or in all of them: cards in its pockets (locked ones too) go back to the player, and owned slots and reached levels are forgotten, so level rewards are given again when reached again. |
 
 ## Items for loot tables, quests and shops
 

@@ -64,6 +64,18 @@ class SetsStep4Test {
     }
 
     @Test
+    fun `set_level trigger conditions match set, level and count`() {
+        fun cond(j: String) = dev.pigalot.cobbleboosters.progress.CardTrigger.Conditions.parse(json(j).asJsonObject)
+        val levels = listOf(parseId("a") to "half", parseId("a") to "done", parseId("b") to "half")
+        assertTrue(cond("{\"event\":\"set_level\"}").setLevels(levels))
+        assertTrue(cond("{\"event\":\"set_level\",\"set\":\"a\",\"level\":\"done\"}").setLevels(levels))
+        assertEquals(false, cond("{\"event\":\"set_level\",\"set\":\"b\",\"level\":\"done\"}").setLevels(levels))
+        assertTrue(cond("{\"event\":\"set_level\",\"level\":\"half\",\"count\":2}").setLevels(levels))
+        assertEquals(false, cond("{\"event\":\"set_level\",\"count\":4}").setLevels(levels))
+        assertEquals(false, cond("{\"event\":\"dex\"}").setLevels(levels))
+    }
+
+    @Test
     fun `gates go to clients and come back the same`() {
         val (effects, _) = SetRegistry.gatesFromJson(SetRegistry.gatesJson(data).toString())
         assertEquals(data.effects.getValue(parseId("exp")).setGate, effects[parseId("exp")])

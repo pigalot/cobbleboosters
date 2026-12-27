@@ -226,11 +226,55 @@ object CardCommands {
                     ),
                 )
                 .then(
+                    literal("sets")
+                        .then(argument("target", EntityArgument.player()).executes(::listSets))
+                        .then(
+                            literal("reset").then(
+                                argument("targets", EntityArgument.players())
+                                    .executes { resetSets(it, null) }
+                                    .then(argument("set", ResourceLocationArgument.id()).suggests(SET_SUGGESTIONS).executes { resetSets(it, setArgument(it)) }),
+                            ),
+                        ),
+                )
+                .then(
                     literal("pools").then(
                         argument("species", ResourceLocationArgument.id()).suggests(SPECIES_SUGGESTIONS).executes(::pools),
                     ),
                 ),
         )
+    }
+
+    private fun listSets(ctx: CommandContext<CommandSourceStack>): Int {
+        val player = EntityArgument.getPlayer(ctx, "target")
+        val sets = dev.pigalot.cobbleboosters.set.SetRegistry.sets.values
+        if (sets.isEmpty()) {
+            ctx.source.sendSuccess({ Component.translatable("commands.cobbleboosters.sets.none") }, false)
+            return 0
+        }
+        val reached = dev.pigalot.cobbleboosters.set.SetService.reachedLevels(player).groupBy({ it.first }, { it.second })
+        ctx.source.sendSuccess({ Component.translatable("commands.cobbleboosters.sets.header", player.displayName) }, false)
+        for (set in sets) {
+            val count = dev.pigalot.cobbleboosters.set.SetService.fill(player, set).count
+            val levels = set.def.levels.filter { it.id in reached[set.id].orEmpty() }
+                .joinToString(", ") { dev.pigalot.cobbleboosters.set.SetService.levelName(set.def, it).string }
+            ctx.source.sendSuccess(
+                {
+                    Component.literal("  ").append(dev.pigalot.cobbleboosters.set.SetService.setName(set.def))
+                        .append(Component.literal(" (${set.def.mode.name.lowercase()}) $count/${set.size}${if (levels.isEmpty()) "" else ": $levels"}"))
+                },
+                false,
+            )
+        }
+        return sets.size
+    }
+
+    private fun resetSets(ctx: CommandContext<CommandSourceStack>, set: ResourceLocation?): Int {
+        val targets = EntityArgument.getPlayers(ctx, "targets")
+        var cards = 0
+        for (player in targets) cards += dev.pigalot.cobbleboosters.set.SetService.reset(player, set)
+        val what = set?.toString() ?: "all sets"
+        ctx.source.sendSuccess({ Component.translatable("commands.cobbleboosters.sets.reset", what, targets.size, cards) }, true)
+        return targets.size
     }
 
     private fun species(ctx: CommandContext<CommandSourceStack>): Species {
