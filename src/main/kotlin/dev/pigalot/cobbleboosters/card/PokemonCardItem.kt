@@ -11,6 +11,7 @@ import dev.pigalot.cobbleboosters.economy.EconomyService
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.Component
+import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResultHolder
 import net.minecraft.world.entity.player.Player
@@ -80,8 +81,8 @@ class PokemonCardItem(properties: Properties) : Item(properties) {
         )
 
         /** Rolls a new card for [species]. Returns null if no rarities are loaded. */
-        fun create(species: Species, random: Random = Random.Default, rarity: Rarity? = null): ItemStack? {
-            val data = CardDataManager.roller.roll(speciesInfo(species), species.resourceIdentifier, random, rarity)
+        fun create(species: Species, random: Random = Random.Default, rarity: Rarity? = null, set: ResourceLocation? = null): ItemStack? {
+            val data = CardDataManager.roller.roll(speciesInfo(species), species.resourceIdentifier, random, rarity, set = set)
                 ?: return null
             return CardFinishes.pokemonStack(data, random)
         }

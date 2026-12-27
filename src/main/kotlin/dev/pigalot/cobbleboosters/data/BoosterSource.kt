@@ -22,6 +22,8 @@ data class BoosterSource(
     val chance: Double,
     /** Booster id to weight, with patterns already expanded. */
     val boosters: Map<ResourceLocation, Int>,
+    /** Dimensions the source works in (`dimensions` / `exclude_dimensions`): where the chest is, or the battle. */
+    val dimensions: DimensionFilter = DimensionFilter.ALL,
 ) {
     enum class Trigger { LOOT, NPC_BATTLE_WIN }
 
@@ -78,6 +80,7 @@ data class BoosterSource(
                 trigger = trigger,
                 chance = chance,
                 boosters = boosters,
+                dimensions = DimensionFilter.parse(o),
             )
         }
     }

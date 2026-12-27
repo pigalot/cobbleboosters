@@ -378,9 +378,13 @@ object LegacyConverter {
         }
         val formInSpecies = form?.takeIf { it in info.forms }
         var list = effects.distinct().map { CardEffect(it, 0.0) }
-        if (mapping.fillEffects && list.size < rarityDef.effectRolls) {
-            val rolled = CardDataManager.roller.rollEffects(info.withForm(formInSpecies), rarityDef, random).filter { r -> list.none { it.effect == r.effect } }
-            list = list + rolled.take(rarityDef.effectRolls - list.size)
+        if (mapping.fillEffects) {
+            // Guaranteed effects are added on top; the rolled ones fill up to effect_rolls.
+            val pools = info.withForm(formInSpecies)
+            val fixed = CardDataManager.roller.guaranteedIds(pools, rarity)
+            val rolled = CardDataManager.roller.rollEffects(pools, rarityDef, random).filter { r -> list.none { it.effect == r.effect } }
+            val missing = rarityDef.effectRolls - list.count { it.effect !in fixed }
+            list = list + rolled.filter { it.effect in fixed } + rolled.filter { it.effect !in fixed }.take(missing.coerceAtLeast(0))
         }
         val card = CardValues.card(CardData(species.resourceIdentifier, rarity, list, formInSpecies))
 

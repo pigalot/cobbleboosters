@@ -9,9 +9,11 @@ import dev.pigalot.cobbleboosters.data.CardDataSet
 import dev.pigalot.cobbleboosters.data.GodPack
 import dev.pigalot.cobbleboosters.data.Rarity
 import dev.pigalot.cobbleboosters.data.RaritySpec
+import dev.pigalot.cobbleboosters.data.SetSlotSpec
 import dev.pigalot.cobbleboosters.data.SpeciesInfo
 import dev.pigalot.cobbleboosters.data.TrainerCardDefinition
 import dev.pigalot.cobbleboosters.data.Weighted
+import dev.pigalot.cobbleboosters.set.SetRules
 import net.minecraft.resources.ResourceLocation
 import kotlin.math.abs
 import kotlin.random.Random
@@ -56,6 +58,14 @@ class BoosterOpener(
         }
         val used = mutableSetOf<ResourceLocation>()
         val usedTrainers = mutableSetOf<ResourceLocation>()
+        // A set booster pulls its Pokémon from the set's slots (that the booster's species selector allows).
+        val byId = pool.associateBy { it.id }
+        val setSlots = booster.set?.let { data.sets[it] }?.let { set ->
+            set.resolve(species).withIndex().filter { (_, s) ->
+                s.species != null && s.species in byId
+            }.map { (i, s) -> SetPick(i, s, byId.getValue(s.species!!)) }
+        }
+        val usedSetSlots = mutableSetOf<Int>()
         val cards = mutableListOf<PulledCard>()
 
         for (slot in booster.slots) {
@@ -78,9 +88,13 @@ class BoosterOpener(
                     }
                     return@repeat
                 }
-                if (pool.isEmpty()) return@repeat
                 // A god pack whose rarities a datapack removed still gets the top rarity.
                 val rarity = if (godPack != null) pickRarity(godPack.rarity, random) ?: topRarity() else pickRarity(slot.rarity, random)
+                if (setSlots != null) {
+                    pullFromSet(booster, setSlots, rarity, allowed, weight, usedSetSlots, random)?.let { cards += PulledCard.Pokemon(it) }
+                    return@repeat
+                }
+                if (pool.isEmpty()) return@repeat
                 var candidates = if (booster.duplicates) pool else pool.filter { it.id !in used }
                 if (candidates.isEmpty()) candidates = pool // pack bigger than its species list: allow repeats
                 var forced = rarity
@@ -104,6 +118,36 @@ class BoosterOpener(
             }
         }
         return cards
+    }
+
+    private class SetPick(val index: Int, val slot: SetSlotSpec, val entry: SpeciesEntry)
+
+    /**
+     * One card from a set booster: a slot of the set that takes [rarity] (and whose species can be that rarity), picked
+     * by the booster's species weights; if none does, any slot, at its rarity nearest to [rarity]. Marked with the set.
+     */
+    private fun pullFromSet(
+        booster: BoosterDefinition,
+        slots: List<SetPick>,
+        rarity: Rarity?,
+        allowed: Map<ResourceLocation, Set<ResourceLocation>>,
+        weight: Map<ResourceLocation, Double>,
+        used: MutableSet<Int>,
+        random: Random,
+    ): CardData? {
+        if (slots.isEmpty()) return null
+        var candidates = if (booster.duplicates) slots else slots.filter { it.index !in used }
+        if (candidates.isEmpty()) candidates = slots
+        if (rarity != null) {
+            val fitting = candidates.filter { p -> (p.slot.rarities == null || rarity.id in p.slot.rarities) && rarity.id in allowed.getValue(p.entry.id) }
+            if (fitting.isNotEmpty()) candidates = fitting
+        }
+        val pick = weighted(candidates, random) { weight.getValue(it.entry.id) } ?: return null
+        val r = SetRules.slotRarity(pick.slot, rarity?.id, data)?.let { data.raritiesById[it] }
+        val anyForm = pick.slot.form == "any"
+        val card = roller.roll(pick.entry.info, pick.entry.id, random, r, form = pick.slot.form.takeUnless { anyForm }, rollForm = anyForm, set = booster.set)
+        if (card != null) used += pick.index
+        return card
     }
 
     /** A trainer card for a trainer slot: from the slot's list (or all), within its rarity limits, by weight. */

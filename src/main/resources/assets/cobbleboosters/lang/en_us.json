@@ -183,6 +183,8 @@
   "message.cobbleboosters.booster.empty": "This booster has no Pokémon to pull",
   "message.cobbleboosters.booster.unknown": "Unknown booster: %s",
   "message.cobbleboosters.card_drop": "You got a %s card! (%s)",
+  "message.cobbleboosters.effect_curse": "Curses can't be switched off",
+  "message.cobbleboosters.effect_limit": "Effect limit reached (%s): switch another effect off first",
   "message.cobbleboosters.collection_off": "The card collection is turned off on this server",
   "message.cobbleboosters.no_worn_binder": "You aren't wearing a binder",
   "key.cobbleboosters.open_binder": "Open Card Binder",

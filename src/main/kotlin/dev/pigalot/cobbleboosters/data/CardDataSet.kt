@@ -164,6 +164,10 @@ data class PoolEntry(
     val ranges: Map<ResourceLocation, ClosedFloatingPointRange<Double>>,
     /** Only rolled as a foil effect (when a card gets a foil finish); never as a normal effect. */
     val foilOnly: Boolean = false,
+    /** Given to every matching card that can have it at its rarity, on top of the `effect_rolls` picks. */
+    val guaranteed: Boolean = false,
+    /** Only for cards marked with this set (`"set"` on the entry). */
+    val set: ResourceLocation? = null,
 )
 
 /** A pool of effects for the species its selector matches. File: `data/<ns>/cobbleboosters/effect_pool/<name>.json`. */
@@ -171,6 +175,8 @@ data class EffectPool(
     val id: ResourceLocation,
     val selector: SpeciesSelector,
     val entries: List<PoolEntry>,
+    /** Only for cards marked with this set (`"set"` on the pool). */
+    val set: ResourceLocation? = null,
 )
 
 /** Everything loaded from data, cross-checked. Immutable; replaced as a whole on /reload. */
@@ -190,6 +196,7 @@ class CardDataSet(
     val traderOffers: List<TraderOffer> = emptyList(),
     val remap: Remap = Remap.EMPTY,
     val legacy: LegacyMapping = LegacyMapping.EMPTY,
+    val sets: Map<ResourceLocation, SetDefinition> = emptyMap(),
 ) {
     val rarities: List<Rarity> = rarities.sortedBy { it.order }
     val raritiesById: Map<ResourceLocation, Rarity> = this.rarities.associateBy { it.id }
@@ -229,7 +236,7 @@ class CardDataSet(
         bad.forEach { (id, meta) -> errors += "booster $id: unknown meta card $meta" }
         val kept = boosters - bad.map { it.first }.toSet()
         return CardDataSet(
-            rarities, effects, pools, rules, kept, cardDrops, trainerCards, itemCards, perks, skipped, boosterSources, traderOffers, remap, legacy,
+            rarities, effects, pools, rules, kept, cardDrops, trainerCards, itemCards, perks, skipped, boosterSources, traderOffers, remap, legacy, sets,
         )
     }
 
@@ -265,6 +272,9 @@ class CardDataSet(
             legacyJson: Map<ResourceLocation, JsonElement> = emptyMap(),
             /** Binder tier ids (legacy binders); null: not checked. */
             binderTiers: Set<String>? = null,
+            setJson: Map<ResourceLocation, JsonElement> = emptyMap(),
+            /** Whether a meta card id exists (set rewards); meta cards come with the economy data, loaded later. */
+            metaCardExists: (ResourceLocation) -> Boolean = { true },
         ): CardDataSet {
             val skipped = mutableListOf<String>()
             // Ids left out for a missing mod, by kind: things that use them are left out quietly too.
@@ -345,7 +355,7 @@ class CardDataSet(
                         null
                     }
                 } ?: throw IllegalArgumentException("missing \"entries\"")
-                EffectPool(id, selector, entries)
+                EffectPool(id, selector, entries, o.get("set")?.asString?.let(::parseId))
             }
 
             fun checkPerks(card: TrainerCardDefinition, pokemon: Boolean) =
@@ -383,8 +393,17 @@ class CardDataSet(
                 BoosterSlot.Kind.TRAINER to skippedByKind["trainer_card"].orEmpty(),
                 BoosterSlot.Kind.ITEM to skippedByKind["item_card"].orEmpty(),
             )
-            val boosters = each("booster", boosterFiles) { id, o -> BoosterDefinition.parse(id, o, rarityIds, cardIds, skippedCards) }
+            val parsedBoosters = each("booster", boosterFiles) { id, o -> BoosterDefinition.parse(id, o, rarityIds, cardIds, skippedCards) }
                 .associateBy { it.id }
+
+            val customCards = trainerCards.keys + itemCards.keys
+            val sets = each("set", setJson) { id, o ->
+                SetDefinition.parse(id, o, rarityIds, customCards, parsedBoosters.keys) { it in customCards || metaCardExists(it) }
+            }.associateBy { it.id }
+            // A set booster needs its set.
+            val boosters = parsedBoosters.filterValues { b ->
+                (b.set == null || b.set in sets).also { ok -> if (!ok) errors += "booster ${b.id}: unknown set ${b.set}" }
+            }
 
             val cardDrops = each("card_drop", cardDropJson) { id, o -> CardDropRule.parse(id, o, rarityIds) }
             val boosterSources = each("booster_source", boosterSourceJson) { id, o -> BoosterSource.parse(id, o, boosters.keys) }
@@ -403,6 +422,7 @@ class CardDataSet(
 
             return CardDataSet(
                 rarities, effects, pools, rules, boosters, cardDrops, trainerCards, itemCards, perks, skipped, boosterSources, traderOffers, remap, legacy,
+                sets,
             )
         }
 
@@ -435,7 +455,7 @@ class CardDataSet(
                     val level = perk.levelAt(r, byId).takeIf { it >= 1 }?.toDouble() ?: continue
                     ranges[r.id] = level..level
                 }
-                return PoolEntry(perk.id, weight, ranges, o.get("foil_only")?.asBoolean ?: false)
+                return PoolEntry(perk.id, weight, ranges, foilOnly(o), guaranteed(o), entrySet(o))
             }
 
             val effect = parseId(o.get("effect")?.asString ?: throw IllegalArgumentException("missing \"effect\" or \"perk\""))
@@ -472,7 +492,15 @@ class CardDataSet(
                     ranges[r.id] = minOf(a, b)..maxOf(a, b)
                 }
             }
-            return PoolEntry(effect, weight, ranges, o.get("foil_only")?.asBoolean ?: false)
+            return PoolEntry(effect, weight, ranges, foilOnly(o), guaranteed(o), entrySet(o))
+        }
+
+        private fun entrySet(o: JsonObject) = o.get("set")?.asString?.let(::parseId)
+
+        private fun foilOnly(o: JsonObject) = o.get("foil_only")?.asBoolean ?: false
+
+        private fun guaranteed(o: JsonObject): Boolean = (o.get("guaranteed")?.asBoolean ?: false).also {
+            require(!it || !foilOnly(o)) { "an entry can't be both guaranteed and foil_only" }
         }
 
         /** Thrown to leave a file out quietly (a mod it needs is missing). */

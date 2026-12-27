@@ -46,6 +46,8 @@ data class CardData(
     val effects: List<CardEffect>,
     /** A Cobblemon form of the species (its Showdown form id, such as `alola` or `mega`), or null for the base form. */
     val form: String? = null,
+    /** The set this card is marked with (printed on it as the set's symbol and number), or null. */
+    val set: ResourceLocation? = null,
 ) {
     companion object {
         val CODEC: Codec<CardData> = RecordCodecBuilder.create { i ->
@@ -54,7 +56,10 @@ data class CardData(
                 ResourceLocation.CODEC.fieldOf("rarity").forGetter(CardData::rarity),
                 CardEffect.CODEC.listOf().optionalFieldOf("effects", emptyList()).forGetter(CardData::effects),
                 Codec.STRING.optionalFieldOf("form").forGetter { Optional.ofNullable(it.form) },
-            ).apply(i) { species, rarity, effects, form -> CardData(species, rarity, effects, CardForms.normalize(form.orElse(null))) }
+                ResourceLocation.CODEC.optionalFieldOf("set").forGetter { Optional.ofNullable(it.set) },
+            ).apply(i) { species, rarity, effects, form, set ->
+                CardData(species, rarity, effects, CardForms.normalize(form.orElse(null)), set.orElse(null))
+            }
         }.xmap(CardValues::card) { it }
         val STREAM_CODEC: StreamCodec<ByteBuf, CardData> = StreamCodec.composite(
             ResourceLocation.STREAM_CODEC,
@@ -65,7 +70,9 @@ data class CardData(
             CardData::effects,
             ByteBufCodecs.optional(ByteBufCodecs.STRING_UTF8),
             { Optional.ofNullable(it.form) },
-            { species, rarity, effects, form -> CardData(species, rarity, effects, CardForms.normalize(form.orElse(null))) },
+            ByteBufCodecs.optional(ResourceLocation.STREAM_CODEC),
+            { Optional.ofNullable(it.set) },
+            { species, rarity, effects, form, set -> CardData(species, rarity, effects, CardForms.normalize(form.orElse(null)), set.orElse(null)) },
         )
     }
 }

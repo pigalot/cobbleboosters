@@ -1,0 +1,168 @@
+package dev.pigalot.cobbleboosters.set
+
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import dev.pigalot.cobbleboosters.booster.SpeciesEntry
+import dev.pigalot.cobbleboosters.data.CardDataSet
+import dev.pigalot.cobbleboosters.data.LevelCount
+import dev.pigalot.cobbleboosters.data.SetDefinition
+import dev.pigalot.cobbleboosters.data.SetLevel
+import dev.pigalot.cobbleboosters.data.SetMode
+import dev.pigalot.cobbleboosters.data.SetReward
+import dev.pigalot.cobbleboosters.data.SetSlotSpec
+import dev.pigalot.cobbleboosters.data.parseId
+import io.netty.buffer.ByteBuf
+import net.minecraft.network.codec.ByteBufCodecs
+import net.minecraft.network.codec.StreamCodec
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload
+import net.minecraft.resources.ResourceLocation
+
+/** Server -> client: every set with its slots worked out, as JSON (see [SetRegistry.toJson]). */
+data class SetSyncPayload(val json: String) : CustomPacketPayload {
+    override fun type() = TYPE
+
+    companion object {
+        val TYPE = CustomPacketPayload.Type<SetSyncPayload>(parseId("sets"))
+        val STREAM_CODEC: StreamCodec<ByteBuf, SetSyncPayload> = StreamCodec.composite(ByteBufCodecs.STRING_UTF8, SetSyncPayload::json, ::SetSyncPayload)
+    }
+}
+
+/**
+ * The server's loaded sets with their slots worked out, rebuilt when data loads (species are needed for `fill`).
+ * Clients keep their own copy from [SetSyncPayload] (ClientSets): in singleplayer both run in one JVM, and the
+ * client's copy lacks server-only parts (drop marks, commands).
+ */
+object SetRegistry {
+    @Volatile
+    var sets: Map<ResourceLocation, ResolvedSet> = emptyMap()
+        private set
+
+    @Volatile
+    var sync: SetSyncPayload = SetSyncPayload("{}")
+        private set
+
+    fun get(id: ResourceLocation?): ResolvedSet? = id?.let { sets[it] }
+
+    fun bySeries(): Map<String, List<ResolvedSet>> = sets.values.sortedBy { it.id.toString() }.groupBy { it.def.series ?: "" }
+
+    fun rebuild(data: CardDataSet, species: List<SpeciesEntry>) {
+        sets = data.sets.values.sortedBy { it.id.toString() }.associate { it.id to ResolvedSet(it, it.resolve(species)) }
+        sync = SetSyncPayload(toJson(sets.values).toString())
+    }
+
+    /** For game tests: sets as given. */
+    fun set(resolved: Collection<ResolvedSet>) {
+        sets = resolved.associateBy { it.id }
+    }
+
+    // ---- wire format: what clients need to show sets, nothing more (commands are left out) ----------------------
+
+    fun toJson(sets: Collection<ResolvedSet>): JsonObject = JsonObject().also { root ->
+        for (s in sets) {
+            val d = s.def
+            root.add(
+                s.id.toString(),
+                JsonObject().apply {
+                    d.name?.let { addProperty("name", it) }
+                    d.series?.let { addProperty("series", it) }
+                    d.symbol?.let { addProperty("symbol", it.toString()) }
+                    addProperty("color", d.color)
+                    addProperty("mode", d.mode.id)
+                    addProperty("marked_only", d.markedOnly)
+                    d.maxRarity?.let { addProperty("max_rarity", it.toString()) }
+                    add(
+                        "slots",
+                        JsonArray().also { arr ->
+                            s.slots.forEach { slot ->
+                                arr.add(
+                                    JsonObject().apply {
+                                        slot.species?.let { addProperty("species", it.toString()) }
+                                        slot.form?.let { addProperty("form", it) }
+                                        slot.card?.let { addProperty("card", it.toString()) }
+                                        slot.weight?.let { addProperty("weight", it) }
+                                        slot.rarities?.let { r -> add("rarity", JsonArray().also { a -> r.forEach { a.add(it.toString()) } }) }
+                                    },
+                                )
+                            }
+                        },
+                    )
+                    add(
+                        "levels",
+                        JsonArray().also { arr ->
+                            d.levels.forEach { l ->
+                                arr.add(
+                                    JsonObject().apply {
+                                        addProperty("id", l.id)
+                                        l.name?.let { addProperty("name", it) }
+                                        when (val c = l.count) {
+                                            is LevelCount.Slots -> addProperty("count", c.n)
+                                            is LevelCount.Fraction -> addProperty("count", c.f)
+                                            LevelCount.AllSpecies -> addProperty("count", "all_species")
+                                            LevelCount.All -> addProperty("count", "all")
+                                        }
+                                        l.reward?.let { r -> add("reward", rewardJson(r)) }
+                                    },
+                                )
+                            }
+                        },
+                    )
+                },
+            )
+        }
+    }
+
+    private fun rewardJson(r: SetReward) = JsonObject().apply {
+        if (r.boosters.isNotEmpty()) add("boosters", JsonObject().also { o -> r.boosters.forEach { (k, v) -> o.addProperty(k.toString(), v) } })
+        if (r.cards.isNotEmpty()) add("cards", JsonArray().also { a -> r.cards.forEach { a.add(it.toString()) } })
+        if (r.items.isNotEmpty()) add("items", JsonArray().also { a -> r.items.forEach { a.add(it) } })
+        if (r.dust > 0) addProperty("dust", r.dust)
+    }
+
+    /** Reads [toJson]'s output (on clients). */
+    fun fromJson(json: String): Map<ResourceLocation, ResolvedSet> {
+        val root = JsonParser.parseString(json).asJsonObject
+        return root.entrySet().associate { (key, el) ->
+            val o = el.asJsonObject
+            val id = ResourceLocation.parse(key)
+            val slots = o.getAsJsonArray("slots").map { se ->
+                val so = se.asJsonObject
+                SetSlotSpec(
+                    species = so.get("species")?.asString?.let(ResourceLocation::parse),
+                    form = so.get("form")?.asString,
+                    rarities = so.getAsJsonArray("rarity")?.map { ResourceLocation.parse(it.asString) }?.toSet(),
+                    card = so.get("card")?.asString?.let(ResourceLocation::parse),
+                    weight = so.get("weight")?.asDouble,
+                )
+            }
+            val levels = o.getAsJsonArray("levels").map { le ->
+                val lo = le.asJsonObject
+                val reward = lo.getAsJsonObject("reward")?.let { r ->
+                    SetReward(
+                        items = r.getAsJsonArray("items")?.map { it.asJsonObject } ?: emptyList(),
+                        boosters = r.getAsJsonObject("boosters")?.entrySet()?.associate { (k, v) -> ResourceLocation.parse(k) to v.asInt } ?: emptyMap(),
+                        cards = r.getAsJsonArray("cards")?.map { ResourceLocation.parse(it.asString) } ?: emptyList(),
+                        dust = r.get("dust")?.asLong ?: 0,
+                    )
+                }
+                SetLevel(lo.get("id").asString, LevelCount.parse(lo.get("count")), lo.get("name")?.asString, reward)
+            }
+            val def = SetDefinition(
+                id = id,
+                name = o.get("name")?.asString,
+                series = o.get("series")?.asString,
+                symbol = o.get("symbol")?.asString?.let(ResourceLocation::parse),
+                color = o.get("color")?.asInt ?: 0x5A7FB8,
+                mode = SetMode.of(o.get("mode")?.asString ?: "slotted"),
+                markedOnly = o.get("marked_only")?.asBoolean ?: true,
+                slots = slots,
+                fill = null,
+                fillRarities = null,
+                maxRarity = o.get("max_rarity")?.asString?.let(ResourceLocation::parse),
+                dropMark = null,
+                levels = levels,
+            )
+            id to ResolvedSet(def, slots)
+        }
+    }
+}

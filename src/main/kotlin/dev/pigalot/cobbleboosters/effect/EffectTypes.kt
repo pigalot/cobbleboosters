@@ -236,6 +236,14 @@ object EffectTypes {
 
     fun isPokemonEffect(type: ResourceLocation) = type in POKEMON_TYPES
 
+    /**
+     * Player effects that act on the player themselves (attributes, potions, gear repair, magnet, throw power), as
+     * opposed to the Cobblemon side (catching, spawns, EXP, drops). The `effect_limit` config can limit just these.
+     */
+    val PLAYER_SIDE_TYPES = setOf(ATTRIBUTE, MOB_EFFECT, GEAR_REPAIR, MAGNET, THROW_POWER)
+
+    fun isPlayerSide(type: ResourceLocation) = type in PLAYER_SIDE_TYPES
+
     /** Checks an effect definition; returns an error message or null. */
     fun validate(def: EffectDefinition): String? = try {
         when (def.type) {

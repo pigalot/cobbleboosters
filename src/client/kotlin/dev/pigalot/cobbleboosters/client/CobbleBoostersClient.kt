@@ -35,6 +35,8 @@ import dev.pigalot.cobbleboosters.registry.ModBlocks
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModItems
 import dev.pigalot.cobbleboosters.registry.ModMenus
+import dev.pigalot.cobbleboosters.set.SetRules
+import dev.pigalot.cobbleboosters.set.SetSyncPayload
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback
@@ -109,6 +111,7 @@ object CobbleBoostersClient : ClientModInitializer {
         MenuScreens.register(ModMenus.BINDER, ::BinderScreen)
         MenuScreens.register(ModMenus.WORKBENCH, ::WorkbenchScreen)
         BinderKey.register()
+        ClientPlayNetworking.registerGlobalReceiver(SetSyncPayload.TYPE) { payload, context -> context.client().execute { ClientSets.receive(payload) } }
         ClientPlayNetworking.registerGlobalReceiver(EconomySyncPayload.TYPE) { payload, context ->
             // In single player the integrated server already holds the same data; only replace it on remote servers.
             if (context.client().singleplayerServer == null) {
@@ -203,6 +206,14 @@ object CobbleBoostersClient : ClientModInitializer {
             }
         }
         ItemTooltipCallback.EVENT.register { stack, _, _, lines ->
+            // A set card: "Tidal Shore 003/020" under the rarity line.
+            stack.get(ModComponents.CARD)?.set?.let { setId ->
+                val set = ClientSets.get(setId)
+                val number = set?.let { SetRules.number(it, stack.get(ModComponents.CARD)!!) }
+                val text = ClientSets.name(setId).copy()
+                if (set != null && number != null) text.append(" %03d/%03d".format(number, set.size))
+                lines.add(minOf(2, lines.size), text.withStyle { it.withColor(set?.def?.color ?: 0xAAAAAA) })
+            }
             val isCard = stack.has(ModComponents.CARD) ||
                 stack.has(ModComponents.TRAINER_CARD) ||
                 stack.has(ModComponents.ITEM_CARD) ||

@@ -35,7 +35,7 @@ object ClientCollection {
         personalMirror.clear()
         teamMirror.clear()
         info = CollectionInfoPayload("", listOf(0, 0))
-        summary = BinderSummaryPayload(emptyList(), listOf(0, 0, 0, 0, 0, 0))
+        summary = BinderSummaryPayload(emptyList(), listOf(0, 0, 0, 0, 0, 0, 0, 0))
         filterCache = null
         search = ""
         kind = Kind.ALL
@@ -44,7 +44,7 @@ object ClientCollection {
         sort = Sort.RARITY
         page = 0
     }
-    var summary = BinderSummaryPayload(emptyList(), listOf(0, 0, 0, 0, 0, 0))
+    var summary = BinderSummaryPayload(emptyList(), listOf(0, 0, 0, 0, 0, 0, 0, 0))
 
     enum class Kind(val label: String) { ALL("All"), POKEMON("Pokémon"), TRAINER("Trainer"), ITEM("Item") }
 

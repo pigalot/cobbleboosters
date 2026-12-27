@@ -50,7 +50,8 @@ object BoosterSources {
             for (actor in event.winners.filterIsInstance<PlayerBattleActor>()) {
                 val player = actor.entity ?: continue
                 try {
-                    roll(sources, Random.Default).forEach { player.giveOrDrop(it) }
+                    val dimension = player.level().dimension().location()
+                    roll(sources.filter { it.dimensions.test(dimension) }, Random.Default).forEach { player.giveOrDrop(it) }
                 } catch (e: Exception) {
                     CobbleBoosters.LOGGER.warn("Booster reward for an NPC battle failed: {}", e.toString())
                 }
@@ -75,7 +76,8 @@ object BoosterSources {
         override fun getType(): LootPoolEntryType = entryType
 
         override fun createItemStack(consumer: Consumer<ItemStack>, context: LootContext) {
-            val sources = CardDataManager.data.boosterSourcesFor(table)
+            val dimension = context.level.dimension().location()
+            val sources = CardDataManager.data.boosterSourcesFor(table).filter { it.dimensions.test(dimension) }
             if (sources.isEmpty()) return
             try {
                 roll(sources, Random(context.random.nextLong())).forEach(consumer::accept)

@@ -46,8 +46,12 @@ data class CollectionActionPayload(val action: Int, val team: Boolean, val index
     }
 }
 
-/** Server -> client: the open binder's equipped totals and counts, for the summary box. */
-data class BinderSummaryPayload(val effects: List<CardEffect>, val counts: List<Int>) : CustomPacketPayload {
+/**
+ * Server -> client: the open binder's equipped totals and counts, for the summary box. [states] goes with [effects]:
+ * an ActiveCardEffects.EffectState ordinal each (perks are always active). [counts]: Pokémon cards, pockets, trainer
+ * cards, trainer slots, item cards, item slots, effect limit (0: none), effects using the limit.
+ */
+data class BinderSummaryPayload(val effects: List<CardEffect>, val counts: List<Int>, val states: List<Int> = emptyList()) : CustomPacketPayload {
     override fun type() = TYPE
 
     companion object {
@@ -57,6 +61,8 @@ data class BinderSummaryPayload(val effects: List<CardEffect>, val counts: List<
             BinderSummaryPayload::effects,
             ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.list()),
             BinderSummaryPayload::counts,
+            ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.list()),
+            BinderSummaryPayload::states,
             ::BinderSummaryPayload,
         )
     }
@@ -271,11 +277,14 @@ object CollectionService {
         val data = CardDataManager.data
         val breakdown = ActiveCardEffects.breakdown(pokemon, data, trainers)
         val totals = ActiveCardEffects.computeTotals(pokemon, data, ModConfig.current.stacking, trainers)
+        val off = CollectionStore.get(player.server).wallet(player.uuid).offEffects
+        val limited = ActiveCardEffects.limit(pokemon, trainers, totals, data, ModConfig.current.effectLimit, off)
         ServerPlayNetworking.send(
             player,
             BinderSummaryPayload(
                 breakdown.perks.map { (id, level) -> CardEffect(id, level.toDouble()) } + totals.map { (id, v) -> CardEffect(id, v) },
-                listOf(pokemon.size, tier.pockets, own.size, tier.trainerSlots, partyCards, tier.itemSlots),
+                listOf(pokemon.size, tier.pockets, own.size, tier.trainerSlots, partyCards, tier.itemSlots, limited.max, limited.used),
+                breakdown.perks.map { 0 } + totals.keys.map { (limited.states[it] ?: ActiveCardEffects.EffectState.ACTIVE).ordinal },
             ),
         )
     }

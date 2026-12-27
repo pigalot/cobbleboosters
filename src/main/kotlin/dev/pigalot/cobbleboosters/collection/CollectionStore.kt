@@ -6,7 +6,9 @@ import net.minecraft.core.HolderLookup
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.ListTag
 import net.minecraft.nbt.NbtOps
+import net.minecraft.nbt.StringTag
 import net.minecraft.nbt.Tag
+import net.minecraft.resources.ResourceLocation
 import net.minecraft.server.MinecraftServer
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.level.saveddata.SavedData
@@ -21,7 +23,14 @@ class CollectionStore : SavedData() {
     private val team = HashMap<UUID, MutableList<ItemStack>>()
 
     /** Per-player economy state: dust balance, pity counter (random crafts since the last good pull), auto-dust. */
-    data class Wallet(var dust: Long = 0, var pity: Int = 0, var autoDust: Boolean = false, var disabled: Int = 0)
+    data class Wallet(
+        var dust: Long = 0,
+        var pity: Int = 0,
+        var autoDust: Boolean = false,
+        var disabled: Int = 0,
+        /** Effects the player switched off one by one in the binder's Equipped list. */
+        var offEffects: MutableSet<ResourceLocation> = linkedSetOf(),
+    )
 
     private val wallets = HashMap<UUID, Wallet>()
 
@@ -49,6 +58,9 @@ class CollectionStore : SavedData() {
                     it.putInt("pity", wallet.pity)
                     it.putBoolean("auto_dust", wallet.autoDust)
                     it.putInt("disabled", wallet.disabled)
+                    if (wallet.offEffects.isNotEmpty()) {
+                        it.put("off_effects", ListTag().also { l -> wallet.offEffects.forEach { e -> l.add(StringTag.valueOf(e.toString())) } })
+                    }
                 }
             )
         }
@@ -103,7 +115,9 @@ class CollectionStore : SavedData() {
             for (key in w.allKeys) {
                 val id = runCatching { UUID.fromString(key) }.getOrNull() ?: continue
                 val c = w.getCompound(key)
-                store.wallets[id] = Wallet(c.getLong("dust"), c.getInt("pity"), c.getBoolean("auto_dust"), c.getInt("disabled"))
+                val off = c.getList("off_effects", Tag.TAG_STRING.toInt()).mapNotNull { ResourceLocation.tryParse(it.asString) }
+                store.wallets[id] =
+                    Wallet(c.getLong("dust"), c.getInt("pity"), c.getBoolean("auto_dust"), c.getInt("disabled"), off.toCollection(linkedSetOf()))
             }
             return store
         }

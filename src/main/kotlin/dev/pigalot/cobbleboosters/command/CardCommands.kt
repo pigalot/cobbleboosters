@@ -67,6 +67,10 @@ object CardCommands {
     private val BOOSTER_SUGGESTIONS = SuggestionProvider<CommandSourceStack> { _, builder ->
         SharedSuggestionProvider.suggestResource(CardDataManager.data.boosters.keys, builder)
     }
+    private val SET_SUGGESTIONS = SuggestionProvider<CommandSourceStack> { _, builder ->
+        SharedSuggestionProvider.suggestResource(CardDataManager.data.sets.keys, builder)
+    }
+
     private val RARITY_SUGGESTIONS = SuggestionProvider<CommandSourceStack> { _, builder ->
         SharedSuggestionProvider.suggestResource(CardDataManager.data.rarities.map { it.id }, builder)
     }
@@ -135,7 +139,11 @@ object CardCommands {
                                 .executes { give(it, null) }
                                 .then(
                                     argument("rarity", ResourceLocationArgument.id()).suggests(RARITY_SUGGESTIONS)
-                                        .executes { give(it, rarity(it)) },
+                                        .executes { give(it, rarity(it)) }
+                                        .then(
+                                            argument("set", ResourceLocationArgument.id()).suggests(SET_SUGGESTIONS)
+                                                .executes { give(it, rarity(it), setArgument(it)) },
+                                        ),
                                 ),
                         ),
                     ),
@@ -232,11 +240,17 @@ object CardCommands {
         return CardDataManager.data.raritiesById[id] ?: throw UNKNOWN_RARITY.create(id.toString())
     }
 
-    private fun give(ctx: CommandContext<CommandSourceStack>, rarity: Rarity?): Int {
+    private fun setArgument(ctx: CommandContext<CommandSourceStack>): ResourceLocation {
+        val id = idArgument(ctx, "set")
+        if (id !in CardDataManager.data.sets) throw UNKNOWN_ECONOMY.create(id.toString())
+        return id
+    }
+
+    private fun give(ctx: CommandContext<CommandSourceStack>, rarity: Rarity?, set: ResourceLocation? = null): Int {
         val species = species(ctx)
         val targets = EntityArgument.getPlayers(ctx, "targets")
         for (player in targets) {
-            val card = PokemonCardItem.create(species, rarity = rarity) ?: return noData(ctx)
+            val card = PokemonCardItem.create(species, rarity = rarity, set = set) ?: return noData(ctx)
             player.giveOrDrop(card)
         }
         ctx.source.sendSuccess({ Component.translatable("commands.cobbleboosters.give", species.translatedName, targets.size) }, true)

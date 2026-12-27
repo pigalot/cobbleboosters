@@ -90,6 +90,7 @@ object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(
             remapJson = read("remap"),
             legacyJson = read("legacy"),
             binderTiers = ModConfig.current.binderTiers.keys,
+            setJson = read("set"),
         )
 
         val settings = read("economy")[parseId("default")]
@@ -107,9 +108,9 @@ object CardDataManager : SimplePreparableReloadListener<CardDataManager.Loaded>(
         }
         CobbleBoosters.LOGGER.info(
             "Card data loaded: {} rarities, {} effects, {} perks, {} pools, {} boosters, {} card drop rules, {} trainer cards, {} item cards, " +
-                "{} finishes, {} meta cards, {} binder add-ons ({} errors)",
+                "{} finishes, {} meta cards, {} binder add-ons, {} sets ({} errors)",
             set.rarities.size, set.effects.size, set.perks.size, set.pools.size, set.boosters.size, set.cardDrops.size,
-            set.trainerCards.size, set.itemCards.size, economy.foils.size, economy.metaCards.size, economy.addons.size, errors.size,
+            set.trainerCards.size, set.itemCards.size, economy.foils.size, economy.metaCards.size, economy.addons.size, set.sets.size, errors.size,
         )
         return Loaded(set, economy, sync, errors.toList())
     }

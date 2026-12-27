@@ -28,20 +28,67 @@ class CardRoller(private val data: CardDataSet, private val formGroups: () -> Li
         return weighted(allowed.filter { it.weight > 0 }, random) { it.weight } ?: allowed.firstOrNull()
     }
 
-    /** Pool entries this species can roll at [rarity] (with that rarity's value range); [foil] = foil-only entries. */
-    fun candidates(species: SpeciesInfo, rarity: ResourceLocation, foil: Boolean = false): List<Pair<PoolEntry, ClosedFloatingPointRange<Double>>> =
-        data.pools.filter { it.selector.test(species) }
+    /**
+     * Pool entries this species can roll at [rarity] (with that rarity's value range); [foil] = foil-only entries.
+     * Pools and entries with a `set` only count for cards marked with that [set].
+     */
+    fun candidates(
+        species: SpeciesInfo,
+        rarity: ResourceLocation,
+        foil: Boolean = false,
+        set: ResourceLocation? = null,
+    ): List<Pair<PoolEntry, ClosedFloatingPointRange<Double>>> =
+        data.pools.filter { it.selector.test(species) && (it.set == null || it.set == set) }
             .flatMap { it.entries }
-            .filter { it.foilOnly == foil }
+            .filter { it.foilOnly == foil && (it.set == null || it.set == set) }
             .mapNotNull { e -> e.ranges[rarity]?.let { e to it } }
 
     /** Foil effects for a card that gets a foil finish: [count] different foil-only effects, avoiding [existing]. */
-    fun rollFoilEffects(species: SpeciesInfo, rarity: Rarity, count: Int, random: Random, existing: Set<ResourceLocation> = emptySet()): List<CardEffect> =
-        pick(candidates(species, rarity.id, foil = true).filter { it.first.effect !in existing }.toMutableList(), count, random)
+    fun rollFoilEffects(
+        species: SpeciesInfo,
+        rarity: Rarity,
+        count: Int,
+        random: Random,
+        existing: Set<ResourceLocation> = emptySet(),
+        set: ResourceLocation? = null,
+    ): List<CardEffect> =
+        pick(candidates(species, rarity.id, foil = true, set = set).filter { it.first.effect !in existing }.toMutableList(), count, random)
 
-    /** Picks up to `effect_rolls` different effects, weighted, each with a value in its range. */
-    fun rollEffects(species: SpeciesInfo, rarity: Rarity, random: Random): List<CardEffect> =
-        pick(candidates(species, rarity.id).toMutableList(), rarity.effectRolls, random)
+    /**
+     * Every guaranteed entry the species has at [rarity] (once per effect), then up to `effect_rolls` different other
+     * effects, weighted, each with a value in its range.
+     */
+    fun rollEffects(species: SpeciesInfo, rarity: Rarity, random: Random, set: ResourceLocation? = null): List<CardEffect> {
+        val all = candidates(species, rarity.id, set = set)
+        val fixed = guaranteedEffects(all, random)
+        val have = fixed.map { it.effect }.toSet()
+        return fixed + pick(all.filter { !it.first.guaranteed && it.first.effect !in have }.toMutableList(), rarity.effectRolls, random)
+    }
+
+    /**
+     * Species and rarities whose new cards would have no effects although the rarity asks for some (`effect_rolls`
+     * above 0): no pool offers that species anything at that rarity. A rarity with `effect_rolls: 0` is left out, as
+     * effect-less cards there are on purpose. For the load-time warning.
+     */
+    fun cardsWithoutEffects(species: List<Pair<ResourceLocation, SpeciesInfo>>): Map<ResourceLocation, List<ResourceLocation>> {
+        val out = linkedMapOf<ResourceLocation, MutableList<ResourceLocation>>()
+        for ((id, info) in species) {
+            for (r in allowedRarities(info)) {
+                if (r.effectRolls <= 0) continue
+                if (candidates(info, r.id).isEmpty()) out.getOrPut(r.id) { mutableListOf() } += id
+            }
+        }
+        return out
+    }
+
+    /** Effects every new card of [species] at [rarity] gets anyway (guaranteed entries); they don't use effect rolls. */
+    fun guaranteedIds(species: SpeciesInfo, rarity: ResourceLocation, set: ResourceLocation? = null): Set<ResourceLocation> =
+        candidates(species, rarity, set = set).filter { it.first.guaranteed }.map { it.first.effect }.toSet()
+
+    private fun guaranteedEffects(all: List<Pair<PoolEntry, ClosedFloatingPointRange<Double>>>, random: Random): List<CardEffect> =
+        all.filter { it.first.guaranteed }.distinctBy { it.first.effect }.map { (entry, range) ->
+            CardEffect(entry.effect, round(range.start + random.nextDouble() * (range.endInclusive - range.start)))
+        }
 
     private fun pick(pool: MutableList<Pair<PoolEntry, ClosedFloatingPointRange<Double>>>, count: Int, random: Random): List<CardEffect> {
         val result = mutableListOf<CardEffect>()
@@ -59,7 +106,14 @@ class CardRoller(private val data: CardDataSet, private val formGroups: () -> Li
      * the old range lands at the top of the new one). Effects without a range at [to] keep their value. Then extra
      * effects are rolled until the card has [to]'s `effect_rolls`.
      */
-    fun rescale(species: SpeciesInfo, effects: List<CardEffect>, from: Rarity, to: Rarity, random: Random): List<CardEffect> {
+    fun rescale(
+        species: SpeciesInfo,
+        effects: List<CardEffect>,
+        from: Rarity,
+        to: Rarity,
+        random: Random,
+        set: ResourceLocation? = null,
+    ): List<CardEffect> {
         val pool = data.pools.filter { it.selector.test(species) }.flatMap { it.entries }.filter { !it.foilOnly }
         val moved = effects.map { e ->
             val entry = pool.firstOrNull { it.effect == e.effect }
@@ -72,10 +126,15 @@ class CardRoller(private val data: CardDataSet, private val formGroups: () -> Li
                 CardEffect(e.effect, round(b.start + t * (b.endInclusive - b.start)))
             }
         }
-        val missing = to.effectRolls - moved.size
-        if (missing <= 0) return moved
-        val have = moved.map { it.effect }.toSet()
-        return moved + pick(candidates(species, to.id).filter { it.first.effect !in have }.toMutableList(), missing, random)
+        // Guaranteed effects the new rarity brings are added; they don't take one of its effect_rolls.
+        val all = candidates(species, to.id, set = set)
+        val fixed = guaranteedEffects(all, random).filter { g -> moved.none { it.effect == g.effect } }
+        val guaranteedIds = all.filter { it.first.guaranteed }.map { it.first.effect }.toSet()
+        val withFixed = moved + fixed
+        val missing = to.effectRolls - withFixed.count { it.effect !in guaranteedIds }
+        if (missing <= 0) return withFixed
+        val have = withFixed.map { it.effect }.toSet()
+        return withFixed + pick(all.filter { !it.first.guaranteed && it.first.effect !in have }.toMutableList(), missing, random)
     }
 
     /** Rolls a full card. [rarity] forces a rarity (still must exist); null rolls one. */
@@ -90,10 +149,11 @@ class CardRoller(private val data: CardDataSet, private val formGroups: () -> Li
         rarity: Rarity? = null,
         form: String? = null,
         rollForm: Boolean = true,
+        set: ResourceLocation? = null,
     ): CardData? {
         val r = rarity ?: rollRarity(species, random) ?: return null
         val f = if (rollForm) rollForm(species, r, random) else form?.takeIf { it in species.forms && allowedAt(it, r) }
-        return CardData(speciesId, r.id, rollEffects(species.withForm(f), r, random), f)
+        return CardData(speciesId, r.id, rollEffects(species.withForm(f), r, random, set), f, set)
     }
 
     /**

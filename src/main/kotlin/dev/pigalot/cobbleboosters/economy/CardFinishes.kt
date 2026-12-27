@@ -47,6 +47,7 @@ object CardFinishes {
                     type.foilEffects,
                     random,
                     card.effects.map { it.effect }.toSet(),
+                    card.set,
                 )
             }
         }

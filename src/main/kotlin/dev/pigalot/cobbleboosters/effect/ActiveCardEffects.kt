@@ -7,6 +7,7 @@ import dev.pigalot.cobbleboosters.binder.BinderTiers
 import dev.pigalot.cobbleboosters.card.CardData
 import dev.pigalot.cobbleboosters.card.CardStatus
 import dev.pigalot.cobbleboosters.card.TrainerCardData
+import dev.pigalot.cobbleboosters.collection.CollectionStore
 import dev.pigalot.cobbleboosters.collection.TeamLookup
 import dev.pigalot.cobbleboosters.collection.TeamRef
 import dev.pigalot.cobbleboosters.config.ModConfig
@@ -138,7 +139,10 @@ object ActiveCardEffects {
     fun keyOf(binder: ItemStack?): BinderKey? =
         binder?.let { BinderKey(it.get(ModComponents.BINDER_CONTENTS), it.get(ModComponents.BINDER_TIER), generation, ModConfig.current) }
 
-    private val totalsCache = WeakHashMap<ServerPlayer, Pair<Pair<BinderKey?, List<TrainerCardData>>, Map<ResourceLocation, Double>>>()
+    /** What a player's totals depend on: the worn binder, teammates' badges, and the effects they switched off. */
+    private data class TotalsKey(val binder: BinderKey?, val shared: List<TrainerCardData>, val off: Set<ResourceLocation>)
+
+    private val totalsCache = WeakHashMap<ServerPlayer, Pair<TotalsKey, Map<ResourceLocation, Double>>>()
 
     /**
      * The worn binder's totals, with the team badges online teammates wear; recomputed only when the binder, those
@@ -147,14 +151,81 @@ object ActiveCardEffects {
     private fun currentTotals(player: ServerPlayer): Map<ResourceLocation, Double> {
         val binder = wornBinder(player)
         val shared = if (binder != null) teamBadges(player) else emptyList()
-        val key = keyOf(binder) to shared
+        val off = CollectionStore.get(player.server).wallet(player.uuid).offEffects.toSet()
+        val key = TotalsKey(keyOf(binder), shared, off)
         val cached = totalsCache[player]
         cached?.let { (k, v) -> if (k == key) return v }
         // A teammate put a badge on or took one off: an open binder's summary shows it.
-        if (cached != null && cached.first.second != shared) (player.containerMenu as? BinderMenu)?.onContentsChanged?.invoke()
-        val totals = binder?.let { computeTotals(cards(it), CardDataManager.data, ModConfig.current.stacking, trainerCards(it) + shared) } ?: emptyMap()
+        if (cached != null && cached.first.shared != shared) (player.containerMenu as? BinderMenu)?.onContentsChanged?.invoke()
+        val totals = binder?.let {
+            val pokemon = cards(it)
+            val trainers = trainerCards(it) + shared
+            val data = CardDataManager.data
+            limit(pokemon, trainers, computeTotals(pokemon, data, ModConfig.current.stacking, trainers), data, ModConfig.current.effectLimit, off).active
+        } ?: emptyMap()
         totalsCache[player] = key to totals
         return totals
+    }
+
+    /** How an effect in a binder stands under the player's switches and the `effect_limit` config. */
+    enum class EffectState { ACTIVE, OFF, WAITING }
+
+    /** [active]: the totals that apply. [states]: every effect of the binder's totals, in their order. */
+    class Limited(val active: Map<ResourceLocation, Double>, val states: Map<ResourceLocation, EffectState>, val max: Int, val used: Int)
+
+    /**
+     * Applies the player's switched-off effects ([off]) and the `effect_limit` config to a binder's [totals]:
+     * - a curse always applies and can't be switched off;
+     * - an effect in [off] doesn't apply;
+     * - of the effects the limit covers (its `effects` kind, from one of its `kinds` of card), the first `max` in the
+     *   binder's order apply and the rest wait; with `max` 0 there is no limit.
+     */
+    fun limit(
+        pokemon: List<CardData>,
+        trainers: List<TrainerCardData>,
+        totals: Map<ResourceLocation, Double>,
+        data: CardDataSet,
+        config: ModConfig.EffectLimit,
+        off: Set<ResourceLocation>,
+    ): Limited {
+        val covered = if (config.max > 0) coveredEffects(pokemon, trainers, data, config) else emptySet()
+        val states = linkedMapOf<ResourceLocation, EffectState>()
+        var used = 0
+        for (id in totals.keys) {
+            val def = data.effects[id]
+            states[id] = when {
+                def?.curse == true -> EffectState.ACTIVE
+                id in off -> EffectState.OFF
+                id !in covered -> EffectState.ACTIVE
+                used < config.max -> EffectState.ACTIVE.also { used++ }
+                else -> EffectState.WAITING
+            }
+        }
+        return Limited(totals.filterKeys { states[it] == EffectState.ACTIVE }, states, config.max, used)
+    }
+
+    /** Effects the limit covers: those of its `effects` kind that come from cards of one of its `kinds`. */
+    private fun coveredEffects(
+        pokemon: List<CardData>,
+        trainers: List<TrainerCardData>,
+        data: CardDataSet,
+        config: ModConfig.EffectLimit
+    ): Set<ResourceLocation> {
+        val kinds = config.kinds.map { it.lowercase() }
+        val ids = mutableSetOf<ResourceLocation>()
+        val none = ModConfig.Stacking()
+        // With both kinds, effects only a combined perk level gives count too.
+        if ("pokemon" in kinds && "trainer" in kinds) ids += computeTotals(pokemon, data, none, trainers).keys
+        if ("pokemon" in kinds) ids += computeTotals(pokemon, data, none).keys
+        if ("trainer" in kinds) ids += computeTotals(emptyList(), data, none, trainers).keys
+        return ids.filterTo(mutableSetOf()) { id ->
+            val def = data.effects[id] ?: return@filterTo false
+            when (config.effects.lowercase()) {
+                "all" -> true
+                "cobblemon" -> !EffectTypes.isPlayerSide(def.type)
+                else -> EffectTypes.isPlayerSide(def.type)
+            }
+        }
     }
 
     /**

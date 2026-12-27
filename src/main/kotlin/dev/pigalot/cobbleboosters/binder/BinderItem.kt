@@ -121,6 +121,7 @@ class BinderItem(properties: Properties) : Item(properties) {
                     val menu = BinderMenu.server(syncId, inventory, stack, slot, data, holds)
                     menu.collectionStore = { card, isTeam -> CollectionService.store(player, card, isTeam) }
                     menu.onContentsChanged = { CollectionService.sendSummary(player, stack) }
+                    menu.binderStack = stack
                     menu.openWorkshop = {
                         Workbenches.open(
                             player,

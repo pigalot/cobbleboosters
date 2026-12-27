@@ -41,6 +41,19 @@ class ModConfig {
 
     var itemCards = ItemCards()
 
+    var effectLimit = EffectLimit()
+
+    class EffectLimit {
+        /** Most different effects that count at once from a binder (0: no limit). Curses always count, outside it. */
+        var max = 0
+
+        /** Which cards' effects the limit covers: `pokemon`, `trainer` (team badges count as trainer cards). */
+        var kinds = mutableListOf("pokemon", "trainer")
+
+        /** `player` (attributes, potions, gear repair, magnet, throw power), `cobblemon` (everything else) or `all`. */
+        var effects = "player"
+    }
+
     class BinderTier(
         var name: String = "Binder",
         var color: String = "#8A5A34",
@@ -170,6 +183,14 @@ class ModConfig {
         if (stacking == null) stacking = defaults.stacking.also { fix("stacking", "is missing") }
         if (stacking.maxCards < 0) stacking.maxCards = 0.also { fix("stacking.max_cards", "is below 0") }
         if (stacking.falloff !in 0.0..1.0) stacking.falloff = 1.0.also { fix("stacking.falloff", "must be between 0 and 1") }
+        if (effectLimit == null) effectLimit = defaults.effectLimit.also { fix("effect_limit", "is missing") }
+        if (effectLimit.max < 0) effectLimit.max = 0.also { fix("effect_limit.max", "is below 0") }
+        if (effectLimit.effects == null || effectLimit.effects.lowercase() !in setOf("player", "cobblemon", "all")) {
+            effectLimit.effects = "player".also { fix("effect_limit.effects", "must be \"player\", \"cobblemon\" or \"all\"") }
+        }
+        if (effectLimit.kinds == null || effectLimit.kinds.any { it.lowercase() !in setOf("pokemon", "trainer") }) {
+            effectLimit.kinds = defaults.effectLimit.kinds.also { fix("effect_limit.kinds", "may only list \"pokemon\" and \"trainer\"") }
+        }
         if (perks == null) perks = defaults.perks.also { fix("perks", "is missing") }
         if (perks.stacking == null || perks.stacking.lowercase() !in setOf("data", "sum", "highest")) {
             perks.stacking = "data".also { fix("perks.stacking", "must be \"data\", \"sum\" or \"highest\"") }

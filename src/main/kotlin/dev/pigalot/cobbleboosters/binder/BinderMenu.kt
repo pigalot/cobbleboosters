@@ -199,6 +199,9 @@ class BinderMenu private constructor(
     /** Server side: opens the binder's Workshop (replaces this menu). */
     var openWorkshop: (() -> Unit)? = null
 
+    /** Server side: the binder item this menu shows (null for the Card Cabinet and on the client). */
+    var binderStack: ItemStack? = null
+
     /** Server side: called after the binder's contents change (effect summary refresh). */
     var onContentsChanged: (() -> Unit)? = null
 

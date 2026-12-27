@@ -35,6 +35,7 @@ import dev.pigalot.cobbleboosters.economy.BinderAddonItem
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
 import dev.pigalot.cobbleboosters.effect.Perks
 import dev.pigalot.cobbleboosters.effect.PlayerToggle
+import dev.pigalot.cobbleboosters.effect.ToggleEffectPayload
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking
 import net.minecraft.ChatFormatting
@@ -178,9 +179,25 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
     private fun effectRows(s: Float): List<Pair<String, Int>> {
         val summary = ClientCollection.summary
         effectRows?.let { (key, scale, rows) -> if (key === summary && scale == s) return rows }
-        val rows = summary.effects.map { e -> fit(CardDisplayRegistry.effectLine(e.effect, e.value).string, LEFT_W - 26, s) to effectColor(e.effect) }
+        val rows = summary.effects.mapIndexed { i, e ->
+            // Switched off, or waiting for room under the effect limit: greyed out.
+            val color = if (effectState(i) != 0) 0xFF6E6E6E.toInt() else effectColor(e.effect)
+            fit(CardDisplayRegistry.effectLine(e.effect, e.value).string, LEFT_W - 26, s) to color
+        }
         effectRows = Triple(summary, s, rows)
         return rows
+    }
+
+    /** The Equipped line [i]'s state: 0 active, 1 switched off, 2 waiting under the effect limit. */
+    private fun effectState(i: Int): Int = ClientCollection.summary.states.getOrElse(i) { 0 }
+
+    /** The Equipped line under ([x], [y]) in screen-local coordinates, if it is an effect (not "+N more"). */
+    private fun effectLineAt(x: Double, y: Double): Int? {
+        val lines = ClientCollection.summary.effects
+        if (x < LEFT_X + 9 || x >= LEFT_X + LEFT_W - 4 || y < effectsTop()) return null
+        val i = ((y - effectsTop()) / effectsPitch()).toInt()
+        val shownCount = if (lines.size > effectsRoom()) effectsRoom() - 1 else lines.size
+        return i.takeIf { it < shownCount }
     }
 
     private fun partyFilled(): List<Boolean> = (0 until 6).map { CobblemonClient.storage.party.get(it) != null }
@@ -836,6 +853,24 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
                     g.renderComponentTooltip(font, tip, mouseX, mouseY)
                     return
                 }
+                // A plain effect: its full text, and how to switch it.
+                if (CardDisplayRegistry.perk(e.effect) == null) {
+                    val counts = ClientCollection.summary.counts
+                    val limit = counts.getOrElse(6) { 0 }
+                    val tip = mutableListOf<Component>(text.copy().withStyle { it.withColor(effectColor(e.effect)) })
+                    tip += when (effectState(i)) {
+                        1 -> Component.literal("Off: click to switch on").withStyle(ChatFormatting.GRAY)
+                        2 -> Component.literal("Waiting: the effect limit ($limit) is full").withStyle(ChatFormatting.GOLD)
+                        else -> if (CardDisplayRegistry.effect(e.effect)?.curse == true) {
+                            Component.literal("Curses can't be switched off").withStyle(ChatFormatting.DARK_RED)
+                        } else {
+                            Component.literal("Click to switch off").withStyle(ChatFormatting.DARK_GRAY)
+                        }
+                    }
+                    if (limit > 0) tip += Component.literal("Effects in use: ${counts.getOrElse(7) { 0 }}/$limit").withStyle(ChatFormatting.DARK_GRAY)
+                    g.renderComponentTooltip(font, tip, mouseX, mouseY)
+                    return
+                }
                 if (width(text.string, smallText) > LEFT_W - 26) {
                     g.renderTooltip(font, text, mouseX, mouseY)
                     return
@@ -883,6 +918,11 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
                 data.workshop && cornerButton.has(mx, my) -> press(BinderMenu.BUTTON_WORKSHOP)
                 toggleRows().any { it.second.has(mx, my) } ->
                     press(BinderMenu.BUTTON_TOGGLE + toggleRows().first { it.second.has(mx, my) }.first.ordinal)
+                button == 0 &&
+                    menu.carried.isEmpty &&
+                    effectLineAt(mx, my)?.let { CardDisplayRegistry.perk(ClientCollection.summary.effects[it].effect) == null } == true -> {
+                    ClientPlayNetworking.send(ToggleEffectPayload(ClientCollection.summary.effects[effectLineAt(mx, my)!!].effect))
+                }
                 else -> return super.onClick(x, y, button)
             }
             return true

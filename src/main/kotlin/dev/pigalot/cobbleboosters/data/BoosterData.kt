@@ -53,6 +53,8 @@ data class BoosterDefinition(
     val cover: ResourceLocation?,
     /** The booster's god pack: a chance that it opens as one. null: only a God Pack Charm makes it one (see [GodPack.DEFAULT]). */
     val godPack: GodPack? = null,
+    /** A set booster: its Pokémon cards come from this set's slots and are marked with it. */
+    val set: ResourceLocation? = null,
 ) {
     val cardCount get() = slots.sumOf { it.count }
 
@@ -119,6 +121,7 @@ data class BoosterDefinition(
                 color = o.get("color")?.asString?.let(::parseColor) ?: 0x8A8A8A,
                 cover = o.get("cover")?.asString?.let { if (':' in it) ResourceLocation.parse(it) else ResourceLocation.fromNamespaceAndPath("cobblemon", it) },
                 godPack = o.getAsJsonObject("god_pack")?.let { GodPack.parse(it, rarityIds) },
+                set = o.get("set")?.asString?.let(::parseId),
             )
         }
     }

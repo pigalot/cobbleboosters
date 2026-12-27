@@ -19,6 +19,7 @@ import dev.pigalot.cobbleboosters.economy.TraderOffers
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
 import dev.pigalot.cobbleboosters.effect.CobblemonHooks
 import dev.pigalot.cobbleboosters.effect.Curses
+import dev.pigalot.cobbleboosters.effect.EffectSwitches
 import dev.pigalot.cobbleboosters.effect.ItemCardBattles
 import dev.pigalot.cobbleboosters.effect.ItemCardHooks
 import dev.pigalot.cobbleboosters.effect.Magnet
@@ -36,6 +37,8 @@ import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModItems
 import dev.pigalot.cobbleboosters.registry.ModMenus
 import dev.pigalot.cobbleboosters.registry.ModRecipes
+import dev.pigalot.cobbleboosters.set.SetRegistry
+import dev.pigalot.cobbleboosters.set.SetSyncPayload
 import io.wispforest.accessories.api.AccessoriesAPI
 import net.fabricmc.api.ModInitializer
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
@@ -63,6 +66,7 @@ object CobbleBoosters : ModInitializer {
         CollectionService.register()
         EconomyService.register()
         OpenBinderPayload.register()
+        EffectSwitches.register()
 
         ResourceManagerHelper.get(PackType.SERVER_DATA).registerReloadListener(CardDataManager)
 
@@ -70,10 +74,12 @@ object CobbleBoosters : ModInitializer {
         PayloadTypeRegistry.playS2C().register(BoosterRevealPayload.TYPE, BoosterRevealPayload.STREAM_CODEC)
         PayloadTypeRegistry.playS2C().register(EconomySyncPayload.TYPE, EconomySyncPayload.STREAM_CODEC)
         PayloadTypeRegistry.playS2C().register(RideBonusPayload.TYPE, RideBonusPayload.STREAM_CODEC)
+        PayloadTypeRegistry.playS2C().register(SetSyncPayload.TYPE, SetSyncPayload.STREAM_CODEC)
         ServerPlayConnectionEvents.JOIN.register { handler, _, _ ->
             // Display first: the client parses the economy against the synced rarities.
             ServerPlayNetworking.send(handler.player, CardDisplayRegistry.current)
             ServerPlayNetworking.send(handler.player, CardDataManager.economySync)
+            ServerPlayNetworking.send(handler.player, SetRegistry.sync)
         }
         ServerLifecycleEvents.SERVER_STARTING.register { ModConfig.load() }
         // Species are loaded by now, so booster covers can be worked out.
@@ -88,6 +94,7 @@ object CobbleBoosters : ModInitializer {
             server.playerList.players.forEach {
                 ServerPlayNetworking.send(it, CardDisplayRegistry.current)
                 ServerPlayNetworking.send(it, CardDataManager.economySync)
+                ServerPlayNetworking.send(it, SetRegistry.sync)
             }
         }
 
@@ -113,5 +120,16 @@ object CobbleBoosters : ModInitializer {
     private fun refreshDisplay() {
         SpeciesCatalog.invalidate()
         CardDisplayRegistry.update(CardDisplayRegistry.fromData(CardDataManager.data))
+        SetRegistry.rebuild(CardDataManager.data, SpeciesCatalog.all)
+        warnCardsWithoutEffects()
+    }
+
+    /** Logs species and rarities whose new cards would roll no effects (see CardRoller.cardsWithoutEffects). */
+    private fun warnCardsWithoutEffects() {
+        val empty = CardDataManager.roller.cardsWithoutEffects(SpeciesCatalog.all.map { it.id to it.info })
+        for ((rarity, species) in empty) {
+            val shown = species.take(10).joinToString { it.path } + if (species.size > 10) ", ... (${species.size} in all)" else ""
+            LOGGER.warn("Card data: {} cards of {} would have no effects (no effect pool offers them anything): {}", rarity, species.size, shown)
+        }
     }
 }

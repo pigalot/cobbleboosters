@@ -34,6 +34,8 @@ data class CardDropRule(
     val rarity: RaritySpec,
     val includeNpc: Boolean,
     val delivery: DropDelivery,
+    /** Dimensions the rule works in (`dimensions` / `exclude_dimensions`). */
+    val dimensions: DimensionFilter = DimensionFilter.ALL,
 ) {
     companion object {
         fun parse(id: ResourceLocation, o: JsonObject, rarityIds: Set<ResourceLocation>): CardDropRule {
@@ -55,6 +57,7 @@ data class CardDropRule(
                 delivery = o.get("deliver")?.asString?.let { d ->
                     DropDelivery.entries.firstOrNull { it.id == d } ?: throw IllegalArgumentException("deliver must be inventory or ground")
                 } ?: if (trigger == DropTrigger.KILL) DropDelivery.GROUND else DropDelivery.INVENTORY,
+                dimensions = DimensionFilter.parse(o),
             )
         }
     }
