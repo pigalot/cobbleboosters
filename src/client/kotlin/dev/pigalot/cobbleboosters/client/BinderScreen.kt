@@ -1280,7 +1280,15 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
         val stack = view?.pockets?.get(i)
         if (stack != null) {
             val tip = getTooltipFromContainerItem(stack).toMutableList()
-            if (set.def.mode == SetMode.SLOTTED) tip += Component.literal("Click to take it out").withStyle(ChatFormatting.DARK_GRAY)
+            val dust = set.def.replacedCard == dev.pigalot.cobbleboosters.data.ReplacedCard.DUST
+            when {
+                !menu.carried.isEmpty && set.def.mode == SetMode.LOCKED && pendingLock == i && lockStillArmed(set) ->
+                    tip += Component.literal("Click again: yours goes in for good" + if (dust) ", this one turns to dust" else "").withStyle(ChatFormatting.RED)
+                !menu.carried.isEmpty -> tip += Component.literal(
+                    "Click to swap in yours if it's a higher rarity (this one " + (if (dust) "turns to dust)" else "comes back)"),
+                ).withStyle(ChatFormatting.GOLD)
+                set.def.mode == SetMode.SLOTTED -> tip += Component.literal("Click to take it out").withStyle(ChatFormatting.DARK_GRAY)
+            }
             g.renderComponentTooltip(font, tip, mouseX, mouseY)
             return true
         }
@@ -1345,7 +1353,8 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
                 if (button != 0) return true
                 val filled = viewOf(set)?.pockets?.containsKey(i) == true
                 when {
-                    !menu.carried.isEmpty && !filled && set.def.mode != SetMode.OWNED -> {
+                    // An open pocket, or a filled one (the server swaps in a better card).
+                    !menu.carried.isEmpty && set.def.mode != SetMode.OWNED -> {
                         if (set.def.mode == SetMode.LOCKED && (pendingLock != i || !lockStillArmed(set))) {
                             armLock(i, set)
                         } else {

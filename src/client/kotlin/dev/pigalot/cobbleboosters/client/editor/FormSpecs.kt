@@ -268,7 +268,11 @@ object FormSpecs {
             f("price_multiplier", NUM),
         ),
         "set" to listOf(
-            f("name", TEXT), f("series", TEXT), f("mode", choice("slotted", "locked", "owned")), f("marked_only", BOOL),
+            f(
+                "name",
+                TEXT
+            ),
+            f("series", TEXT), f("mode", choice("slotted", "locked", "owned")), f("replaced", choice("give_back", "dust")), f("marked_only", BOOL),
             f("color", TEXT), f("max_rarity", id("rarity")), f("fill", JSON), f("drop_mark", JSON),
             f("slots", FieldKind.Objects(SET_SLOT, page = true)), f("levels", FieldKind.Objects(SET_LEVEL, page = true)),
         ),

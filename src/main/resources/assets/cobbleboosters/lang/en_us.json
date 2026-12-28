@@ -631,5 +631,8 @@
   "screen.cobbleboosters.editor.selector.empty": "Empty: set at least one field",
   "screen.cobbleboosters.editor.draft_dropped": "Your kept edit of %s was dropped: the entry is gone",
   "screen.cobbleboosters.editor.popup.sub_discard": "Discard the changes in this form?",
-  "screen.cobbleboosters.editor.popup.keep_editing": "Keep editing"
+  "screen.cobbleboosters.editor.popup.keep_editing": "Keep editing",
+  "message.cobbleboosters.set_not_better": "That card isn't a higher rarity than the one in the pocket",
+  "message.cobbleboosters.set_replaced_dust": "%s turned to %s dust",
+  "message.cobbleboosters.set_filled_swapped": "%s cards put in the set, %s swapped for better ones"
 }

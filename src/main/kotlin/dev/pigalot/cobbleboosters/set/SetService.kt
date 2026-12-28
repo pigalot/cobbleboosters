@@ -150,6 +150,44 @@ object SetService {
         return true
     }
 
+    /** A card's rarity order (-1 for a hand-made card, which no card beats). */
+    private fun order(stack: ItemStack): Int = stack.get(ModComponents.CARD)?.rarity?.let { CardDataManager.data.raritiesById[it]?.order } ?: -1
+
+    /** Whether [stack] is a better card than [old] for a pocket: a higher rarity. */
+    fun better(stack: ItemStack, old: ItemStack): Boolean = stack.get(ModComponents.CARD) != null && order(stack) > order(old)
+
+    /**
+     * The filled pockets of [set] that [stack] fits and would be better in, the weakest card first. Workbench-locked
+     * cards and `owned` sets: none.
+     */
+    fun upgradableSlotsFor(player: ServerPlayer, set: ResolvedSet, stack: ItemStack): List<Int> {
+        if (stack.isEmpty || stack.get(ModComponents.CARD_STATUS)?.locked == true || set.def.mode == SetMode.OWNED) return emptyList()
+        val pockets = store(player).pockets[set.id] ?: return emptyList()
+        return fittingSlots(set, stack).filter { i -> pockets[i]?.let { better(stack, it) } == true }.sortedBy { order(pockets.getValue(it)) }
+    }
+
+    /**
+     * Puts one of [stack] in the filled pocket [slot] of [set] in place of a weaker card ([better]). The old card is
+     * returned (`replaced: give_back`), or dusted and [ItemStack.EMPTY] returned (`dust`). Null if it doesn't fit or
+     * isn't better.
+     */
+    fun upgradeAt(player: ServerPlayer, stack: ItemStack, set: ResolvedSet, slot: Int): ItemStack? {
+        if (slot !in upgradableSlotsFor(player, set, stack)) return null
+        val pockets = store(player).pockets.getValue(set.id)
+        val old = pockets.getValue(slot)
+        pockets[slot] = stack.copyWithCount(1)
+        stack.shrink(1)
+        val back = if (set.def.replacedCard == dev.pigalot.cobbleboosters.data.ReplacedCard.DUST) {
+            val gained = EconomyService.dust(player, listOf(old))
+            player.displayClientMessage(Component.translatable("message.cobbleboosters.set_replaced_dust", old.hoverName, gained), true)
+            ItemStack.EMPTY
+        } else {
+            old
+        }
+        changed(player, set)
+        return back
+    }
+
     /** The open pockets of [set] (a `slotted` or `locked` set) that [stack] fits, in order. */
     fun openSlotsFor(player: ServerPlayer, set: ResolvedSet, stack: ItemStack): List<Int> {
         if (set.def.mode == SetMode.OWNED) return emptyList()

@@ -24,6 +24,17 @@ enum class SetMode(val id: String) {
     }
 }
 
+/** What happens to the card a better one replaces in a pocket: it goes back to the player, or turns to dust. */
+enum class ReplacedCard(val id: String) {
+    GIVE_BACK("give_back"),
+    DUST("dust"),
+    ;
+
+    companion object {
+        fun of(s: String) = entries.firstOrNull { it.id == s } ?: throw IllegalArgumentException("replaced must be give_back or dust, not \"$s\"")
+    }
+}
+
 /**
  * One slot of a set as written: a species (with an optional form and rarities) or a hand-made card ([card]: a trainer
  * or item card id). [form]: null is the base form, `"any"` any form. [rarities]: null is any rarity.
@@ -143,7 +154,12 @@ data class SetDefinition(
     val maxRarity: ResourceLocation?,
     val dropMark: DropMark?,
     val levels: List<SetLevel>,
+    /** As written (null: the mode's default); see [replacedCard]. */
+    val replaced: ReplacedCard? = null,
 ) {
+    /** What a card replaced by a better one does: given back in `slotted` sets, dust in `locked` ones, unless set. */
+    val replacedCard: ReplacedCard get() = replaced ?: if (mode == SetMode.LOCKED) ReplacedCard.DUST else ReplacedCard.GIVE_BACK
+
     /** The slots in order: [slots], then one per species [fill] matches (by Pokédex number) that isn't listed already. */
     fun resolve(species: List<SpeciesEntry>): List<SetSlotSpec> {
         val f = fill ?: return slots
@@ -227,6 +243,7 @@ data class SetDefinition(
                 maxRarity = o.get("max_rarity")?.asString?.let(::parseId)?.also { require(it in rarityIds) { "unknown rarity $it" } },
                 dropMark = mark,
                 levels = levels,
+                replaced = o.get("replaced")?.asString?.let(ReplacedCard::of),
             )
         }
     }

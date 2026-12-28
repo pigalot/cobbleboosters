@@ -173,12 +173,20 @@ object SetMenu {
                 if (carried.isEmpty) return
                 if (set.def.mode == SetMode.LOCKED && !payload.confirm) return
                 // A locked set only takes the card in the pocket the player confirmed.
+                // An open pocket; else a filled one with a weaker card (swapped); else (not locked) any open pocket it fits.
+                var back: ItemStack? = null
                 val placed = SetService.placeAt(player, carried, set, payload.slot) ||
+                    SetService.upgradeAt(player, carried, set, payload.slot)?.also { back = it } != null ||
                     (set.def.mode != SetMode.LOCKED && SetService.place(player, carried, set.id) != null)
                 if (!placed) {
-                    player.displayClientMessage(Component.translatable("message.cobbleboosters.set_no_fit").withStyle(ChatFormatting.RED), true)
+                    val inPocket = SetService.store(player).pockets[set.id]?.get(payload.slot)
+                    val why = if (inPocket != null && payload.slot in SetService.fittingSlots(set, carried)) "set_not_better" else "set_no_fit"
+                    player.displayClientMessage(Component.translatable("message.cobbleboosters.$why").withStyle(ChatFormatting.RED), true)
                 }
-                menu.setCarried(carried)
+                // The card it replaced goes to the hand if that is now empty, else to the inventory.
+                val old = back?.takeIf { !it.isEmpty }
+                if (old != null && carried.isEmpty) menu.setCarried(old) else menu.setCarried(carried)
+                if (old != null && !carried.isEmpty) player.giveOrDrop(old)
                 menu.broadcastChanges()
             }
             SetActionPayload.TAKE -> {
@@ -208,10 +216,67 @@ object SetMenu {
                     if (SetService.place(player, stack, set.id) != null) moved++
                     if (!stack.isEmpty) CollectionService.store(player, stack, false, autoDust = false).takeIf { !it.isEmpty }?.let(player::giveOrDrop)
                 }
+                val swapped = upgrade(player, set)
                 menu.broadcastChanges()
-                player.displayClientMessage(Component.translatable("message.cobbleboosters.set_filled", moved), true)
+                player.displayClientMessage(
+                    if (swapped > 0) {
+                        Component.translatable("message.cobbleboosters.set_filled_swapped", moved, swapped)
+                    } else {
+                        Component.translatable("message.cobbleboosters.set_filled", moved)
+                    },
+                    true,
+                )
             }
         }
+    }
+
+    /**
+     * The Fill button's second half: filled pockets of [set] get the best better card the player has, from the
+     * inventory, then the personal collection. Replaced cards go to the collection (or are dusted, by the set's
+     * `replaced`). Returns how many pockets got a better card.
+     */
+    private fun upgrade(player: ServerPlayer, set: ResolvedSet): Int {
+        val pockets = SetService.store(player).pockets[set.id] ?: return 0
+        if (pockets.isEmpty()) return 0
+        var swapped = 0
+        fun giveBack(old: ItemStack?) {
+            if (old == null || old.isEmpty) return
+            CollectionService.store(player, old, false, autoDust = false).takeIf { !it.isEmpty }?.let(player::giveOrDrop)
+        }
+        // The inventory: each card into the weakest pocket it beats; the card that comes out may beat another.
+        val inv = player.inventory
+        for (i in 0 until inv.items.size) {
+            val stack = inv.items[i]
+            if (!BinderMenu.isAnyCard(stack)) continue
+            while (!stack.isEmpty) {
+                val slot = SetService.upgradableSlotsFor(player, set, stack).firstOrNull() ?: break
+                val old = SetService.upgradeAt(player, stack, set, slot) ?: break
+                swapped++
+                giveBack(old)
+            }
+        }
+        // The collection: for each pocket, the best card that beats it.
+        val best = HashMap<Int, ItemStack>()
+        for (stack in CollectionService.cards(player, false)) {
+            if (stack.get(ModComponents.CARD_STATUS)?.locked == true) continue
+            for (slot in SetService.upgradableSlotsFor(player, set, stack)) {
+                val now = best[slot]
+                if (now == null || SetService.better(stack, now)) best[slot] = stack
+            }
+        }
+        if (best.isEmpty()) return swapped
+        val wanted = best.values.toSet()
+        val taken = CollectionService.takeWhere(player, false) { it in wanted }
+        for ((slot, pick) in best) {
+            val stack = taken.firstOrNull { it === pick } ?: continue
+            val old = SetService.upgradeAt(player, stack, set, slot) ?: continue
+            swapped++
+            giveBack(old)
+        }
+        for (stack in taken) {
+            if (!stack.isEmpty) CollectionService.store(player, stack, false, autoDust = false).takeIf { !it.isEmpty }?.let(player::giveOrDrop)
+        }
+        return swapped
     }
 
     /** Sends [player] their progress in every set (on joining, reloads and every change). */

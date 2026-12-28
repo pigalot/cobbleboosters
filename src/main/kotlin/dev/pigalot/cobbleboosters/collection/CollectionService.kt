@@ -93,6 +93,9 @@ object CollectionService {
     fun teamFor(player: ServerPlayer): TeamRef? =
         if (ModConfig.current.collection.team.enabled) TeamLookup.teamOf(player.uuid) else null
 
+    /** The cards in the player's section, to look at (a copy of the list; the stacks are the stored ones). */
+    fun cards(player: ServerPlayer, team: Boolean): List<ItemStack> = list(player, team)?.toList().orEmpty()
+
     private fun list(player: ServerPlayer, team: Boolean): MutableList<ItemStack>? {
         val store = CollectionStore.get(player.server)
         return if (team) {

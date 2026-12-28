@@ -246,6 +246,75 @@ class SetGameTests : FabricGameTest {
         helper.succeed()
     }
 
+    private fun pocketRarity(player: ServerPlayer, set: ResourceLocation, slot: Int) =
+        SetService.store(player).pockets[set]?.get(slot)?.get(ModComponents.CARD)?.rarity?.path
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun aBetterCardSwapsInByHand(helper: GameTestHelper) {
+        val player = helper.player()
+        val menu = openBinder(player)
+        menu.clickMenuButton(player, dev.pigalot.cobbleboosters.binder.BinderMenu.BUTTON_TAB_SETS)
+        val place = dev.pigalot.cobbleboosters.set.SetActionPayload.PLACE_CARRIED
+        // Slotted: the Rare goes in, the Common comes back to the hand.
+        SetService.place(player, card("squirtle", "common"), slotted)
+        menu.setCarried(card("squirtle", "rare"))
+        action(player, place, slotted, 0)
+        helper.check(pocketRarity(player, slotted, 0) == "rare") { "slotted pocket has ${pocketRarity(player, slotted, 0)}" }
+        helper.check(menu.carried.get(ModComponents.CARD)?.rarity?.path == "common") { "the Common should be in the hand: ${menu.carried}" }
+        // Not better: nothing changes.
+        action(player, place, slotted, 0)
+        helper.check(pocketRarity(player, slotted, 0) == "rare" && !menu.carried.isEmpty) { "a weaker card swapped in" }
+        // Locked: needs the confirmation, and the old card turns to dust.
+        SetService.place(player, card("charmander", "common"), locked)
+        val before = dev.pigalot.cobbleboosters.economy.EconomyService.wallet(player).dust
+        menu.setCarried(card("charmander", "ultra_rare"))
+        action(player, place, locked, 0)
+        helper.check(pocketRarity(player, locked, 0) == "common") { "swapped without confirmation" }
+        action(player, place, locked, 0, confirm = true)
+        helper.check(pocketRarity(player, locked, 0) == "ultra_rare" && menu.carried.isEmpty) {
+            "locked pocket has ${pocketRarity(player, locked, 0)}, hand ${menu.carried}"
+        }
+        helper.check(dev.pigalot.cobbleboosters.economy.EconomyService.wallet(player).dust >= before) { "dust went down" }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun fillSwapsInTheBestBetterCard(helper: GameTestHelper) {
+        val player = helper.player()
+        val menu = openBinder(player)
+        menu.clickMenuButton(player, dev.pigalot.cobbleboosters.binder.BinderMenu.BUTTON_TAB_SETS)
+        SetService.place(player, card("squirtle", "common"), slotted)
+        SetService.place(player, card("wartortle", "uncommon"), slotted)
+        player.inventory.setItem(5, card("squirtle", "uncommon"))
+        val store = dev.pigalot.cobbleboosters.collection.CollectionService
+        store.store(player, card("squirtle", "rare"), false, autoDust = false)
+        store.store(player, card("wartortle", "common"), false, autoDust = false)
+        store.store(player, card("wartortle", "ultra_rare"), false, autoDust = false)
+        action(player, dev.pigalot.cobbleboosters.set.SetActionPayload.FILL, slotted)
+        helper.check(pocketRarity(player, slotted, 0) == "rare") { "Squirtle pocket has ${pocketRarity(player, slotted, 0)}" }
+        helper.check(pocketRarity(player, slotted, 1) == "ultra_rare") { "Wartortle pocket has ${pocketRarity(player, slotted, 1)}" }
+        // The replaced cards (and the Common Wartortle) are in the collection: 4 cards in all, none lost.
+        val left = dev.pigalot.cobbleboosters.collection.CollectionStore.get(player.server).list(player.uuid, false)
+        val inv = (0 until player.inventory.containerSize).count { dev.pigalot.cobbleboosters.binder.BinderMenu.isAnyCard(player.inventory.getItem(it)) }
+        helper.check(left.size + inv == 4) { "${left.size} in the collection, $inv in the inventory; 4 cards should be left" }
+        // Locked: Fill swaps too, and the old card is dust (another player: Fill is throttled).
+        val p2 = helper.player()
+        openBinder(p2).clickMenuButton(p2, dev.pigalot.cobbleboosters.binder.BinderMenu.BUTTON_TAB_SETS)
+        SetService.place(p2, card("charmander", "common"), locked)
+        store.store(p2, card("charmander", "rare"), false, autoDust = false)
+        action(p2, dev.pigalot.cobbleboosters.set.SetActionPayload.FILL, locked, confirm = true)
+        helper.check(pocketRarity(p2, locked, 0) == "rare") { "locked pocket has ${pocketRarity(p2, locked, 0)}" }
+        helper.check(
+            dev.pigalot.cobbleboosters.collection.CollectionStore.get(p2.server).list(p2.uuid, false).none {
+                it.get(ModComponents.CARD)?.species?.path ==
+                    "charmander"
+            }
+        ) {
+            "the old Charmander came back"
+        }
+        helper.succeed()
+    }
+
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
     fun shiftClickPutsCardsInTheOpenSet(helper: GameTestHelper) {
         val player = helper.player()

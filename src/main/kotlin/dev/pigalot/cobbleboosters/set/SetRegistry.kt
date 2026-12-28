@@ -160,6 +160,7 @@ object SetRegistry {
                     addProperty("color", d.color)
                     addProperty("mode", d.mode.id)
                     addProperty("marked_only", d.markedOnly)
+                    addProperty("replaced", d.replacedCard.id)
                     d.maxRarity?.let { addProperty("max_rarity", it.toString()) }
                     add(
                         "slots",
@@ -251,6 +252,7 @@ object SetRegistry {
                 maxRarity = o.get("max_rarity")?.asString?.let(ResourceLocation::parse),
                 dropMark = null,
                 levels = levels,
+                replaced = o.get("replaced")?.asString?.let(dev.pigalot.cobbleboosters.data.ReplacedCard::of),
             )
             id to ResolvedSet(def, slots)
         }
