@@ -176,7 +176,10 @@ object SetMenu {
                 // An open pocket; else a filled one with a weaker card (swapped); else (not locked) any open pocket it fits.
                 var back: ItemStack? = null
                 val placed = SetService.placeAt(player, carried, set, payload.slot) ||
-                    SetService.upgradeAt(player, carried, set, payload.slot)?.also { back = it } != null ||
+                    (
+                        (payload.confirm || set.def.replacedCard != dev.pigalot.cobbleboosters.data.ReplacedCard.DUST) &&
+                            SetService.upgradeAt(player, carried, set, payload.slot)?.also { back = it } != null
+                        ) ||
                     (set.def.mode != SetMode.LOCKED && SetService.place(player, carried, set.id) != null)
                 if (!placed) {
                     val inPocket = SetService.store(player).pockets[set.id]?.get(payload.slot)
@@ -216,7 +219,9 @@ object SetMenu {
                     if (SetService.place(player, stack, set.id) != null) moved++
                     if (!stack.isEmpty) CollectionService.store(player, stack, false, autoDust = false).takeIf { !it.isEmpty }?.let(player::giveOrDrop)
                 }
-                val swapped = upgrade(player, set)
+                // Swaps that dust the old card need the confirmation (the client asks for it).
+                val dusts = set.def.replacedCard == dev.pigalot.cobbleboosters.data.ReplacedCard.DUST
+                val swapped = if (dusts && !payload.confirm) 0 else upgrade(player, set)
                 menu.broadcastChanges()
                 player.displayClientMessage(
                     if (swapped > 0) {
@@ -238,40 +243,34 @@ object SetMenu {
     private fun upgrade(player: ServerPlayer, set: ResolvedSet): Int {
         val pockets = SetService.store(player).pockets[set.id] ?: return 0
         if (pockets.isEmpty()) return 0
+        // The cards on offer: inventory stacks (each can give as many cards as it holds), then the collection's.
+        val inv = player.inventory.items.filter { BinderMenu.isAnyCard(it) && it.get(ModComponents.CARD_STATUS)?.locked != true }
+        val stored = CollectionService.cards(player, false).filter { it.get(ModComponents.CARD_STATUS)?.locked != true }
+        val left = java.util.IdentityHashMap<ItemStack, Int>().apply { (inv + stored).forEach { put(it, it.count) } }
+        // First choose one card per pocket, so only the pocket's own card is replaced (a card swapped in and out
+        // again in a `dust` set would be lost). A card above what the set's score counts gains nothing: the one that
+        // reaches the cap with the lowest rarity is taken, saving better ones.
+        val cap = SetService.scoreCap(set)
+        fun worth(s: ItemStack) = minOf(SetService.orderOf(s), cap)
+        val plan = LinkedHashMap<Int, ItemStack>()
+        for (slot in pockets.keys.sorted()) {
+            val now = pockets.getValue(slot)
+            if (SetService.orderOf(now) >= cap) continue
+            val pick = (inv + stored).filter { (left[it] ?: 0) > 0 && slot in SetService.upgradableSlotsFor(player, set, it) }
+                .maxWithOrNull(compareBy<ItemStack>({ worth(it) }, { -SetService.orderOf(it) })) ?: continue
+            if (worth(pick) <= worth(now)) continue
+            plan[slot] = pick
+            left[pick] = left.getValue(pick) - 1
+        }
+        if (plan.isEmpty()) return 0
+        val wanted = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<ItemStack, Boolean>()).apply { addAll(plan.values.filter { it in stored }) }
+        val taken = if (wanted.isEmpty()) emptyList() else CollectionService.takeWhere(player, false) { it in wanted }
         var swapped = 0
-        fun giveBack(old: ItemStack?) {
-            if (old == null || old.isEmpty) return
-            CollectionService.store(player, old, false, autoDust = false).takeIf { !it.isEmpty }?.let(player::giveOrDrop)
-        }
-        // The inventory: each card into the weakest pocket it beats; the card that comes out may beat another.
-        val inv = player.inventory
-        for (i in 0 until inv.items.size) {
-            val stack = inv.items[i]
-            if (!BinderMenu.isAnyCard(stack)) continue
-            while (!stack.isEmpty) {
-                val slot = SetService.upgradableSlotsFor(player, set, stack).firstOrNull() ?: break
-                val old = SetService.upgradeAt(player, stack, set, slot) ?: break
-                swapped++
-                giveBack(old)
-            }
-        }
-        // The collection: for each pocket, the best card that beats it.
-        val best = HashMap<Int, ItemStack>()
-        for (stack in CollectionService.cards(player, false)) {
-            if (stack.get(ModComponents.CARD_STATUS)?.locked == true) continue
-            for (slot in SetService.upgradableSlotsFor(player, set, stack)) {
-                val now = best[slot]
-                if (now == null || SetService.better(stack, now)) best[slot] = stack
-            }
-        }
-        if (best.isEmpty()) return swapped
-        val wanted = best.values.toSet()
-        val taken = CollectionService.takeWhere(player, false) { it in wanted }
-        for ((slot, pick) in best) {
-            val stack = taken.firstOrNull { it === pick } ?: continue
+        for ((slot, pick) in plan) {
+            val stack = if (pick in wanted) taken.firstOrNull { it === pick } ?: continue else pick
             val old = SetService.upgradeAt(player, stack, set, slot) ?: continue
             swapped++
-            giveBack(old)
+            if (!old.isEmpty) CollectionService.store(player, old, false, autoDust = false).takeIf { !it.isEmpty }?.let(player::giveOrDrop)
         }
         for (stack in taken) {
             if (!stack.isEmpty) CollectionService.store(player, stack, false, autoDust = false).takeIf { !it.isEmpty }?.let(player::giveOrDrop)

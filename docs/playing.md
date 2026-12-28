@@ -71,7 +71,7 @@ Sets come in three kinds:
 - **Locked**: a card that goes in never comes out. Click the pocket twice to put a card in (the first click only marks it), and press **Fill from collection** twice too. You can still swap in a higher-rarity card the same way (two clicks), but the card it replaces turns to dust (on most servers; the pocket's tooltip says what happens). Shift-click doesn't put cards into a locked set.
 - **Owned**: nothing goes in. A pocket fills the first time you have a fitting card, and stays filled. The coloured bar under it shows the best rarity you have had.
 
-**Fill from collection** puts every fitting card from your inventory and personal collection into the set. It also swaps in better cards: each filled pocket gets the highest-rarity card you have that fits it, if that beats the one in it. Cards it takes out go to your collection (or to dust, in a locked set). Workbench-locked cards are never used.
+**Fill from collection** puts every fitting card from your inventory and personal collection into the set. It also swaps in better cards: each filled pocket gets the highest-rarity card you have that fits it, if that beats the one in it (no higher than the set counts, so your best cards aren't used where they add nothing). Where replaced cards turn to dust, Fill and a swap by hand both need a second click. Cards it takes out go to your collection (or to dust, in a locked set). Workbench-locked cards are never used.
 
 The right-hand column lists the set's levels. Reaching a level for the first time can give a reward; it is only given once. Some card effects only work once you reach a level of a set, and get stronger with better cards in it.
 

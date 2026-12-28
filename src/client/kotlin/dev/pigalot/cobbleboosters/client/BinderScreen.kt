@@ -1123,7 +1123,12 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
             button(g, c, r, fit(text, r.w - 6, smallText), null, if (s.id == set?.id) Paint.Button.ON else Paint.Button.GREY, r.has(mx, my))
         }
         if (set != null && set.def.mode != SetMode.OWNED) {
-            val label = if (pendingLock == -2) "Click again to lock in" else "Fill from collection"
+            val dusts = set.def.replacedCard == dev.pigalot.cobbleboosters.data.ReplacedCard.DUST
+            val label = when {
+                pendingLock != -2 -> "Fill from collection"
+                dusts -> "Again: swaps dust old cards"
+                else -> "Click again to lock in"
+            }
             button(g, c, cornerButton, label, "box", Paint.Button.RED, cornerButton.has(mx, my))
         }
     }
@@ -1282,9 +1287,12 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
             val tip = getTooltipFromContainerItem(stack).toMutableList()
             val dust = set.def.replacedCard == dev.pigalot.cobbleboosters.data.ReplacedCard.DUST
             when {
-                !menu.carried.isEmpty && set.def.mode == SetMode.LOCKED && pendingLock == i && lockStillArmed(set) ->
+                dev.pigalot.cobbleboosters.binder.BinderMenu.isAnyCard(menu.carried) &&
+                    (set.def.mode == SetMode.LOCKED || dust) &&
+                    pendingLock == i &&
+                    lockStillArmed(set) ->
                     tip += Component.literal("Click again: yours goes in for good" + if (dust) ", this one turns to dust" else "").withStyle(ChatFormatting.RED)
-                !menu.carried.isEmpty -> tip += Component.literal(
+                dev.pigalot.cobbleboosters.binder.BinderMenu.isAnyCard(menu.carried) -> tip += Component.literal(
                     "Click to swap in yours if it's a higher rarity (this one " + (if (dust) "turns to dust)" else "comes back)"),
                 ).withStyle(ChatFormatting.GOLD)
                 set.def.mode == SetMode.SLOTTED -> tip += Component.literal("Click to take it out").withStyle(ChatFormatting.DARK_GRAY)
@@ -1341,7 +1349,8 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
             prevPage.has(mx, my) -> ClientSets.page = maxOf(0, ClientSets.page - 1)
             nextPage.has(mx, my) -> ClientSets.page = minOf(setPages() - 1, ClientSets.page + 1)
             cornerButton.has(mx, my) && set.def.mode != SetMode.OWNED -> {
-                if (set.def.mode == SetMode.LOCKED && (pendingLock != -2 || lockArmed?.second != set.id)) {
+                val dusts = set.def.replacedCard == dev.pigalot.cobbleboosters.data.ReplacedCard.DUST
+                if ((set.def.mode == SetMode.LOCKED || dusts) && (pendingLock != -2 || lockArmed?.second != set.id)) {
                     armLock(-2, set)
                 } else {
                     ClientPlayNetworking.send(SetActionPayload(SetActionPayload.FILL, set.id, -1, true))
@@ -1355,7 +1364,9 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
                 when {
                     // An open pocket, or a filled one (the server swaps in a better card).
                     !menu.carried.isEmpty && set.def.mode != SetMode.OWNED -> {
-                        if (set.def.mode == SetMode.LOCKED && (pendingLock != i || !lockStillArmed(set))) {
+                        // Locked sets, and a swap that dusts the old card: two clicks.
+                        val dusts = filled && set.def.replacedCard == dev.pigalot.cobbleboosters.data.ReplacedCard.DUST
+                        if ((set.def.mode == SetMode.LOCKED || dusts) && (pendingLock != i || !lockStillArmed(set))) {
                             armLock(i, set)
                         } else {
                             ClientPlayNetworking.send(SetActionPayload(SetActionPayload.PLACE_CARRIED, set.id, i, true))

@@ -151,6 +151,14 @@ object SetService {
     }
 
     /** A card's rarity order (-1 for a hand-made card, which no card beats). */
+    fun orderOf(stack: ItemStack): Int = order(stack)
+
+    /** The rarity order past which a card adds nothing to [set]'s score: its `max_rarity`, else the top rarity. */
+    fun scoreCap(set: ResolvedSet): Int {
+        val data = CardDataManager.data
+        return (set.def.maxRarity?.let { data.raritiesById[it] } ?: data.rarities.maxByOrNull { it.order })?.order ?: Int.MAX_VALUE
+    }
+
     private fun order(stack: ItemStack): Int = stack.get(ModComponents.CARD)?.rarity?.let { CardDataManager.data.raritiesById[it]?.order } ?: -1
 
     /** Whether [stack] is a better card than [old] for a pocket: a higher rarity. */
@@ -177,10 +185,12 @@ object SetService {
         val old = pockets.getValue(slot)
         pockets[slot] = stack.copyWithCount(1)
         stack.shrink(1)
-        val back = if (set.def.replacedCard == dev.pigalot.cobbleboosters.data.ReplacedCard.DUST) {
+        // A card worth no dust is given back rather than lost.
+        val back = if (set.def.replacedCard == dev.pigalot.cobbleboosters.data.ReplacedCard.DUST && EconomyService.dustValue(old) > 0) {
+            val name = old.hoverName
             val gained = EconomyService.dust(player, listOf(old))
-            player.displayClientMessage(Component.translatable("message.cobbleboosters.set_replaced_dust", old.hoverName, gained), true)
-            ItemStack.EMPTY
+            player.displayClientMessage(Component.translatable("message.cobbleboosters.set_replaced_dust", name, gained), true)
+            if (old.isEmpty) ItemStack.EMPTY else old
         } else {
             old
         }

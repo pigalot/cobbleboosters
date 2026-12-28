@@ -274,7 +274,7 @@ class SetGameTests : FabricGameTest {
         helper.check(pocketRarity(player, locked, 0) == "ultra_rare" && menu.carried.isEmpty) {
             "locked pocket has ${pocketRarity(player, locked, 0)}, hand ${menu.carried}"
         }
-        helper.check(dev.pigalot.cobbleboosters.economy.EconomyService.wallet(player).dust >= before) { "dust went down" }
+        helper.check(dev.pigalot.cobbleboosters.economy.EconomyService.wallet(player).dust > before) { "the Common gave no dust" }
         helper.succeed()
     }
 
@@ -312,6 +312,19 @@ class SetGameTests : FabricGameTest {
         ) {
             "the old Charmander came back"
         }
+        helper.succeed()
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    fun fillOnADustSetReplacesOnlyThePocketsOwnCard(helper: GameTestHelper) {
+        val player = helper.player()
+        openBinder(player).clickMenuButton(player, dev.pigalot.cobbleboosters.binder.BinderMenu.BUTTON_TAB_SETS)
+        SetService.place(player, card("charmander", "common"), locked)
+        player.inventory.setItem(5, card("charmander", "rare"))
+        dev.pigalot.cobbleboosters.collection.CollectionService.store(player, card("charmander", "ultra_rare"), false, autoDust = false)
+        action(player, dev.pigalot.cobbleboosters.set.SetActionPayload.FILL, locked, confirm = true)
+        helper.check(pocketRarity(player, locked, 0) == "ultra_rare") { "locked pocket has ${pocketRarity(player, locked, 0)}" }
+        helper.check(player.inventory.getItem(5).get(ModComponents.CARD)?.rarity?.path == "rare") { "the Rare should stay: ${player.inventory.getItem(5)}" }
         helper.succeed()
     }
 
