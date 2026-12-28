@@ -48,7 +48,7 @@ object Suggestions {
  * Only rows inside the panel get widgets; scrolling or a change of shape builds them again, and the text box that had
  * focus gets it back by its field path.
  */
-class FormPanel(private val host: Host) {
+class FormPanel(val host: Host) {
     interface Host {
         val font: Font
         fun add(widget: AbstractWidget)
@@ -850,19 +850,67 @@ class FormPanel(private val host: Host) {
     }
 
     /**
-     * … beside a JSON value: the value on several lines. Done looks the field up again by its path, since the form may
-     * have reloaded while the popup was open (a resize, a save's reply).
+     * … beside a JSON value: its own form in a popup when it has one ([FormSpecs.subFormOf]: a reward, a gate, a
+     * selector...), else the value on several lines. Done looks the field up again by its path, since the form may have
+     * reloaded while the popup was open (a resize, a save's reply).
      */
     private fun jsonButton(parent: String, key: String, bx: Int, by: Int): Button = small("…", bx, by) {
+        val value = objectAt(parent)?.get(key)?.takeUnless { it.isJsonNull }
+        val sub = FormSpecs.subFormOf(folder, key)
+        val wrap = sub?.let { FormSpecs.wrapOf(it) }
+        // The value as the sub-form's object: a list under its key, a gate's set id as {id}, nothing as {}.
+        val start: JsonObject? = when {
+            sub == null -> null
+            wrap != null -> if (value == null || value.isJsonArray) JsonObject().apply { add(wrap, value ?: JsonArray()) } else null
+            value == null -> JsonObject()
+            value.isJsonObject -> value.asJsonObject.deepCopy()
+            sub == "@gate" && value.isJsonPrimitive -> JsonObject().apply { add("id", value) }
+            else -> null
+        }
+        val title = Component.literal(if (folder.startsWith("@")) "$key" else "${folder.removePrefix("@")} › $key")
+        if (sub != null && start != null) {
+            host.popup(
+                ObjectPopup(font, title, sub, start) { result ->
+                    val obj = objectAt(parent) ?: return@ObjectPopup
+                    val out: JsonElement? = when {
+                        wrap != null -> result.get(wrap)?.takeIf { it.isJsonArray && it.asJsonArray.size() > 0 }
+                        // Just a set id: the short form.
+                        sub == "@gate" && result.size() == 1 && result.get("id")?.isJsonPrimitive == true -> result.get("id")
+                        // Left empty where there was nothing: still nothing.
+                        result.size() == 0 && value == null -> null
+                        else -> result
+                    }
+                    if (out == null) obj.remove(key) else obj.add(key, out)
+                    changed()
+                    rebuild()
+                },
+            )
+            return@small
+        }
         host.popup(
-            JsonPopup(font, Component.literal(key), objectAt(parent)?.get(key)?.let { GSON.toJson(it) } ?: "") { value ->
+            JsonPopup(font, Component.literal(key), value?.let { GSON.toJson(it) } ?: "") { v ->
                 val obj = objectAt(parent) ?: return@JsonPopup
-                if (value == null) obj.remove(key) else obj.add(key, value)
+                if (v == null) obj.remove(key) else obj.add(key, v)
                 changed()
                 rebuild()
             },
         )
-    }.also { it.setTooltip(Tooltip.create(Component.translatable("screen.cobbleboosters.editor.form.json_popup"))) }
+    }.also {
+        val sub = FormSpecs.subFormOf(folder, key)
+        it.setTooltip(
+            Tooltip.create(
+                Component.translatable(
+                    if (sub !=
+                        null
+                    ) {
+                        "screen.cobbleboosters.editor.form.sub_popup"
+                    } else {
+                        "screen.cobbleboosters.editor.form.json_popup"
+                    }
+                )
+            )
+        )
+    }
 
     /**
      * Rows from pasted text: a JSON array (or one object), else a line each, put in the first column (a number when

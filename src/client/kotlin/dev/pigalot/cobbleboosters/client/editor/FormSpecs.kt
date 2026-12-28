@@ -110,6 +110,85 @@ object FormSpecs {
         f("reward", JSON, Col(60, 106, 240)),
     )
 
+    // ---- sub-forms: values opened from … in a popup of their own (docs/editor-ux.md section 3.4) ----------------------
+
+    /** A selector inside a list (a row of any_of / all_of, or of a weights list). */
+    private val SELECTOR_ROW = listOf(
+        f("type", FieldKind.Ids("elemental_type", single = true), Col(50, 70, 110)),
+        f("label", FieldKind.Ids("label", single = true), Col(50, 80, 120)),
+        f("generation", FieldKind.Scalar, Col(30, 40, 60)),
+        f("egg_group", FieldKind.Ids("egg_group", single = true), Col(50, 70, 100)),
+        f("always", BOOL),
+        f("species", FieldKind.Ids("species")),
+        f("not", JSON),
+        f("any_of", JSON),
+        f("all_of", JSON),
+    )
+
+    private val SELECTOR = listOf(
+        f("type", FieldKind.Ids("elemental_type", single = true)),
+        f("label", FieldKind.Ids("label", single = true)),
+        f("generation", FieldKind.Scalar),
+        f("egg_group", FieldKind.Ids("egg_group", single = true)),
+        f("species", FieldKind.Ids("species")),
+        f("always", BOOL),
+        f("not", JSON),
+        f("any_of", FieldKind.Objects(SELECTOR_ROW)),
+        f("all_of", FieldKind.Objects(SELECTOR_ROW)),
+    )
+
+    private val SUB_SPECS: Map<String, List<FieldSpec>> = mapOf(
+        "@selector" to SELECTOR,
+        "@selectors" to listOf(f("list", FieldKind.Objects(SELECTOR_ROW))),
+        "@weights" to listOf(f("list", FieldKind.Objects(listOf(f("multiplier", NUM, Col(40, 50, 60)), f("selector", JSON, Col(80, 160, 300)))))),
+        "@gate" to listOf(f("id", id("set")), f("from", TEXT), f("scale", choice("rarity", "completion", "none"))),
+        "@reward" to listOf(
+            f("items", FieldKind.Objects(listOf(f("id", id("item"), Col(80, 140, 200)), f("count", INT, Col(28, 36, 40))))),
+            f("boosters", FieldKind.IdNumbers("booster")),
+            f("cards", FieldKind.Ids("card")),
+            f("dust", INT),
+            f("commands", FieldKind.Lines),
+        ),
+        "@drop_mark" to listOf(f("dimensions", FieldKind.Ids("dimension")), f("chance", NUM), f("weight", NUM)),
+        "@god_pack" to listOf(
+            f("chance", NUM),
+            f("shiny", BOOL),
+            f("min_rarity", id("rarity")),
+            f("max_rarity", id("rarity")),
+            f("rarity", FieldKind.IdNumbers("rarity")),
+        ),
+        "@fill" to listOf(f("selector", JSON), f("rarity", FieldKind.Ids("rarity", single = true))),
+    )
+
+    /** Sub-forms whose value is a list: it is edited as the table under this key of the popup's object. */
+    private val WRAPS = mapOf("@selectors" to "list", "@weights" to "list")
+
+    private val GATE = mapOf("set" to "@gate")
+    private val ROW_SELECTORS = mapOf("selector" to "@selector", "not" to "@selector", "any_of" to "@selectors", "all_of" to "@selectors")
+
+    /** The sub-form for a JSON field, by folder (or sub-form) and key. */
+    private val SUB_FORMS: Map<String, Map<String, String>> = mapOf(
+        "set" to mapOf("fill" to "@fill", "drop_mark" to "@drop_mark", "reward" to "@reward"),
+        "booster" to mapOf("god_pack" to "@god_pack", "species" to "@selector", "weights" to "@weights"),
+        "effect_pool" to mapOf("selector" to "@selector"),
+        "species_rule" to mapOf("selector" to "@selector"),
+        "card_drop" to mapOf("species" to "@selector", "chance_multipliers" to "@weights"),
+        "trainer_card" to GATE,
+        "item_card" to GATE,
+        "meta_card" to GATE,
+        "effect" to GATE,
+        "@fill" to mapOf("selector" to "@selector"),
+        "@selector" to ROW_SELECTORS,
+        "@selectors" to ROW_SELECTORS,
+        "@weights" to ROW_SELECTORS,
+    )
+
+    /** The sub-form (`@reward`, `@selector`, ...) that edits [key] of a [folder] entry, or null (plain JSON). */
+    fun subFormOf(folder: String, key: String): String? = SUB_FORMS[folder]?.get(key)
+
+    /** For a sub-form of a list: the key its table is under in the popup. */
+    fun wrapOf(sub: String): String? = WRAPS[sub]
+
     private val SPECS: Map<String, List<FieldSpec>> = mapOf(
         "rarity" to listOf(
             f("order", INT), f("weight", NUM), f("effect_rolls", INT), f("effect_scale", NUM), f("perk_level", INT),
@@ -194,7 +273,7 @@ object FormSpecs {
     /** Every file can be switched off. */
     private val COMMON = listOf(f("disabled", BOOL))
 
-    fun of(folder: String): List<FieldSpec> = SPECS[folder].orEmpty() + COMMON
+    fun of(folder: String): List<FieldSpec> = if (folder.startsWith("@")) SUB_SPECS[folder].orEmpty() else SPECS[folder].orEmpty() + COMMON
 
     private val CARD_GROUPS = mapOf(
         "color" to "art",

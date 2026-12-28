@@ -46,8 +46,12 @@ abstract class Overlay(protected val font: Font) {
         g.fill(x, y, x + w, y + h, 0xF0181818.toInt())
         draw(g, mouseX, mouseY)
         for (widget in widgets) widget.render(g, mouseX, mouseY, partialTick)
+        drawOver(g, mouseX, mouseY, partialTick)
         g.pose().popPose()
     }
+
+    /** Drawn over the widgets (suggestion lists, a popup opened from this one). */
+    protected open fun drawOver(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {}
 
     open fun mouseClicked(mx: Double, my: Double, button: Int): Boolean {
         for (widget in widgets) {

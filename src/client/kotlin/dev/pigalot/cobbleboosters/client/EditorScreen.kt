@@ -79,6 +79,11 @@ object ClientEditor {
     var previewsSent = 0
     var previewsBack = 0
 
+    /** The selector form's last count: its token, and the line to show. */
+    var selectorToken = ""
+    var selectorLine = ""
+    var selectorBad = false
+
     /** The last Tools command's output. */
     var toolLines: List<String> = emptyList()
     var toolOk = true
@@ -149,6 +154,16 @@ object ClientEditor {
                 }
                 o.getAsJsonObject("counts")?.let { c ->
                     counts = c.entrySet().associate { (k, v) -> k to (v.asJsonArray[0].asInt to v.asJsonArray[1].asInt) }
+                }
+            }
+            "selector" -> {
+                selectorToken = o.get("token").asString
+                selectorBad = o.has("error")
+                selectorLine = o.get("error")?.asString ?: run {
+                    val some = o.getAsJsonArray("some").map { it.asString }
+                    val n = o.get("count").asInt
+                    Component.translatable("screen.cobbleboosters.editor.selector.count", n).string +
+                        if (some.isEmpty()) "" else ": " + some.joinToString(", ") + if (n > some.size) ", …" else ""
                 }
             }
             "preview" -> {
@@ -1298,6 +1313,12 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
 
     /** Opens [id] in this folder as a list click does; for tests. */
     fun openForTest(id: String) = leave { openEntry(id) }
+
+    /** The open popup or dropdown; for tests. */
+    fun overlayObjectForTest() = overlay
+
+    /** Opens [id] in [folder]; for tests. */
+    fun openElsewhereForTest(folder: String, id: String) = leave { openElsewhere(folder, id) }
 
     /** Whether a popup or dropdown is open; for tests. */
     fun overlayForTest() = overlay != null

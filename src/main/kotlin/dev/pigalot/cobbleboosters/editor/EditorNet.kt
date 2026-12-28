@@ -111,6 +111,10 @@ object EditorNet {
             (it as? JsonObject)?.get("type")?.takeIf { t -> t.isJsonPrimitive }?.asString
         }
         o.add("effect_type", JsonArray().also { a -> types.distinct().sorted().forEach(a::add) })
+        // Species labels and egg groups, for the selector form.
+        val species = runCatching { dev.pigalot.cobbleboosters.booster.SpeciesCatalog.all }.getOrDefault(emptyList())
+        o.add("label", JsonArray().also { a -> species.flatMap { it.info.labels }.distinct().sorted().forEach(a::add) })
+        o.add("egg_group", JsonArray().also { a -> species.flatMap { it.info.eggGroups }.distinct().sorted().forEach(a::add) })
         send(player, "lists", o)
     }
 
@@ -365,6 +369,21 @@ object EditorNet {
         send(player, "preview", o)
     }
 
+    /** The selector form's count: [body] is "<token>\n<selector json>"; replies with how many species match, and some. */
+    private fun selectorCount(player: ServerPlayer, body: String) {
+        val o = JsonObject()
+        o.addProperty("token", body.substringBefore('\n'))
+        try {
+            val selector = dev.pigalot.cobbleboosters.data.SpeciesSelector.parse(JsonParser.parseString(body.substringAfter('\n')))
+            val hits = dev.pigalot.cobbleboosters.booster.SpeciesCatalog.all.filter { selector.test(it.info) }.sortedBy { it.dex }
+            o.addProperty("count", hits.size)
+            o.add("some", JsonArray().also { a -> hits.take(8).forEach { a.add(it.id.path) } })
+        } catch (e: Exception) {
+            o.addProperty("error", (e.message ?: e.toString()).take(200))
+        }
+        send(player, "selector", o)
+    }
+
     fun handle(player: ServerPlayer, p: EditorRequestPayload) {
         if (!allowed(player)) return
         val who = player.gameProfile.name
@@ -413,6 +432,7 @@ object EditorNet {
             "refresh_cards" -> result(player, true, listOf("${CardWalker.refresh(player.server)} cards updated"))
             "tool" -> tool(player, p.body)
             "preview" -> needId()?.let { draftPreview(player, p.folder, it, p.body) }
+            "selector" -> selectorCount(player, p.body)
         }
     }
 }

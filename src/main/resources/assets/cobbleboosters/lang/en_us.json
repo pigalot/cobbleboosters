@@ -624,5 +624,9 @@
   "screen.cobbleboosters.editor.popup.discard_all": "Discard all and close",
   "screen.cobbleboosters.editor.conflict.by": "⚠ Changed by %s while you were editing",
   "screen.cobbleboosters.editor.preview.draft": "your edit",
-  "screen.cobbleboosters.editor.preview.updating": "updating…"
+  "screen.cobbleboosters.editor.preview.updating": "updating…",
+  "screen.cobbleboosters.editor.form.json_view": "JSON",
+  "screen.cobbleboosters.editor.form.sub_popup": "Edit as a form",
+  "screen.cobbleboosters.editor.selector.count": "Matches %s species",
+  "screen.cobbleboosters.editor.selector.empty": "Empty: set at least one field"
 }

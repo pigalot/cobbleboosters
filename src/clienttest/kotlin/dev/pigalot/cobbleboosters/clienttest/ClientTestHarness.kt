@@ -969,6 +969,56 @@ object ClientTestHarness : ClientModInitializer {
                 "Kanto Professor"
             true
         }
+        // Sub-forms: an effect's set gate opens as a form; a pool's selector as the selector builder, with its species count.
+        step("editor gate select", 5) { mc ->
+            (mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen).formSelect("/effects", 0)
+            true
+        }
+        step("editor gate open", 5) { mc ->
+            val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
+            val more = screen.children().filterIsInstance<net.minecraft.client.gui.components.Button>().firstOrNull { it.message.string == "…" }
+            if (more == null) {
+                results += "FAIL editor gate: no … button"
+                return@step true
+            }
+            more.onPress()
+            val o = screen.overlayObjectForTest()
+            if (!dev.pigalot.cobbleboosters.client.editor.ObjectPopup.isOn(o, "@gate")) results += "FAIL editor gate: no gate form ($o)"
+            if (dev.pigalot.cobbleboosters.client.editor.ObjectPopup.valueOf(o)?.has("id") != true) results += "FAIL editor gate: no id in the form"
+            true
+        }
+        step("editor gate shot", 5) { mc ->
+            shot(mc, "13u_editor_gate_form")
+            val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
+            screen.keyPressed(256, 0, 0)
+            if (screen.overlayForTest()) results += "FAIL editor gate: Escape didn't close the form"
+            screen.openElsewhereForTest("effect_pool", "cobbleboosters:legendary")
+            true
+        }
+        step("editor selector open", 15) { mc ->
+            val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
+            val more = screen.children().filterIsInstance<net.minecraft.client.gui.components.Button>().firstOrNull { it.message.string == "…" }
+            if (more == null) {
+                results += "FAIL editor selector: no … button"
+                return@step true
+            }
+            more.onPress()
+            if (!dev.pigalot.cobbleboosters.client.editor.ObjectPopup.isOn(screen.overlayObjectForTest(), "@selector")) {
+                results +=
+                    "FAIL editor selector: no selector form"
+            }
+            true
+        }
+        step("editor selector shot", 40) { mc ->
+            val line = dev.pigalot.cobbleboosters.client.ClientEditor.selectorLine
+            if (!line.startsWith("Matches")) results += "FAIL editor selector: count line '$line'"
+            shot(mc, "13v_editor_selector")
+            val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
+            screen.keyPressed(256, 0, 0)
+            screen.openElsewhereForTest("trainer_card", "cbclient:kanto_professor")
+            true
+        }
+        step("editor back to card", 15) { _ -> true }
         // Other GUI scales: 960×540 (dock: preview, problems, Tools and History beside the form) and 640×360 (preview column).
         step("editor scale 2", 5) { mc ->
             editorScaleBefore = mc.options.guiScale().get()
