@@ -80,7 +80,7 @@ class ObjectPopup(
         }
         add(Component.translatable("screen.cobbleboosters.editor.form.json_view"), x + 4) { openJson() }
         add(Component.translatable("screen.cobbleboosters.editor.popup.done"), x + w - 2 * bw - 8) { submit() }
-        add(Component.translatable("screen.cobbleboosters.editor.popup.cancel"), x + w - bw - 4) { close() }
+        add(Component.translatable("screen.cobbleboosters.editor.popup.cancel"), x + w - bw - 4) { cancel() }
         child?.place(screenW, screenH)
     }
 
@@ -177,9 +177,10 @@ class ObjectPopup(
             ChoicePopup(
                 font,
                 Component.translatable("screen.cobbleboosters.editor.popup.sub_discard"),
+                // Escape on the question keeps editing (the last choice), as Escape there shouldn't lose the edit.
                 listOf(
-                    Component.translatable("screen.cobbleboosters.editor.popup.keep_editing") to {},
                     Component.translatable("screen.cobbleboosters.editor.popup.discard") to { close() },
+                    Component.translatable("screen.cobbleboosters.editor.popup.keep_editing") to {},
                 ),
             ),
         )

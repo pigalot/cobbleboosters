@@ -145,6 +145,7 @@ object ClientEditor {
                     clearEntry()
                     previewsSent = 0
                     previewsBack = 0
+                    selectorLines.clear()
                     draftKey = ""
                     entries = emptyList()
                     history = emptyList()

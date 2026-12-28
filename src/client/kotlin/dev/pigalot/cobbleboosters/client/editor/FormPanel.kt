@@ -561,11 +561,15 @@ class FormPanel(val host: Host) {
         val list = (value as? JsonArray) ?: JsonArray()
         val sel = (selected[path] ?: -1).takeIf { it in 0 until list.size() } ?: -1
         // A range: from the anchor to the selected row.
-        val anchor = rangeAnchor[path]?.takeIf { sel >= 0 && it in 0 until list.size() && it != sel }
+        // Not while a filter hides rows: a range would take rows that can't be seen.
+        val anchor = rangeAnchor[path]?.takeIf { sel >= 0 && it in 0 until list.size() && it != sel && filters[path].isNullOrBlank() }
         val lo = if (anchor != null) minOf(anchor, sel) else sel
         val hi = if (anchor != null) maxOf(anchor, sel) else sel
         fun put(items: List<JsonElement>, select: Int, newAnchor: Int? = null) {
             if (newAnchor != null) rangeAnchor[path] = newAnchor else rangeAnchor.remove(path)
+            // Tables inside these rows: their selections were by the old row numbers.
+            selected.keys.removeIf { it.startsWith("$path/") }
+            rangeAnchor.keys.removeIf { it.startsWith("$path/") }
             if (items.isEmpty()) {
                 obj.remove(key)
             } else {
@@ -697,7 +701,7 @@ class FormPanel(val host: Host) {
             tool("+", "row_add", true) { ops.add() }
             tool("⧉", "row_copy", sel >= 0) { ops.duplicate() }
             tool("↑", "row_up", if (anchor != null) lo > 0 else step(-1) >= 0) { ops.move(-1) }
-            tool("↓", "row_down", if (anchor != null) hi < list.size() - 1 else step(1) >= 0) { ops.move(1) }
+            tool("↓", "row_down", if (anchor != null) hi < list.size() - 1 else sel >= 0 && step(1) >= 0) { ops.move(1) }
             tool("✕", "row_remove", sel >= 0) { ops.remove() }
             tool("⎘", "row_paste", true) { pasteInto(path, specs.firstOrNull { it.key == firstCol }) }
         }
@@ -827,8 +831,8 @@ class FormPanel(val host: Host) {
                             cx += cw
                         }
                         // Shift-click: a range from the row selected before.
-                        if (net.minecraft.client.gui.screens.Screen.hasShiftDown() && sel >= 0) {
-                            rangeAnchor[path] = rangeAnchor[path] ?: sel
+                        if (net.minecraft.client.gui.screens.Screen.hasShiftDown() && sel >= 0 && filters[path].isNullOrBlank()) {
+                            rangeAnchor[path] = anchor ?: sel
                         } else {
                             rangeAnchor.remove(path)
                         }
@@ -1005,8 +1009,9 @@ class FormPanel(val host: Host) {
         val shift = modifiers and 1 != 0
         val ranged = rangeAnchor[table]?.takeIf { it != row && it in 0 until ops.size }
         // Up and Down with Shift grow or shrink a range; without, they leave it.
-        if ((keyCode == 265 || keyCode == 264) && !alt && !ctrl) {
-            if (shift) rangeAnchor[table] = ranged ?: row else rangeAnchor.remove(table)
+        // (Only when there is a row to go to: at the edge nothing is built again, so nothing may change.)
+        if ((keyCode == 265 || keyCode == 264) && !alt && !ctrl && ops.step(if (keyCode == 265) -1 else 1) >= 0) {
+            if (shift && filters[table].isNullOrBlank()) rangeAnchor[table] = ranged ?: row else rangeAnchor.remove(table)
         }
         // Ctrl+Shift+C: the selected rows as JSON, to paste elsewhere (⎘ takes a JSON list).
         if (keyCode == 67 && ctrl && shift && !alt) {
@@ -1389,6 +1394,8 @@ class FormPanel(val host: Host) {
      */
     fun jump(error: String): Boolean {
         lastJump = error
+        // Going to an error's row is a selection of its own, not the end of a range.
+        rangeAnchor.clear()
         val hit = hits()[error].orEmpty()
         // A field if one is named, else the row.
         val rowHits = hit.filter { it.endsWith("/") }
@@ -1442,6 +1449,7 @@ class FormPanel(val host: Host) {
 
     /** Selects row [index] of the table at [path] (`/effects`, `/slots`). */
     fun select(path: String, index: Int) {
+        rangeAnchor.remove(path)
         selected[path] = index
         rebuild()
     }
