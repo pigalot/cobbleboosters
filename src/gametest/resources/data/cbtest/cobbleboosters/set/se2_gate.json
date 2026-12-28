@@ -1,0 +1,15 @@
+{
+  "_comment": "SetEffectGameTests: gates effects on a filled Pidgey slot, and marks Pidgey cards dropped in the overworld.",
+  "name": "SE2 Gate",
+  "series": "test",
+  "mode": "slotted",
+  "slots": [
+    {
+      "species": "pidgey"
+    }
+  ],
+  "drop_mark": {
+    "dimensions": "minecraft:overworld",
+    "chance": 1.0
+  }
+}

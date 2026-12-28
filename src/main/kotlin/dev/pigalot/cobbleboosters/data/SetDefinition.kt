@@ -95,12 +95,13 @@ data class SetReward(
             boosters = o.getAsJsonObject("boosters")?.entrySet()?.associate { (k, v) ->
                 val id = parseId(k)
                 require(id in boosterIds) { "unknown booster $id" }
-                id to v.asInt.coerceIn(1, 64)
+                require(v.asInt >= 1) { "booster $id count must be at least 1" }
+                id to v.asInt.coerceAtMost(64)
             } ?: emptyMap(),
             cards = o.getAsJsonArray("cards")?.map { el ->
                 parseId(el.asString).also { require(cardExists(it)) { "unknown card $it" } }
             } ?: emptyList(),
-            dust = o.get("dust")?.asLong ?: 0,
+            dust = (o.get("dust")?.asLong ?: 0).also { require(it >= 0) { "dust can't be negative" } },
             commands = o.get("commands")?.let { c -> if (c.isJsonArray) c.asJsonArray.map { it.asString } else listOf(c.asString) } ?: emptyList(),
         )
     }
@@ -227,7 +228,9 @@ data class SetDefinition(
             val mark = o.getAsJsonObject("drop_mark")?.let { m ->
                 val chance = m.get("chance")?.asDouble ?: 1.0
                 require(chance in 0.0..1.0) { "drop_mark.chance must be between 0 and 1" }
-                DropMark(DimensionFilter.parse(m), chance, m.get("weight")?.asDouble ?: 1.0)
+                val weight = m.get("weight")?.asDouble ?: 1.0
+                require(weight > 0) { "drop_mark.weight must be above 0" }
+                DropMark(DimensionFilter.parse(m), chance, weight)
             }
             return SetDefinition(
                 id = id,

@@ -9,6 +9,8 @@ import com.cobblemon.mod.common.api.storage.party.PartyPosition
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity
 import com.cobblemon.mod.common.pokemon.Pokemon
 import com.cobblemon.mod.common.pokemon.activestate.SentOutState
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import dev.pigalot.cobbleboosters.binder.BinderMenu
 import dev.pigalot.cobbleboosters.booster.BoosterPackItem
 import dev.pigalot.cobbleboosters.card.CardData
@@ -22,12 +24,24 @@ import dev.pigalot.cobbleboosters.client.BinderScreen
 import dev.pigalot.cobbleboosters.client.BoosterRevealScreen
 import dev.pigalot.cobbleboosters.client.ClientCollection
 import dev.pigalot.cobbleboosters.client.ClientConfig
+import dev.pigalot.cobbleboosters.client.ClientEditor
+import dev.pigalot.cobbleboosters.client.ClientSets
+import dev.pigalot.cobbleboosters.client.EditorScreen
 import dev.pigalot.cobbleboosters.client.SettingsScreen
 import dev.pigalot.cobbleboosters.client.WorkbenchScreen
+import dev.pigalot.cobbleboosters.client.editor.ChoicePopup
+import dev.pigalot.cobbleboosters.client.editor.FieldKind
+import dev.pigalot.cobbleboosters.client.editor.FolderDropdown
+import dev.pigalot.cobbleboosters.client.editor.FormSpecs
+import dev.pigalot.cobbleboosters.client.editor.IdPopup
+import dev.pigalot.cobbleboosters.client.editor.Overlay
 import dev.pigalot.cobbleboosters.collection.CollectionService
 import dev.pigalot.cobbleboosters.collection.TeamLookup
 import dev.pigalot.cobbleboosters.collection.TeamRef
 import dev.pigalot.cobbleboosters.data.CardDataManager
+import dev.pigalot.cobbleboosters.data.GateScale
+import dev.pigalot.cobbleboosters.data.SetGate
+import dev.pigalot.cobbleboosters.data.parseId
 import dev.pigalot.cobbleboosters.display.CardDisplayBlockEntity
 import dev.pigalot.cobbleboosters.economy.BinderAddonItem
 import dev.pigalot.cobbleboosters.economy.CardFinishes
@@ -35,12 +49,15 @@ import dev.pigalot.cobbleboosters.economy.EconomyService
 import dev.pigalot.cobbleboosters.economy.WorkbenchMenu
 import dev.pigalot.cobbleboosters.economy.WorkbenchOpenData
 import dev.pigalot.cobbleboosters.economy.Workbenches
+import dev.pigalot.cobbleboosters.editor.EditorLayer
+import dev.pigalot.cobbleboosters.editor.EditorService
 import dev.pigalot.cobbleboosters.effect.ActiveCardEffects
 import dev.pigalot.cobbleboosters.effect.RideBonuses
 import dev.pigalot.cobbleboosters.effect.SpawnLure
 import dev.pigalot.cobbleboosters.registry.ModBlocks
 import dev.pigalot.cobbleboosters.registry.ModComponents
 import dev.pigalot.cobbleboosters.registry.ModItems
+import dev.pigalot.cobbleboosters.set.SetService
 import io.wispforest.accessories.api.AccessoriesCapability
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
@@ -49,6 +66,10 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.Screenshot
+import net.minecraft.client.gui.components.AbstractWidget
+import net.minecraft.client.gui.components.Button
+import net.minecraft.client.gui.components.EditBox
+import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.gui.screens.TitleScreen
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 import net.minecraft.client.gui.screens.inventory.InventoryScreen
@@ -141,6 +162,7 @@ object ClientTestHarness : ClientModInitializer {
             LOG.info("Step done: {}", current.name)
             steps.removeFirst()
             stepTicks = 0
+            pollTicks = 0
             waitTicks = steps.firstOrNull()?.delay ?: 0
         }
     }
@@ -260,6 +282,156 @@ object ClientTestHarness : ClientModInitializer {
         val f = obj.javaClass.getDeclaredField(name).also { it.isAccessible = true }
         f.setDouble(obj, value)
     }
+
+    // ---- waiting, the editor and the Sets tab -------------------------------------------------------------------------
+
+    /** Ticks the current waiting step has waited (reset when a step ends). */
+    private var pollTicks = 0
+
+    /** A step that waits for [ready] (at most [limit] ticks, then a FAIL), then runs [then]. */
+    private fun waitStep(name: String, delay: Int = 5, limit: Int = 400, ready: (Minecraft) -> Boolean, then: (Minecraft) -> Unit) {
+        step(name, delay) { mc ->
+            val ok = ready(mc)
+            if (!ok && ++pollTicks < limit) return@step false
+            if (!ok) results += "FAIL $name: timed out"
+            then(mc)
+            true
+        }
+    }
+
+    private const val PROF = "cbclient:kanto_professor"
+    private const val DUP = "cbclient:kanto_professor_dup"
+    private const val KANTO = "cbclient:kanto_starters"
+    private const val NETHER = "cbclient:nether_relics"
+
+    private fun editorScreen(mc: Minecraft) = mc.screen as EditorScreen
+
+    private fun editorButton(screen: Screen, key: String): Button? =
+        screen.children().filterIsInstance<Button>().firstOrNull { it.message.string == Component.translatable(key).string }
+
+    private fun nameOf(json: String): String? = try {
+        JsonParser.parseString(json).asJsonObject.get("name")?.asString
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun sameJson(a: String, b: String): Boolean = try {
+        JsonParser.parseString(a) == JsonParser.parseString(b)
+    } catch (e: Exception) {
+        false
+    }
+
+    /** The top-level keys whose values differ, for a failure line. */
+    private fun jsonDiff(form: String, server: String): String {
+        val a = runCatching { JsonParser.parseString(form) }.getOrNull()
+        val b = runCatching { JsonParser.parseString(server) }.getOrNull()
+        if (a !is JsonObject || b !is JsonObject) return "form ${form.take(200)} / server ${server.take(200)}"
+        return (a.keySet() + b.keySet()).filter { a.get(it) != b.get(it) }.take(4).joinToString("; ") { k ->
+            "$k: form ${a.get(k)?.toString()?.take(150)} / server ${b.get(k)?.toString()?.take(150)}"
+        }
+    }
+
+    /** Types the open entry's name into its name box; false if there is none. */
+    private fun setNameBox(screen: EditorScreen, name: String): Boolean {
+        val now = nameOf(screen.editTextForTest()) ?: return false
+        val box = screen.children().filterIsInstance<EditBox>().firstOrNull { it.value == now } ?: return false
+        box.value = name
+        return true
+    }
+
+    /** The trainer card [PROF]'s name on the server. */
+    private fun serverName(mc: Minecraft): String? {
+        var name: String? = null
+        onServer(mc) { _ -> name = EditorService.current("trainer_card", parseId(PROF))?.asJsonObject?.get("name")?.asString }
+        return name
+    }
+
+    /** Someone else (not this screen) saves [PROF] with [name]. */
+    private fun renameOnServer(mc: Minecraft, name: String) {
+        onServer(mc) { _ ->
+            val now = EditorService.current("trainer_card", parseId(PROF))!!.asJsonObject.deepCopy()
+            now.addProperty("name", name)
+            val r = EditorService.save("Rival", "save", "trainer_card", parseId(PROF), now)
+            if (r !is EditorService.Result.Ok) results += "FAIL rename $PROF on the server: $r"
+        }
+    }
+
+    /** The editor layer and the history length, to tell whether anything changed. */
+    private fun layerSnapshot(): String = EditorLayer.files.toSortedMap().entries.joinToString("\n") { (f, m) ->
+        f + ": " + m.entries.sortedBy { it.key.toString() }.joinToString { "${it.key}=${it.value}" }
+    } + "\nhistory " + EditorService.history(5000).size
+
+    private var layerBefore = ""
+
+    /** Entries for the form round-trip (folder, id), and whether the first has been asked for. */
+    private val roundTrip = ArrayDeque<Pair<String, String>>()
+    private var roundTripAsked = false
+
+    /** [PROF] before the editor flows, put back after them. */
+    private var flowOriginal = ""
+
+    /**
+     * The open entry's form, untouched, must be the server's JSON on every page; then every box set to its own text
+     * (a click and an edit that changes nothing) should be too (a WARN: a value the form shows but can't write back).
+     */
+    private fun checkRoundTrip(screen: EditorScreen, folder: String, id: String) {
+        val server = ClientEditor.json
+        if (!screen.formShownForTest()) {
+            results += "form round-trip $folder $id: not shown as a form (JSON only)"
+            return
+        }
+        val pages = FormSpecs.of(folder).filter { (it.kind as? FieldKind.Objects)?.page == true }.map { it.key }
+        var bad = 0
+        for (page in listOf<String?>(null) + pages) {
+            screen.formPage(page)
+            val text = screen.editTextForTest()
+            if (!sameJson(text, server)) {
+                bad++
+                results += "FAIL form round-trip $folder $id (${page ?: "general"} page): ${jsonDiff(text, server)}"
+            } else {
+                for (b in screen.children().filterIsInstance<EditBox>().toList()) {
+                    val same = b.value
+                    b.value = same
+                }
+                val touched = screen.editTextForTest()
+                if (!sameJson(touched, server)) results += "WARN form touch $folder $id (${page ?: "general"} page): ${jsonDiff(touched, server)}"
+            }
+            screen.dropEditForTest()
+        }
+        screen.formPage(null)
+        if (bad == 0) results += "form round-trip $folder $id: ok (${pages.size + 1} pages)"
+    }
+
+    private fun binderScreen(mc: Minecraft) = mc.screen as BinderScreen
+
+    private fun clickAt(mc: Minecraft, p: Pair<Double, Double>) {
+        binderScreen(mc).mouseClicked(p.first, p.second, 0)
+    }
+
+    /** [set]'s pockets on the server: slot to the card's data. */
+    private fun serverPockets(mc: Minecraft, set: String): Map<Int, CardData?> {
+        var out: Map<Int, CardData?> = emptyMap()
+        onServer(mc) { player -> out = SetService.store(player).pockets[parseId(set)]?.mapValues { it.value.get(ModComponents.CARD) }.orEmpty() }
+        return out
+    }
+
+    private fun serverCarried(mc: Minecraft): ItemStack {
+        var out = ItemStack.EMPTY
+        onServer(mc) { player -> out = player.containerMenu.carried.copy() }
+        return out
+    }
+
+    /** Puts a new [species] card of [rarity] in the server player's hand (the cursor) in the open menu. */
+    private fun carry(mc: Minecraft, species: String, rarity: String) {
+        onServer(mc) { player ->
+            player.containerMenu.setCarried(card(species, rarity))
+            player.containerMenu.broadcastChanges()
+        }
+    }
+
+    /** The Nether Relics pocket the Sets tab test locks a card into. */
+    private var lockPocket = -1
+    private var fillBefore = 0
 
     private fun script() {
         step("wait for title screen", 0) { mc ->
@@ -609,6 +781,27 @@ object ClientTestHarness : ClientModInitializer {
             shot(mc, "05i_gated_on")
             true
         }
+        // The finished set as the client has it: the gate's multiplier and the pockets are the server's.
+        step("finished set on the client", 5) { mc ->
+            val gate = ClientSets.cardGates[parseId(PROF)]?.firstNotNullOfOrNull { it.second }
+                ?: SetGate(parseId(KANTO), null, GateScale.RARITY).also { results += "FAIL set gate of $PROF not synced to the client" }
+            var server = -1.0
+            var pockets: Map<Int, CardData?> = emptyMap()
+            onServer(mc) { player ->
+                server = SetService.multiplier(player, gate, null)
+                pockets = SetService.store(player).pockets[parseId(KANTO)]?.mapValues { it.value.get(ModComponents.CARD) }.orEmpty()
+            }
+            val client = ClientSets.multiplier(gate, null)
+            val view = ClientSets.view?.takeIf { it.set == parseId(KANTO) }?.pockets?.mapValues { it.value.get(ModComponents.CARD) }
+            val ok = server > 0 && kotlin.math.abs(client - server) < 1e-9 && view == pockets
+            if (!ok && ++pollTicks < 200) return@step false
+            if (ok) {
+                results += "finished set on the client: multiplier $client, ${pockets.size} pockets"
+            } else {
+                results += "FAIL finished set on the client: multiplier client $client server $server; pockets client ${view?.keys} server ${pockets.keys}"
+            }
+            true
+        }
         step("marked card", 5) { mc ->
             onServer(mc) { player ->
                 val marked = card("squirtle", "rare")
@@ -640,6 +833,101 @@ object ClientTestHarness : ClientModInitializer {
             shot(mc, "05g_sets_owned")
             true
         }
+        // Clicks on the Sets tab, through mouseClicked: the set list, a slotted pocket, a locked set, a dust swap, Fill.
+        step("sets click: pick a set in the list", 5) { mc ->
+            val p = binderScreen(mc).setRowPointForTest(parseId(KANTO))
+            if (p == null) {
+                results += "FAIL sets click: $KANTO not in the set list"
+            } else {
+                clickAt(mc, p)
+                if (ClientSets.selected != parseId(KANTO)) results += "FAIL sets click: a click on a set's row didn't select it (${ClientSets.selected})"
+            }
+            true
+        }
+        waitStep("sets click: set viewed", 5, 200, { _ -> ClientSets.view?.set == parseId(KANTO) }) { mc ->
+            if (!binderScreen(mc).menu.carried.isEmpty) results += "FAIL sets click: something in the hand before the slotted test"
+            // Empty hand on a filled pocket of a slotted set: the card comes out to the hand.
+            clickAt(mc, binderScreen(mc).pocketPointForTest(0))
+        }
+        waitStep("sets click: taken out", 5, 200, { mc -> !binderScreen(mc).menu.carried.isEmpty && 0 !in serverPockets(mc, KANTO) }) { mc ->
+            val held = binderScreen(mc).menu.carried.get(ModComponents.CARD)?.species?.path
+            if (held != "bulbasaur") results += "FAIL sets click: took out '$held', not pocket 1's bulbasaur"
+            // Carried onto the open pocket: one click puts it back.
+            clickAt(mc, binderScreen(mc).pocketPointForTest(0))
+        }
+        waitStep("sets click: put back", 5, 200, { mc -> binderScreen(mc).menu.carried.isEmpty && 0 in serverPockets(mc, KANTO) }) { _ -> }
+        // A locked set: the first click only arms the pocket; the second locks the card in.
+        step("sets click: carry a fire card", 5) { mc ->
+            carry(mc, "charmander", "common")
+            true
+        }
+        waitStep("sets click: open the locked set", 5, 200, { mc -> !binderScreen(mc).menu.carried.isEmpty }) { mc ->
+            val p = binderScreen(mc).setRowPointForTest(parseId(NETHER))
+            if (p == null) results += "FAIL sets click: $NETHER not in the set list" else clickAt(mc, p)
+        }
+        waitStep("sets click: locked set viewed", 5, 200, { _ -> ClientSets.view?.set == parseId(NETHER) }) { mc ->
+            lockPocket = ClientSets.get(parseId(NETHER))?.slots?.indexOfFirst { it.species?.path == "charmander" } ?: -1
+            if (lockPocket < 0) {
+                results += "FAIL sets click: no charmander pocket in $NETHER"
+            } else {
+                clickAt(mc, binderScreen(mc).pocketPointForTest(lockPocket))
+                if (binderScreen(mc).pendingLockForTest() != lockPocket) results += "FAIL sets click: a first click on a locked pocket didn't arm it"
+            }
+        }
+        step("sets click: first click sent nothing", 15) { mc ->
+            if (lockPocket >= 0) {
+                if (serverPockets(mc, NETHER).isNotEmpty() || serverCarried(mc).isEmpty) {
+                    results += "FAIL sets click: one click on a locked pocket locked the card in"
+                }
+                clickAt(mc, binderScreen(mc).pocketPointForTest(lockPocket))
+            }
+            true
+        }
+        waitStep("sets click: locked in", 5, 200, { mc -> lockPocket < 0 || lockPocket in serverPockets(mc, NETHER) }) { mc ->
+            if (lockPocket >= 0 && !serverCarried(mc).isEmpty) results += "FAIL sets click: the card stayed in the hand after locking in"
+        }
+        // A better card onto the locked (dust) pocket: also two clicks, and the old card turns to dust.
+        step("sets click: carry a better card", 5) { mc ->
+            carry(mc, "charmander", "rare")
+            true
+        }
+        waitStep("sets click: swap first click", 5, 200, { mc ->
+            binderScreen(mc).menu.carried.get(ModComponents.CARD)?.rarity?.path == "rare"
+        }) { mc ->
+            if (lockPocket >= 0) {
+                clickAt(mc, binderScreen(mc).pocketPointForTest(lockPocket))
+                if (binderScreen(mc).pendingLockForTest() != lockPocket) {
+                    results += "FAIL sets click: a swap that dusts the old card didn't ask for a second click"
+                }
+            }
+        }
+        step("sets click: swap first click sent nothing", 15) { mc ->
+            if (lockPocket >= 0) {
+                val now = serverPockets(mc, NETHER)[lockPocket]?.rarity?.path
+                if (now != "common") results += "FAIL sets click: one click swapped the locked card (now $now)"
+                clickAt(mc, binderScreen(mc).pocketPointForTest(lockPocket))
+            }
+            true
+        }
+        waitStep("sets click: swapped", 5, 200, { mc -> lockPocket < 0 || serverPockets(mc, NETHER)[lockPocket]?.rarity?.path == "rare" }) { mc ->
+            val back = serverCarried(mc)
+            if (lockPocket >= 0 && !back.isEmpty) results += "FAIL sets click: the swapped-out card came back (${back.hoverName.string}); a dust set dusts it"
+        }
+        // Fill on a locked set: the first click arms it and sends nothing; picking a set in the list disarms it.
+        step("sets click: fill arms first", 5) { mc ->
+            fillBefore = serverPockets(mc, NETHER).size
+            clickAt(mc, binderScreen(mc).fillPointForTest())
+            if (binderScreen(mc).pendingLockForTest() != -2) results += "FAIL sets click: Fill on a locked set didn't ask for a second click"
+            true
+        }
+        step("sets click: fill sent nothing", 15) { mc ->
+            if (serverPockets(mc, NETHER).size != fillBefore) results += "FAIL sets click: one click on Fill filled a locked set"
+            val p = binderScreen(mc).setRowPointForTest(parseId(KANTO))
+            if (p != null) clickAt(mc, p)
+            if (binderScreen(mc).pendingLockForTest() != -1) results += "FAIL sets click: picking a set didn't disarm Fill"
+            true
+        }
+        waitStep("sets click: back on kanto", 5, 200, { _ -> ClientSets.view?.set == parseId(KANTO) }) { _ -> }
         step("close binder", 5) { mc ->
             ClientCollection.effect = ClientCollection.EffectGroup.ANY
             mc.player!!.closeContainer()
@@ -820,6 +1108,25 @@ object ClientTestHarness : ClientModInitializer {
             shot(mc, "13d_editor_history")
             true
         }
+        step("editor export", 5) { mc ->
+            val b = editorButton(editorScreen(mc), "screen.cobbleboosters.editor.export")
+            if (b == null) {
+                results += "FAIL editor export: no button"
+            } else {
+                ClientEditor.messages = emptyList()
+                b.onPress()
+            }
+            true
+        }
+        waitStep("editor exported", 5, 200, { mc ->
+            ClientEditor.lastAction == "export" && ClientEditor.messages.isNotEmpty() && ClientEditorWait.settled(mc)
+        }) { _ ->
+            val e = ClientEditor
+            val line = e.messages.firstOrNull().orEmpty()
+            val path = line.removePrefix("Exported to ").trim()
+            if (!e.ok || !line.startsWith("Exported to ") || !File(path).isFile) results += "FAIL editor export: ok=${e.ok} '$line'"
+            e.messages = emptyList()
+        }
         step("editor tools", 5) { mc ->
             val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
             screen.children().filterIsInstance<net.minecraft.client.gui.components.Button>()
@@ -837,6 +1144,52 @@ object ClientTestHarness : ClientModInitializer {
         }
         step("editor tools shot", 5) { mc ->
             shot(mc, "13e_editor_tools")
+            true
+        }
+        // Only the listed commands run from Tools, and none longer than 512 characters; nothing changes.
+        step("editor tools refused: before", 5) { mc ->
+            onServer(mc) { _ -> layerBefore = layerSnapshot() }
+            true
+        }
+        for ((label, cmd) in listOf("clear all" to "editor clear all", "op" to "op x", "600 characters" to "find card " + "a".repeat(590))) {
+            step("editor tools refused: $label", 5) { _ ->
+                ClientEditor.toolLines = emptyList()
+                ClientEditor.send("tool", body = cmd)
+                true
+            }
+            waitStep("editor tools refused: $label reply", 5, 200, { mc -> ClientEditor.toolLines.isNotEmpty() && ClientEditorWait.settled(mc) }) { _ ->
+                val e = ClientEditor
+                if (e.toolOk || e.toolLines.none { "not a tool command" in it }) {
+                    results += "FAIL editor tools ran '$label': ok=${e.toolOk} ${e.toolLines.take(3)}"
+                }
+            }
+        }
+        step("editor tools refused: nothing changed", 5) { mc ->
+            var after = ""
+            onServer(mc) { _ -> after = layerSnapshot() }
+            if (after != layerBefore) results += "FAIL editor tools: a refused command changed the editor layer or history"
+            true
+        }
+        // All ▾: every preset by folder; Enter picks the first, which fills the box with the open entry's id.
+        step("editor tools all", 5) { mc ->
+            val screen = editorScreen(mc)
+            val all = editorButton(screen, "screen.cobbleboosters.editor.tools.all")
+            if (all == null) {
+                results += "FAIL editor tools all: no button"
+                return@step true
+            }
+            all.onPress()
+            if (screen.overlayObjectForTest() !is FolderDropdown) results += "FAIL editor tools all: no list (${screen.overlayObjectForTest()})"
+            true
+        }
+        step("editor tools all pick", 5) { mc ->
+            val screen = editorScreen(mc)
+            screen.keyPressed(257, 0, 0)
+            val want = "find effect ${ClientEditor.id}"
+            if (screen.overlayForTest()) results += "FAIL editor tools all: Enter left the list open"
+            val box = screen.children().filterIsInstance<EditBox>().firstOrNull { it.value == want }
+            if (box == null) results += "FAIL editor tools all: the box doesn't hold '$want'"
+            box?.value = ""
             true
         }
         step("editor preview hover", 5) { mc ->
@@ -1060,6 +1413,279 @@ object ClientTestHarness : ClientModInitializer {
             true
         }
         step("editor back to card", 15) { _ -> true }
+        // Every folder's form, opened with no edit, must give back the server's JSON (else Save would change the entry).
+        step("editor round-trip pick", 5) { mc ->
+            roundTrip.clear()
+            roundTripAsked = false
+            onServer(mc) { _ ->
+                for (folder in CardDataManager.FOLDERS) {
+                    // The biggest shipped entry not edited in the editor (more fields), small enough to send.
+                    val pick = EditorService.ids(folder)
+                        .filter { EditorService.datapack(folder, it) != null && EditorLayer.get(folder, it) == null }
+                        .map { it to (EditorService.current(folder, it)?.toString()?.length ?: 0) }
+                        .filter { it.second < 60_000 }
+                        .maxByOrNull { it.second }?.first
+                    if (pick == null) results += "form round-trip $folder: no shipped entry" else roundTrip += folder to pick.toString()
+                }
+            }
+            true
+        }
+        step("editor form round-trip", 5) { mc ->
+            val (folder, id) = roundTrip.firstOrNull() ?: return@step true
+            val screen = editorScreen(mc)
+            if (!roundTripAsked) {
+                roundTripAsked = true
+                pollTicks = 0
+                screen.openElsewhereForTest(folder, id)
+                return@step false
+            }
+            val e = ClientEditor
+            val ready = e.folder == folder && e.id == id && e.json.isNotEmpty() && ClientEditorWait.settled(mc)
+            if (!ready && ++pollTicks < 100) return@step false
+            if (ready) checkRoundTrip(screen, folder, id) else results += "FAIL form round-trip $folder $id: the entry didn't open (${e.messages})"
+            pollTicks = 0
+            roundTripAsked = false
+            roundTrip.removeFirst()
+            roundTrip.isEmpty()
+        }
+        step("editor round-trip done", 5) { mc ->
+            editorScreen(mc).openElsewhereForTest("trainer_card", PROF)
+            true
+        }
+        waitStep("editor round-trip back", 5, 200, { mc ->
+            ClientEditor.folder == "trainer_card" && ClientEditor.id == PROF && ClientEditorWait.settled(mc)
+        }) { mc ->
+            val screen = editorScreen(mc)
+            if (screen.unsavedForTest()) results += "FAIL editor round-trip: $PROF came back with an unsaved edit"
+            flowOriginal = ClientEditor.json
+        }
+
+        // Conflict: the entry is saved elsewhere while this screen has an edit. Save is refused; Take theirs drops the edit.
+        step("editor conflict: theirs saved", 5) { mc ->
+            if (!setNameBox(editorScreen(mc), "Kanto Mine")) results += "FAIL editor conflict: no name box"
+            renameOnServer(mc, "Kanto Theirs")
+            ClientEditor.send("get", id = PROF)
+            true
+        }
+        waitStep("editor conflict shown", 5, 200, { mc -> nameOf(ClientEditor.json) == "Kanto Theirs" && ClientEditorWait.settled(mc) }) { mc ->
+            val screen = editorScreen(mc)
+            if (!screen.conflictForTest()) results += "FAIL editor conflict: no conflict after the entry changed under an edit"
+            if (nameOf(screen.editTextForTest()) != "Kanto Mine") results += "FAIL editor conflict: the edit was replaced"
+            shot(mc, "13x_editor_conflict")
+            ClientEditor.messages = emptyList()
+            editorButton(screen, "screen.cobbleboosters.editor.save")!!.onPress()
+        }
+        waitStep("editor conflict save refused", 5, 200, { mc ->
+            ClientEditor.lastAction == "save" && ClientEditor.messages.isNotEmpty() && ClientEditorWait.settled(mc)
+        }) { mc ->
+            val e = ClientEditor
+            if (e.ok || e.messages.none { "changed by" in it }) results += "FAIL editor conflict: a stale save wasn't refused (${e.messages})"
+            if (serverName(mc) != "Kanto Theirs") results += "FAIL editor conflict: the stale save overwrote the server's copy"
+            val screen = editorScreen(mc)
+            screen.dropEditForTest()
+            if (screen.conflictForTest() || screen.unsavedForTest() || nameOf(screen.editTextForTest()) != "Kanto Theirs") {
+                results += "FAIL editor conflict: Take theirs left '${nameOf(screen.editTextForTest())}' conflict=${screen.conflictForTest()}"
+            }
+        }
+        // Keep mine: the edit stays and the next Save goes through over their change.
+        step("editor conflict: keep mine", 5) { mc ->
+            if (!setNameBox(editorScreen(mc), "Kanto Mine")) results += "FAIL editor keep mine: no name box"
+            renameOnServer(mc, "Kanto Theirs 2")
+            ClientEditor.send("get", id = PROF)
+            true
+        }
+        waitStep("editor conflict keep mine shown", 5, 200, { mc -> nameOf(ClientEditor.json) == "Kanto Theirs 2" && ClientEditorWait.settled(mc) }) { mc ->
+            val screen = editorScreen(mc)
+            if (!screen.conflictForTest()) results += "FAIL editor keep mine: no conflict"
+            screen.keepMineForTest()
+            if (screen.conflictForTest() || nameOf(screen.editTextForTest()) != "Kanto Mine") {
+                results += "FAIL editor keep mine: '${nameOf(screen.editTextForTest())}' conflict=${screen.conflictForTest()}"
+            }
+            ClientEditor.messages = emptyList()
+            editorButton(screen, "screen.cobbleboosters.editor.save")!!.onPress()
+        }
+        waitStep("editor conflict mine saved", 5, 200, { mc ->
+            ClientEditor.lastAction == "save" && ClientEditor.messages.isNotEmpty() && ClientEditorWait.settled(mc)
+        }) { mc ->
+            val e = ClientEditor
+            if (!e.ok || nameOf(e.json) != "Kanto Mine" || serverName(mc) != "Kanto Mine") {
+                results += "FAIL editor keep mine save: ok=${e.ok} ${e.messages} server '${serverName(mc)}'"
+            }
+        }
+        // Undo from History: the newest change (the save above) is undone by its row's Undo.
+        step("editor undo: history", 5) { mc ->
+            val screen = editorScreen(mc)
+            editorButton(screen, "screen.cobbleboosters.editor.history")?.onPress() ?: screen.showPanel("HISTORY")
+            true
+        }
+        waitStep("editor undo: click", 5, 200, { mc ->
+            val top = ClientEditor.history.firstOrNull()
+            top != null && top.id == PROF && top.action == "save" && !top.undone && ClientEditorWait.settled(mc)
+        }) { mc ->
+            val screen = editorScreen(mc)
+            val p = screen.historyUndoPointForTest(0)
+            if (p == null) {
+                results += "FAIL editor undo: no Undo on the newest History row"
+            } else {
+                ClientEditor.messages = emptyList()
+                screen.mouseClicked(p.first, p.second, 0)
+            }
+        }
+        waitStep("editor undone", 5, 200, { mc ->
+            ClientEditor.lastAction == "undo" && ClientEditor.messages.isNotEmpty() && ClientEditorWait.settled(mc)
+        }) { mc ->
+            val e = ClientEditor
+            if (!e.ok || nameOf(e.json) != "Kanto Theirs 2" || serverName(mc) != "Kanto Theirs 2") {
+                results += "FAIL editor undo: ok=${e.ok} ${e.messages} name '${nameOf(e.json)}' server '${serverName(mc)}'"
+            }
+            if (e.history.firstOrNull()?.action != "undo") results += "FAIL editor undo: History's newest row is ${e.history.firstOrNull()?.action}"
+            editorButton(editorScreen(mc), "screen.cobbleboosters.editor.tab.form")?.onPress()
+        }
+        // Disable, then Enable (the same button).
+        step("editor disable", 5) { mc ->
+            ClientEditor.messages = emptyList()
+            editorButton(editorScreen(mc), "screen.cobbleboosters.editor.disable")?.onPress() ?: run { results += "FAIL editor disable: no button" }
+            true
+        }
+        waitStep("editor disabled", 5, 200, { mc ->
+            ClientEditor.lastAction == "disable" && ClientEditor.messages.isNotEmpty() && ClientEditorWait.settled(mc)
+        }) { mc ->
+            val e = ClientEditor
+            val off = e.entries.firstOrNull { it.id == PROF }?.off == true
+            val flag = runCatching { JsonParser.parseString(e.json).asJsonObject.get("disabled")?.asBoolean }.getOrNull() == true
+            if (!e.ok || !off || !flag) results += "FAIL editor disable: ok=${e.ok} ${e.messages} off=$off disabled=$flag"
+            e.messages = emptyList()
+            val enable = editorButton(editorScreen(mc), "screen.cobbleboosters.editor.enable")
+            if (enable == null) results += "FAIL editor disable: the button didn't turn into Enable" else enable.onPress()
+        }
+        waitStep("editor enabled", 5, 200, { mc ->
+            ClientEditor.lastAction == "enable" && ClientEditor.messages.isNotEmpty() && ClientEditorWait.settled(mc)
+        }) { _ ->
+            val e = ClientEditor
+            val off = e.entries.firstOrNull { it.id == PROF }?.off == true
+            val has = runCatching { JsonParser.parseString(e.json).asJsonObject.has("disabled") }.getOrDefault(true)
+            if (!e.ok || off || has) results += "FAIL editor enable: ok=${e.ok} ${e.messages} off=$off disabled key=$has"
+        }
+        // Duplicate: a taken id is refused in the popup; a new one opens as a new entry that Save creates; Revert removes it.
+        step("editor duplicate: id taken", 5) { mc ->
+            val screen = editorScreen(mc)
+            editorButton(screen, "screen.cobbleboosters.editor.duplicate")!!.onPress()
+            if (screen.overlayObjectForTest() !is IdPopup) results += "FAIL editor duplicate: no id popup"
+            // The name after the colon is selected: typing replaces it.
+            "clan_crest".forEach { screen.charTyped(it, 0) }
+            val why = screen.idCheckForTest("cbclient:clan_crest")
+            if (why != Component.translatable("screen.cobbleboosters.editor.popup.exists").string) results += "FAIL editor duplicate: taken id check '$why'"
+            screen.keyPressed(257, 0, 0)
+            if (screen.overlayObjectForTest() !is IdPopup || ClientEditor.id != PROF) {
+                results += "FAIL editor duplicate: Enter took a taken id (${ClientEditor.id})"
+            }
+            screen.keyPressed(256, 0, 0)
+            true
+        }
+        step("editor duplicate: new id", 5) { mc ->
+            val screen = editorScreen(mc)
+            if (screen.overlayForTest()) results += "FAIL editor duplicate: Escape left the popup open"
+            editorButton(screen, "screen.cobbleboosters.editor.duplicate")!!.onPress()
+            "kanto_professor_dup".forEach { screen.charTyped(it, 0) }
+            screen.keyPressed(257, 0, 0)
+            val e = ClientEditor
+            if (screen.overlayForTest() || e.id != DUP || e.fingerprint != "none" || !screen.unsavedForTest()) {
+                results += "FAIL editor duplicate: id ${e.id} fingerprint ${e.fingerprint} unsaved=${screen.unsavedForTest()}"
+            }
+            if (nameOf(screen.editTextForTest()) != nameOf(flowOriginal) && nameOf(screen.editTextForTest()) != "Kanto Theirs 2") {
+                results += "FAIL editor duplicate: not a copy (${nameOf(screen.editTextForTest())})"
+            }
+            e.messages = emptyList()
+            editorButton(screen, "screen.cobbleboosters.editor.save")!!.onPress()
+            true
+        }
+        waitStep("editor duplicate saved", 5, 200, { mc ->
+            ClientEditor.lastAction == "save" && ClientEditor.messages.isNotEmpty() && ClientEditorWait.settled(mc)
+        }) { mc ->
+            val e = ClientEditor
+            val entry = e.entries.firstOrNull { it.id == DUP }
+            var there = false
+            onServer(mc) { _ -> there = EditorService.current("trainer_card", parseId(DUP)) != null }
+            if (!e.ok || entry == null || entry.pack || !there) results += "FAIL editor new entry save: ok=${e.ok} ${e.messages} listed=$entry on server=$there"
+            // The same id as a new entry again ("none": no entry yet), as a second New would send it: refused.
+            e.messages = emptyList()
+            e.send("save", id = DUP, body = "none\n" + e.json)
+        }
+        waitStep("editor duplicate again refused", 5, 200, { mc ->
+            ClientEditor.lastAction == "save" && ClientEditor.messages.isNotEmpty() && ClientEditorWait.settled(mc)
+        }) { mc ->
+            val e = ClientEditor
+            if (e.ok) results += "FAIL editor new entry: a second new entry with the same id was saved (${e.messages})"
+            e.messages = emptyList()
+            editorButton(editorScreen(mc), "screen.cobbleboosters.editor.clear")!!.onPress()
+        }
+        waitStep("editor duplicate removed", 5, 200, { mc ->
+            ClientEditor.lastAction == "clear" && ClientEditor.messages.isNotEmpty() && ClientEditorWait.settled(mc)
+        }) { mc ->
+            val e = ClientEditor
+            var there = true
+            onServer(mc) { _ -> there = EditorService.current("trainer_card", parseId(DUP)) != null }
+            if (!e.ok || e.entries.any { it.id == DUP } || there) results += "FAIL editor revert new entry: ok=${e.ok} ${e.messages} on server=$there"
+            editorScreen(mc).openForTest(PROF)
+        }
+        waitStep("editor back from the copy", 5, 200, { mc ->
+            ClientEditor.id == PROF && ClientEditor.json.isNotEmpty() && ClientEditorWait.settled(mc)
+        }) { _ -> }
+        // The unsaved popup on close: Save (Enter) saves and closes.
+        step("editor unsaved: save", 5) { mc ->
+            val screen = editorScreen(mc)
+            if (!setNameBox(screen, "Kanto Popup")) results += "FAIL editor unsaved save: no name box"
+            screen.onClose()
+            if (screen.overlayObjectForTest() !is ChoicePopup) results += "FAIL editor unsaved save: no popup (${screen.overlayObjectForTest()})"
+            ClientEditor.messages = emptyList()
+            screen.keyPressed(257, 0, 0)
+            true
+        }
+        waitStep("editor unsaved: saved and closed", 5, 200, { mc -> mc.screen !is EditorScreen }) { mc ->
+            if (serverName(mc) != "Kanto Popup") results += "FAIL editor unsaved save: server has '${serverName(mc)}' (${ClientEditor.messages})"
+            if (mc.screen is EditorScreen) mc.setScreen(null)
+            mc.player!!.connection.sendCommand("cobbleboosters editor")
+        }
+        waitStep("editor unsaved: reopened", 5, 200, { mc -> mc.screen is EditorScreen && ClientEditor.entries.isNotEmpty() }) { _ ->
+            ClientEditor.send("get", id = PROF)
+        }
+        waitStep("editor unsaved: entry", 5, 200, { mc -> ClientEditor.id == PROF && ClientEditorWait.settled(mc) }) { _ -> }
+        // Discard closes without saving.
+        step("editor unsaved: discard", 5) { mc ->
+            val screen = editorScreen(mc)
+            if (!setNameBox(screen, "Kanto Discard")) results += "FAIL editor unsaved discard: no name box"
+            screen.onClose()
+            val popup = screen.overlayObjectForTest()
+            val discard = popup?.let { field<List<AbstractWidget>>(it, Overlay::class.java, "widgets") }
+                ?.filterIsInstance<Button>()
+                ?.firstOrNull { it.message.string == Component.translatable("screen.cobbleboosters.editor.popup.discard").string }
+            if (discard == null) {
+                results += "FAIL editor unsaved discard: no Discard button ($popup)"
+            } else {
+                screen.mouseClicked(discard.x + 4.0, discard.y + 4.0, 0)
+            }
+            if (mc.screen is EditorScreen) {
+                results += "FAIL editor unsaved discard: the editor stayed open"
+                mc.setScreen(null)
+            }
+            if (serverName(mc) != "Kanto Popup") results += "FAIL editor unsaved discard: the server has '${serverName(mc)}'"
+            mc.player!!.connection.sendCommand("cobbleboosters editor")
+            true
+        }
+        waitStep("editor discard: reopened", 5, 200, { mc -> mc.screen is EditorScreen && ClientEditor.entries.isNotEmpty() }) { _ ->
+            ClientEditor.send("get", id = PROF)
+        }
+        waitStep("editor discard: entry", 5, 200, { mc -> ClientEditor.id == PROF && ClientEditorWait.settled(mc) }) { _ -> }
+        // The entry as it was before these flows, for the screenshots after.
+        step("editor flows: put back", 5) { mc ->
+            onServer(mc) { _ ->
+                val r = EditorService.save("cbtest", "save", "trainer_card", parseId(PROF), JsonParser.parseString(flowOriginal))
+                if (r !is EditorService.Result.Ok) results += "FAIL editor flows: couldn't put $PROF back: $r"
+            }
+            ClientEditor.send("get", id = PROF)
+            true
+        }
+        waitStep("editor flows: back", 5, 200, { mc -> sameJson(ClientEditor.json, flowOriginal) && ClientEditorWait.settled(mc) }) { _ -> }
         // Other GUI scales: 960×540 (dock: preview, problems, Tools and History beside the form) and 640×360 (preview column).
         step("editor scale 2", 5) { mc ->
             editorScaleBefore = mc.options.guiScale().get()

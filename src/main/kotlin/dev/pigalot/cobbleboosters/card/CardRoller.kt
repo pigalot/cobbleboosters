@@ -114,8 +114,12 @@ class CardRoller(private val data: CardDataSet, private val formGroups: () -> Li
         random: Random,
         set: ResourceLocation? = null,
     ): List<CardEffect> {
-        val pool = data.pools.filter { it.selector.test(species) }.flatMap { it.entries }.filter { !it.foilOnly }
-        val moved = effects.map { e ->
+        val pools = data.pools.filter { it.selector.test(species) }
+        val pool = pools.flatMap { it.entries }.filter { !it.foilOnly }
+        // Effects only another set's pools give: a card that isn't (or is no longer) marked with that set loses them.
+        val usable = pools.filter { it.set == null || it.set == set }.flatMap { it.entries }.map { it.effect }.toSet()
+        val otherSetsOnly = pools.filter { it.set != null && it.set != set }.flatMap { it.entries }.map { it.effect }.filter { it !in usable }.toSet()
+        val moved = effects.filter { it.effect !in otherSetsOnly }.map { e ->
             val entry = pool.firstOrNull { it.effect == e.effect }
             val a = entry?.ranges?.get(from.id)
             val b = entry?.ranges?.get(to.id)

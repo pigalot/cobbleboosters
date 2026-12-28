@@ -1371,6 +1371,37 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         return true
     }
 
+    /** Whether the open entry is in conflict with the server's copy (Take theirs / Keep mine shown); for tests. */
+    fun conflictForTest() = serverMoved
+
+    /** Keep mine in the conflict strip; for tests. */
+    fun keepMineForTest() = keepMine()
+
+    /** Whether the open entry has an unsaved edit; for tests. */
+    fun unsavedForTest() = unsaved()
+
+    /** Whether the edit shows as a form (not the JSON box); for tests. */
+    fun formShownForTest() = formOn && shownView == View.FORM
+
+    /** Why [id] can't be a new entry's id ("" if it can); for tests. */
+    fun idCheckForTest(id: String) = idCheck(id)?.string ?: ""
+
+    /**
+     * Where the Undo of History row [row] (newest first, as drawn) is, for [mouseClicked], or null when History isn't
+     * shown or the row has no Undo; for tests. Mirrors [renderHistory]'s layout.
+     */
+    fun historyUndoPointForTest(row: Int): Pair<Double, Double>? {
+        val r = panelRect(EditorLayout.Panel.HISTORY) ?: return null
+        val e = ClientEditor
+        val history = e.history.filter { !historyThisOnly || e.id == null || (it.folder == e.folder && it.id == e.id) }
+        val c = history.getOrNull(row) ?: return null
+        if (c.undone || c.action == "undo") return null
+        val pitch = if (r.w < 300) 2 * rowH + 2 else rowH
+        val y = r.y + 24 + (row - historyScroll) * pitch
+        val undoW = font.width(undoText) + 6
+        return (r.right - undoW + 2 + undoW / 2.0) to (y + rowH / 2.0)
+    }
+
     /** Next ▸ in the status strip; for tests. True if it jumped. */
     fun formNext(): Boolean = form.next().also { if (it) focusForm() }
 

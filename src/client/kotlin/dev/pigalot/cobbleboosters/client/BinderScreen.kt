@@ -1383,4 +1383,27 @@ class BinderScreen(menu: BinderMenu, inventory: Inventory, title: Component) :
     private fun send(action: Int, index: Int, expect: ItemStack) {
         ClientPlayNetworking.send(CollectionActionPayload(action, menu.teamSection, index, expect))
     }
+
+    /** A design point of the screen as [mouseClicked] takes it (GUI px); for tests. */
+    private fun pointForTest(x: Int, y: Int): Pair<Double, Double> {
+        val f = pixelScale / minecraft!!.window.guiScale
+        return (leftPos + x) * f to (topPos + y) * f
+    }
+
+    /** The centre of pocket [i] of the shown set, for [mouseClicked]; turns the grid to its page first. For tests. */
+    fun pocketPointForTest(i: Int): Pair<Double, Double> {
+        ClientSets.page = i / setsPer
+        val cell = i % setsPer
+        return pointForTest(GRID_X + (cell % GRID_COLS) * GRID_STEP + 8, GRID_Y + (cell / GRID_COLS) * GRID_STEP + 8)
+    }
+
+    /** The centre of [set]'s row in the set list, for [mouseClicked], or null when it isn't in view; for tests. */
+    fun setRowPointForTest(set: ResourceLocation): Pair<Double, Double>? =
+        visibleSetRows().firstOrNull { it.first.set?.id == set }?.second?.let { pointForTest(it.x + it.w / 2, it.y + it.h / 2) }
+
+    /** The centre of the Sets tab's Fill button, for [mouseClicked]; for tests. */
+    fun fillPointForTest(): Pair<Double, Double> = pointForTest(cornerButton.x + cornerButton.w / 2, cornerButton.y + cornerButton.h / 2)
+
+    /** The pocket waiting for a second click (-2: Fill, -1: none); for tests. */
+    fun pendingLockForTest() = pendingLock
 }

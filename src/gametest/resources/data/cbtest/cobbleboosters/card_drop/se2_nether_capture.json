@@ -1,0 +1,6 @@
+{
+  "_comment": "SetEffectGameTests: a capture rule that only works in the Nether, so it never drops in the (overworld) test level.",
+  "trigger": "capture",
+  "chance": 1.0,
+  "dimensions": "minecraft:the_nether"
+}

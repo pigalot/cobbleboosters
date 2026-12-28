@@ -1,0 +1,7 @@
+{
+  "series": "test",
+  "mode": "slotted",
+  "marked_only": true,
+  "max_rarity": "ultra_rare",
+  "slots": [{ "species": "pidgey" }, { "species": "pidgey" }, { "species": "rattata" }, { "species": "spearow" }]
+}

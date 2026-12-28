@@ -1,0 +1,16 @@
+{
+  "_comment": "SetEffectGameTests: an item card whose effect waits for the cbtest:se2_gate set.",
+  "name": "SE2 Gated Item",
+  "rarity": "common",
+  "weight": 0,
+  "effects": [
+    {
+      "effect": "cobbleboosters:friendship_gain",
+      "value": 1.0,
+      "set": {
+        "id": "cbtest:se2_gate",
+        "scale": "rarity"
+      }
+    }
+  ]
+}

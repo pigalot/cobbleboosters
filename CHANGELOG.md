@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.4.0
+
+**Compatibility:** client and server must run the same version (new set, editor and sync packets). Saved data from 0.3 loads as it is.
+
+### Card sets
+- Sets (`set/<id>.json`): numbered lists of cards to collect, grouped by series. Slots name a species (with form and rarities) or a hand-made card; `fill` adds a slot for every species a selector matches. See "Sets" in docs/data.md.
+- Three modes: `slotted` (cards go in the set's pockets and can come out), `locked` (they never come out) and `owned` (a slot fills the first time the player has a fitting card).
+- Levels (half, complete, any count or share) with rewards given once per player: boosters, cards, items, dust, commands.
+- A higher-rarity card can be swapped into a filled pocket, by clicking it or with Fill. The old card comes back (`slotted`) or turns to dust (`locked`), set by the new `replaced` field.
+- Set marks: cards that drop in a set's dimensions are marked with it (`drop_mark`), set boosters pull from a set's slots, and marked cards show their set number on the face. The Workbench won't take a marked card to a rarity its set has no slot for.
+- Set-gated effects: an effect or a trainer card's effect entry can stay off until a set level, then scale with the set's rarity score (each rarity has a `set_weight`), its completion, or not at all. Card tooltips show whether it is on and how strong.
+- The Sets tab in binders and the Card Cabinet: the set list by series, numbered pockets, levels with progress and rewards, Fill from collection.
+- Quests: the `cobbleboosters:card` trigger gets `set_level`; new statistics `set_levels` and `sets_completed`.
+- Commands: `/cobbleboosters sets <player>` (progress, listed by series), `sets reset`, `sets complete` (fills a player's open slots, for support tickets).
+
+### Card data
+- Effect pool entries can be `guaranteed`: every matching card gets them, outside `effect_rolls`.
+- Card drop rules and booster sources take `dimensions` / `exclude_dimensions`.
+- Server config `effect_limit` (how many effects count, of which card kinds and effects), with switches per effect in the binder's Equipped list.
+- A load warning for species and rarities whose cards would roll no effects.
+
+### Data editor
+- `/cobbleboosters editor` (permission level from `editor.permission_level`, default 2) opens an in-game editor for every CobbleBoosters data folder. Saves go live without `/reload`, are checked by the loader first, and are kept in the world as a datapack layer over the installed datapacks.
+- Each entry is a form built for its folder: tables for lists, pages for set slots and levels, booster slots and pool entries, suggestions for ids, and sub-forms for rewards, set gates, selectors (with a live count of the species they match), fills and drop marks. The JSON view is always there.
+- Errors are shown at the field and row they are about, with a problems list for every broken entry and Next to go from one to the next.
+- A card preview shows trainer, item and meta cards and boosters as players get them, following unsaved edits.
+- Unsaved edits are kept per entry while you look at others. If someone else saved the entry meanwhile, you choose Take theirs or Keep mine.
+- History with undo, disable and enable, revert, and export as a datapack zip or folder.
+- Tools: find, refresh and reroll cards, test a booster, retire an effect, card or booster (remapping cards players have), and command presets for the open entry.
+- Works at every GUI scale, from a 320-wide screen up to 1440p.
+
+### Fixes
+- Per-set level names translate by level id (`half`, `complete`) when a level has no name.
+- A `"set"` gate on a trainer card's perk entry was ignored; perks can now be tied to a set, as the docs said.
+- Merging or ranking up a card no longer keeps an effect that only another set's pools give.
+- Set files report a negative reward `dust`, a reward booster count below 1 and a `drop_mark.weight` of 0 or below, instead of accepting them.
+
 ## 0.3.1
 
 - A mod icon (shown in Mod Menu and the mod list).

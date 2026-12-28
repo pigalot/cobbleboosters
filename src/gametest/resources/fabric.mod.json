@@ -37,6 +37,18 @@
       },
       {
         "adapter": "kotlin",
+        "value": "dev.pigalot.cobbleboosters.gametest.SetGameTests2"
+      },
+      {
+        "adapter": "kotlin",
+        "value": "dev.pigalot.cobbleboosters.gametest.SetEffectGameTests"
+      },
+      {
+        "adapter": "kotlin",
+        "value": "dev.pigalot.cobbleboosters.gametest.EditorGameTests2"
+      },
+      {
+        "adapter": "kotlin",
         "value": "dev.pigalot.cobbleboosters.gametest.EditorGameTests"
       }
     ]

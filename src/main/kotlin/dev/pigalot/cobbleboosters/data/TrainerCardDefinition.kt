@@ -71,7 +71,9 @@ data class TrainerCardDefinition(
                         val perk = perks[parseId(name)] ?: throw IllegalArgumentException("unknown perk ${parseId(name)}")
                         val level = e.get("level")?.asInt ?: 1
                         require(level in 1..perk.maxLevel) { "perk ${perk.id} level must be between 1 and ${perk.maxLevel}" }
-                        return@mapIndexed TrainerEffect(perk.id, level.toDouble())
+                        // A perk can be tied to a set too: it is on or off, it doesn't scale.
+                        val gate = e.get("set")?.let(SetGate::parse)?.also { require(it.set != null) { "\"own\" sets are for Pokémon cards only" } }
+                        return@mapIndexed TrainerEffect(perk.id, level.toDouble(), gate)
                     }
                     val effect = parseId(e.get("effect")?.asString ?: throw IllegalArgumentException("effect entry missing \"effect\""))
                     require(effect in effectIds) { "unknown effect $effect" }

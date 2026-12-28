@@ -1,0 +1,18 @@
+{
+  "series": "test",
+  "mode": "slotted",
+  "marked_only": true,
+  "slots": [{ "species": "pikachu" }],
+  "levels": [
+    {
+      "id": "got",
+      "count": 1,
+      "reward": {
+        "items": [{ "id": "minecraft:diamond", "count": 2 }, { "id": "cbtestgone:not_an_item" }],
+        "cards": ["cbtest:shore_master"],
+        "dust": 7,
+        "commands": ["tag @s add cbtest_sg2_reward", "tag {player} add cbtest_sg2_named"]
+      }
+    }
+  ]
+}
