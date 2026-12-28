@@ -79,10 +79,13 @@ object ClientEditor {
     var previewsSent = 0
     var previewsBack = 0
 
-    /** The selector form's last count: its token, and the line to show. */
-    var selectorToken = ""
+    /** The selector forms' counts by token: the line to show, and whether it is an error (a few kept, for nested forms). */
+    val selectorLines = object : LinkedHashMap<String, Pair<String, Boolean>>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<String, Boolean>>?) = size > 32
+    }
+
+    /** The latest count's line; for tests. */
     var selectorLine = ""
-    var selectorBad = false
 
     /** The last Tools command's output. */
     var toolLines: List<String> = emptyList()
@@ -163,17 +166,16 @@ object ClientEditor {
                 }
             }
             "selector" -> {
-                selectorToken = o.get("token").asString
-                selectorBad = o.has("error")
                 selectorLine = o.get("error")?.asString ?: run {
                     val some = o.getAsJsonArray("some").map { it.asString }
                     val n = o.get("count").asInt
                     Component.translatable("screen.cobbleboosters.editor.selector.count", n).string +
                         if (some.isEmpty()) "" else ": " + some.joinToString(", ") + if (n > some.size) ", …" else ""
                 }
+                selectorLines[o.get("token").asString] = selectorLine to o.has("error")
             }
             "preview" -> {
-                previewsBack++
+                previewsBack = minOf(previewsBack + 1, previewsSent)
                 if (o.get("folder").asString == folder && o.get("id").asString == id) {
                     draftKey = "$folder|$id"
                     draftToken = o.get("token").asString
@@ -944,7 +946,11 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         // A file that isn't a JSON object (or no file) opens as JSON only.
         formUsable = form.load(e.json, keepScroll = editingJsonFor == e.id && e.id != null)
         editingJsonFor = e.id
-        if (e.id != editingId || e.folder != editingFolder) e.draftKey = ""
+        if (e.id != editingId || e.folder != editingFolder) {
+            e.draftKey = ""
+            // A value popup still open edits by path: it would write into the entry arriving now.
+            if (overlay is dev.pigalot.cobbleboosters.client.editor.ObjectPopup || overlay is dev.pigalot.cobbleboosters.client.editor.TextPopup) overlay = null
+        }
         editingFolder = e.folder
         editingId = e.id
         boxBase = e.loadedJson
@@ -1335,6 +1341,12 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
 
     /** Opens [id] in this folder as a list click does; for tests. */
     fun openForTest(id: String) = leave { openEntry(id) }
+
+    /** The edit as JSON text; for tests. */
+    fun editTextForTest() = current()
+
+    /** Drops the edit for the server's copy; for tests. */
+    fun dropEditForTest() = takeTheirs()
 
     /** The open popup or dropdown; for tests. */
     fun overlayObjectForTest() = overlay

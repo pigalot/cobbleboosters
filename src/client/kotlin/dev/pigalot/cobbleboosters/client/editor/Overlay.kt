@@ -160,7 +160,7 @@ class IdPopup(
 /** A question with buttons (Save, Discard, Cancel): the first is Enter, Escape is the last. */
 class ChoicePopup(font: Font, private val heading: Component, private val choices: List<Pair<Component, () -> Unit>>) : Overlay(font) {
     override fun place(screenW: Int, screenH: Int) {
-        w = (font.width(heading) + 12).coerceIn(200, (screenW - 40).coerceAtLeast(120))
+        w = (font.width(heading) + 12).coerceAtLeast(200).coerceAtMost((screenW - 40).coerceAtLeast(120)).coerceAtMost(screenW - 8)
         h = 44
         x = (screenW - w) / 2
         y = (screenH - h) / 2

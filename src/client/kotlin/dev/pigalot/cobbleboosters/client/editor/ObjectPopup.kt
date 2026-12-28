@@ -118,7 +118,7 @@ class ObjectPopup(
         for (widget in widgets.toList()) {
             if (widget.mouseClicked(mx, my, button)) {
                 // A press may have built the form again: focus the box it names, or the widget if it is still there.
-                setFocus(form.focusTarget?.takeIf { it in widgets } ?: widget.takeIf { it in widgets })
+                setFocus(if (widget in widgets) widget else form.focusTarget?.takeIf { it in widgets })
                 return true
             }
         }
@@ -147,19 +147,49 @@ class ObjectPopup(
     }
 
     override fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
+        skipChar = false
         if (toChild { it.keyPressed(keyCode, scanCode, modifiers) }) return true
         val ctrl = modifiers and 2 != 0
         when {
-            keyCode == 256 -> if (!form.escape()) close()
+            keyCode == 256 -> if (!form.escape()) cancel()
             keyCode == 258 && form.tab() -> {}
             (keyCode == 257 || keyCode == 335) && ctrl -> submit()
             form.key(keyCode, modifiers) -> {}
             else -> focusedWidget?.keyPressed(keyCode, scanCode, modifiers)
         }
+        // A key that opened a popup (Space or Enter on …) mustn't also type into it.
+        if (child != null) skipChar = true
         return true
     }
 
+    private var skipChar = false
+
+    /** The value as it opened, to tell whether Escape would lose an edit. */
+    private val startText = form.text()
+
+    /** Escape: closes, after asking if something was changed. */
+    private fun cancel() {
+        if (form.text() == startText) {
+            close()
+            return
+        }
+        form.host.popup(
+            ChoicePopup(
+                font,
+                Component.translatable("screen.cobbleboosters.editor.popup.sub_discard"),
+                listOf(
+                    Component.translatable("screen.cobbleboosters.editor.popup.keep_editing") to {},
+                    Component.translatable("screen.cobbleboosters.editor.popup.discard") to { close() },
+                ),
+            ),
+        )
+    }
+
     override fun charTyped(c: Char, modifiers: Int): Boolean {
+        if (skipChar) {
+            skipChar = false
+            return true
+        }
         if (toChild { it.charTyped(c, modifiers) }) return true
         focusedWidget?.charTyped(c, modifiers)
         return true
@@ -171,14 +201,14 @@ class ObjectPopup(
     private var countAsked = ""
 
     private fun selectorLine(): Pair<String, Boolean> {
-        val text = com.google.gson.Gson().toJson(form.root)
+        val text = form.text()
         val now = System.currentTimeMillis()
         if (text != countText) {
             countText = text
             countChangedAt = now
         }
         val token = Integer.toHexString(text.hashCode()) + ":" + text.length
-        if (ClientEditor.selectorToken == token) return ClientEditor.selectorLine to ClientEditor.selectorBad
+        ClientEditor.selectorLines[token]?.let { return it }
         if (form.root.size() == 0) return Component.translatable("screen.cobbleboosters.editor.selector.empty").string to true
         if (now - countChangedAt > 400 && countAsked != token && ClientEditor.send("selector", body = "$token\n$text")) countAsked = token
         return "…" to false
@@ -190,7 +220,7 @@ class ObjectPopup(
         val my = if (child == null) mouseY else -1
         form.renderBack(g, mx, my)
         form.render(g, mx, my)
-        if (sub == "@selector") {
+        if (sub == "@selector" && child == null) {
             val (line, bad) = selectorLine()
             g.drawString(font, font.plainSubstrByWidth(line, w - 8), x + 4, y + h - 34, if (bad) 0xFF6060 else 0x80FF80, false)
         }

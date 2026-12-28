@@ -629,5 +629,7 @@
   "screen.cobbleboosters.editor.form.sub_popup": "Edit as a form",
   "screen.cobbleboosters.editor.selector.count": "Matches %s species",
   "screen.cobbleboosters.editor.selector.empty": "Empty: set at least one field",
-  "screen.cobbleboosters.editor.draft_dropped": "Your kept edit of %s was dropped: the entry is gone"
+  "screen.cobbleboosters.editor.draft_dropped": "Your kept edit of %s was dropped: the entry is gone",
+  "screen.cobbleboosters.editor.popup.sub_discard": "Discard the changes in this form?",
+  "screen.cobbleboosters.editor.popup.keep_editing": "Keep editing"
 }

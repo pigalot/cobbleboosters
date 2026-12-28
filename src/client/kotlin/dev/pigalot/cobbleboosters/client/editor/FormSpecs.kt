@@ -116,7 +116,7 @@ object FormSpecs {
     private val SELECTOR_ROW = listOf(
         f("type", FieldKind.Ids("elemental_type", single = true), Col(50, 70, 110)),
         f("label", FieldKind.Ids("label", single = true), Col(50, 80, 120)),
-        f("generation", FieldKind.Scalar, Col(30, 40, 60)),
+        f("generation", FieldKind.Ids("generation", single = true), Col(30, 40, 60)),
         f("egg_group", FieldKind.Ids("egg_group", single = true), Col(50, 70, 100)),
         f("always", BOOL),
         f("species", FieldKind.Ids("species")),
@@ -128,7 +128,7 @@ object FormSpecs {
     private val SELECTOR = listOf(
         f("type", FieldKind.Ids("elemental_type", single = true)),
         f("label", FieldKind.Ids("label", single = true)),
-        f("generation", FieldKind.Scalar),
+        f("generation", FieldKind.Ids("generation", single = true)),
         f("egg_group", FieldKind.Ids("egg_group", single = true)),
         f("species", FieldKind.Ids("species")),
         f("always", BOOL),
@@ -145,11 +145,16 @@ object FormSpecs {
         "@reward" to listOf(
             f("items", FieldKind.Objects(listOf(f("id", id("item"), Col(80, 140, 200)), f("count", INT, Col(28, 36, 40))))),
             f("boosters", FieldKind.IdNumbers("booster")),
-            f("cards", FieldKind.Ids("card")),
+            f("cards", FieldKind.Ids("any_card")),
             f("dust", INT),
             f("commands", FieldKind.Lines),
         ),
-        "@drop_mark" to listOf(f("dimensions", FieldKind.Ids("dimension")), f("chance", NUM), f("weight", NUM)),
+        "@drop_mark" to listOf(
+            f("dimensions", FieldKind.Ids("dimension")),
+            f("exclude_dimensions", FieldKind.Ids("dimension")),
+            f("chance", NUM),
+            f("weight", NUM),
+        ),
         "@god_pack" to listOf(
             f("chance", NUM),
             f("shiny", BOOL),

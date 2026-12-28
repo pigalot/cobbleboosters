@@ -982,6 +982,34 @@ object ClientTestHarness : ClientModInitializer {
             box?.value = "Kanto Professor"
             true
         }
+        // Range selection: Shift+Down takes two effect rows; Ctrl+D copies both.
+        step("editor range select", 5) { mc ->
+            (mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen).formSelect("/effects", 0)
+            true
+        }
+        step("editor range extend", 5) { mc ->
+            val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
+            // The row's effect box has the cursor, as after a click.
+            val box = screen.children().filterIsInstance<net.minecraft.client.gui.components.EditBox>().firstOrNull { it.value == "cobbleboosters:experience" }
+            if (box == null) results += "FAIL editor range: no effect box in the row"
+            screen.focused = box
+            screen.keyPressed(264, 0, 1)
+            true
+        }
+        step("editor range shot", 5) { mc ->
+            shot(mc, "13w_editor_range")
+            val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
+            screen.keyPressed(68, 0, 2)
+            val n = com.google.gson.JsonParser.parseString(screen.editTextForTest()).asJsonObject.getAsJsonArray("effects")?.size() ?: 0
+            if (n !=
+                4
+            ) {
+                results +=
+                    "FAIL editor range: Ctrl+D on two rows gave $n effects, not 4 (focused ${(screen.focused as? net.minecraft.client.gui.components.EditBox)?.value ?: screen.focused})"
+            }
+            screen.dropEditForTest()
+            true
+        }
         // Sub-forms: an effect's set gate opens as a form; a pool's selector as the selector builder, with its species count.
         step("editor gate select", 5) { mc ->
             (mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen).formSelect("/effects", 0)

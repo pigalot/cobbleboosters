@@ -30,6 +30,8 @@ object Suggestions {
         "item" -> BuiltInRegistries.ITEM.keySet().map { it.toString() }.sorted()
         "dimension" -> Minecraft.getInstance().connection?.levels()?.map { it.location().toString() }?.sorted().orEmpty()
         "elemental_type" -> TYPES
+        "generation" -> (1..9).map { it.toString() }
+        "any_card" -> (server["card"].orEmpty() + server["meta_card"].orEmpty()).sorted()
         else -> server[source].orEmpty()
     }
 }
@@ -93,6 +95,9 @@ class FormPanel(val host: Host) {
     /** Each table's selected row, by the table's path. */
     private val selected = HashMap<String, Int>()
 
+    /** The other end of a range of rows (Shift-click, Shift+Up/Down), by table path; the selected row is the end that moves. */
+    private val rangeAnchor = HashMap<String, Int>()
+
     /** A field path to focus after the next build (a click on a table cell), and the cursor there (-1: the end). */
     private var pendingFocus: String? = null
     private var pendingCursor = -1
@@ -139,6 +144,7 @@ class FormPanel(val host: Host) {
         if (!keepScroll) {
             scroll = 0
             selected.clear()
+            rangeAnchor.clear()
             filters.clear()
         }
         return parsed != null
@@ -554,7 +560,12 @@ class FormPanel(val host: Host) {
         }
         val list = (value as? JsonArray) ?: JsonArray()
         val sel = (selected[path] ?: -1).takeIf { it in 0 until list.size() } ?: -1
-        fun put(items: List<JsonElement>, select: Int) {
+        // A range: from the anchor to the selected row.
+        val anchor = rangeAnchor[path]?.takeIf { sel >= 0 && it in 0 until list.size() && it != sel }
+        val lo = if (anchor != null) minOf(anchor, sel) else sel
+        val hi = if (anchor != null) maxOf(anchor, sel) else sel
+        fun put(items: List<JsonElement>, select: Int, newAnchor: Int? = null) {
+            if (newAnchor != null) rangeAnchor[path] = newAnchor else rangeAnchor.remove(path)
             if (items.isEmpty()) {
                 obj.remove(key)
             } else {
@@ -595,16 +606,26 @@ class FormPanel(val host: Host) {
                 pendingFocus = "$path/$at/$firstCol"
                 put(items.take(at) + JsonObject() + items.drop(at), at)
             },
-            copy = {
+            duplicate = {
                 if (sel >= 0) {
+                    // The row, or the range, copied after itself; the copy is selected.
                     val items = items()
-                    put(items.take(sel + 1) + items[sel].deepCopy() + items.drop(sel + 1), sel + 1)
+                    val block = items.subList(lo, hi + 1).map { it.deepCopy() }
+                    put(items.take(hi + 1) + block + items.drop(hi + 1), hi + 1 + (sel - lo), anchor?.let { hi + 1 + (it - lo) })
                 }
             },
             move = { d ->
-                // Past rows the filter hides, to the next one shown.
+                // Past rows the filter hides, to the next one shown; a range moves by one row as a block.
                 val to = step(d)
-                if (sel >= 0 && to >= 0) {
+                if (anchor != null) {
+                    if ((d < 0 && lo > 0) || (d > 0 && hi < list.size() - 1)) {
+                        val m = items().toMutableList()
+                        val block = m.subList(lo, hi + 1).toList()
+                        repeat(block.size) { m.removeAt(lo) }
+                        m.addAll(lo + d, block)
+                        put(m, sel + d, anchor + d)
+                    }
+                } else if (sel >= 0 && to >= 0) {
                     val items = items()
                     val m = items.toMutableList()
                     m[sel] = items[to]
@@ -615,7 +636,8 @@ class FormPanel(val host: Host) {
             remove = {
                 if (sel >= 0) {
                     val items = items()
-                    put(items.filterIndexed { i, _ -> i != sel }, sel.coerceAtMost(items.size - 2))
+                    val left = items.filterIndexed { i, _ -> i !in lo..hi }
+                    put(left, lo.coerceAtMost(left.size - 1))
                 }
             },
             paste = { added ->
@@ -632,6 +654,7 @@ class FormPanel(val host: Host) {
                 }
             },
             step = ::step,
+            rows = { if (sel >= 0) items().subList(lo, hi + 1) else emptyList() },
             selected = sel,
             size = list.size(),
             lastColumn = null,
@@ -641,7 +664,8 @@ class FormPanel(val host: Host) {
 
         // Toolbar: name and count, a filter on big tables, then the row buttons.
         if (visible(cy)) {
-            val title = if (filter != null) "$key (${(0 until list.size()).count { shownRow(it) }}/${list.size()})" else "$key (${list.size()})"
+            val count = if (filter != null) "${(0 until list.size()).count { shownRow(it) }}/${list.size()}" else "${list.size()}"
+            val title = "$key ($count)" + if (anchor != null) " · ${hi - lo + 1} ✓" else ""
             val ty = cy
             draw { g, _, _ -> g.drawString(font, title, x0, ty + 6, 0xFFFFFF, false) }
             val tools = 6
@@ -671,9 +695,9 @@ class FormPanel(val host: Host) {
                 bx += 22
             }
             tool("+", "row_add", true) { ops.add() }
-            tool("⧉", "row_copy", sel >= 0) { ops.copy() }
-            tool("↑", "row_up", sel > 0) { ops.move(-1) }
-            tool("↓", "row_down", sel >= 0 && sel < list.size() - 1) { ops.move(1) }
+            tool("⧉", "row_copy", sel >= 0) { ops.duplicate() }
+            tool("↑", "row_up", if (anchor != null) lo > 0 else step(-1) >= 0) { ops.move(-1) }
+            tool("↓", "row_down", if (anchor != null) hi < list.size() - 1 else step(1) >= 0) { ops.move(1) }
             tool("✕", "row_remove", sel >= 0) { ops.remove() }
             tool("⎘", "row_paste", true) { pasteInto(path, specs.firstOrNull { it.key == firstCol }) }
         }
@@ -771,7 +795,9 @@ class FormPanel(val host: Host) {
                     val texts = if (o == null) listOf(item.toString()) else cols.map { (s, _) -> cellText(o.get(s.key)) }
                     val more = o != null && (rest.any { o.has(it.key) } || o.keySet().any { k -> specs.none { it.key == k } })
                     val color = if (rowErrs.isEmpty()) 0xE0E0E0 else 0xFF6060
+                    val ranged = anchor != null && i in lo..hi
                     backDraws += { g, mx, my ->
+                        if (ranged) g.fill(x0, ry, x0 + width, ry + textRowH, 0x30FFFFFF)
                         if (mx >= x0 && mx < x0 + width && my >= ry && my < ry + textRowH) g.fill(x0, ry, x0 + width, ry + textRowH, 0x20FFFFFF)
                     }
                     draw { g, mx, my ->
@@ -800,6 +826,12 @@ class FormPanel(val host: Host) {
                             if (mx >= cx && mx < cx + cw) focusKey = s.key
                             cx += cw
                         }
+                        // Shift-click: a range from the row selected before.
+                        if (net.minecraft.client.gui.screens.Screen.hasShiftDown() && sel >= 0) {
+                            rangeAnchor[path] = rangeAnchor[path] ?: sel
+                        } else {
+                            rangeAnchor.remove(path)
+                        }
                         selected[path] = i
                         reveal = path
                         pendingFocus = if (o == null) "$path/$i" else "$path/$i/$focusKey"
@@ -815,13 +847,15 @@ class FormPanel(val host: Host) {
     /** A table's row actions, for its toolbar and its keys. */
     private data class TableOps(
         val add: () -> Unit,
-        val copy: () -> Unit,
+        val duplicate: () -> Unit,
         val move: (Int) -> Unit,
         val remove: () -> Unit,
         val paste: (List<JsonElement>) -> Unit,
         val select: (Int, String?) -> Unit,
         /** The next row shown (the filter aside) from the selected one, in direction -1 or 1; -1 if none. */
         val step: (Int) -> Int,
+        /** The selected rows (the range, or the one row). */
+        val rows: () -> List<JsonElement> = { emptyList() },
         val selected: Int,
         val size: Int,
         val lastColumn: String?,
@@ -876,8 +910,9 @@ class FormPanel(val host: Host) {
                         wrap != null -> result.get(wrap)?.takeIf { it.isJsonArray && it.asJsonArray.size() > 0 }
                         // Just a set id: the short form.
                         sub == "@gate" && result.size() == 1 && result.get("id")?.isJsonPrimitive == true -> result.get("id")
-                        // Left empty where there was nothing: still nothing.
-                        result.size() == 0 && value == null -> null
+                        // Left empty: nothing (an empty gate, selector or fill doesn't load). An empty drop_mark means
+                        // "everywhere", so one that was there stays.
+                        result.size() == 0 && (value == null || sub != "@drop_mark") -> null
                         else -> result
                     }
                     if (out == null) obj.remove(key) else obj.add(key, out)
@@ -967,6 +1002,29 @@ class FormPanel(val host: Host) {
         }
         // Up and Down keep the column when it is one; from a field under the row, the first column.
         val keepCol = col?.takeIf { it in ops.columns }
+        val shift = modifiers and 1 != 0
+        val ranged = rangeAnchor[table]?.takeIf { it != row && it in 0 until ops.size }
+        // Up and Down with Shift grow or shrink a range; without, they leave it.
+        if ((keyCode == 265 || keyCode == 264) && !alt && !ctrl) {
+            if (shift) rangeAnchor[table] = ranged ?: row else rangeAnchor.remove(table)
+        }
+        // Ctrl+Shift+C: the selected rows as JSON, to paste elsewhere (⎘ takes a JSON list).
+        if (keyCode == 67 && ctrl && shift && !alt) {
+            val rows = ops.rows()
+            if (rows.isNotEmpty()) Minecraft.getInstance().keyboardHandler.clipboard = GSON.toJson(JsonArray().also { a -> rows.forEach(a::add) })
+            return true
+        }
+        if ((keyCode == 265 || keyCode == 264) && alt && ranged != null) {
+            // A range moves as a block; the cursor goes with its row.
+            val d = if (keyCode == 265) -1 else 1
+            val lo = minOf(ranged, row)
+            val hi = maxOf(ranged, row)
+            if ((d < 0 && lo > 0) || (d > 0 && hi < ops.size - 1)) {
+                followTo(row + d)
+                ops.move(d)
+            }
+            return true
+        }
         val noSuggestions = suggestionBox()?.let { matches(it).isEmpty() } ?: true
         when {
             keyCode == 265 && alt -> ops.step(-1).takeIf { it >= 0 }?.let {
@@ -980,8 +1038,11 @@ class FormPanel(val host: Host) {
             keyCode == 265 && !ctrl -> ops.step(-1).takeIf { it >= 0 }?.let { ops.select(it, keepCol) }
             keyCode == 264 && !ctrl -> ops.step(1).takeIf { it >= 0 }?.let { ops.select(it, keepCol) }
             keyCode == 68 && ctrl && !alt -> {
-                followTo(row + 1)
-                ops.copy()
+                // After the range, at the same place in the copy.
+                val lo = ranged?.let { minOf(it, row) } ?: row
+                val hi = ranged?.let { maxOf(it, row) } ?: row
+                followTo(hi + 1 + (row - lo))
+                ops.duplicate()
             }
             (keyCode == 257 || keyCode == 335) && focused is EditBox && (col == ops.lastColumn || col == null) && noSuggestions && !ops.plain -> ops.add()
             else -> return false
