@@ -165,7 +165,11 @@ class ChoicePopup(font: Font, private val heading: Component, private val choice
         x = (screenW - w) / 2
         y = (screenH - h) / 2
         widgets.clear()
-        val bw = ((w - 8 - 4 * (choices.size - 1)) / choices.size).coerceAtMost(70)
+        // Wide enough for the longest choice ("Discard all and close"), and the heading.
+        val longest = choices.maxOf { font.width(it.first) } + 10
+        w = w.coerceAtLeast((longest * choices.size + 4 * (choices.size - 1) + 8).coerceAtMost(screenW - 8))
+        x = (screenW - w) / 2
+        val bw = ((w - 8 - 4 * (choices.size - 1)) / choices.size).coerceAtMost(longest.coerceAtLeast(70))
         var bx = x + w - 4 - choices.size * bw - (choices.size - 1) * 4
         for ((text, action) in choices) {
             button(text, bx, y + h - 22, bw) {

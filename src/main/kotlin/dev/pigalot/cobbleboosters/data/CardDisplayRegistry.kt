@@ -353,10 +353,22 @@ object CardDisplayRegistry {
      * The editor's draft preview: a card or booster's look from an unsaved edit, used in place of the synced one while
      * the preview draws (client render thread only; null otherwise).
      */
-    @Volatile
     var draft: Any? = null
+        set(value) {
+            field = value
+            draftThread = if (value == null) null else Thread.currentThread()
+        }
 
-    private fun draftTrainer(id: ResourceLocation) = (draft as? TrainerDisplay)?.takeIf { it.id == id }
+    /** The thread drawing with [draft]: in singleplayer the server thread shares this object and mustn't see it. */
+    @Volatile
+    private var draftThread: Thread? = null
+
+    private fun draftNow(): Any? = draft.takeIf { draftThread === Thread.currentThread() }
+
+    private fun draftTrainer(id: ResourceLocation) = (draftNow() as? TrainerDisplay)?.takeIf { it.id == id }
+
+    /** [id] is drawn from the editor's draft now (its stack's effect values are the edit's, not the data's). */
+    fun isDraft(id: ResourceLocation) = draftTrainer(id) != null
 
     fun trainer(id: ResourceLocation) = draftTrainer(id) ?: trainers[id]
 
@@ -364,7 +376,7 @@ object CardDisplayRegistry {
 
     fun rarity(id: ResourceLocation) = rarities[id]
 
-    fun booster(id: ResourceLocation) = (draft as? BoosterDisplay)?.takeIf { it.id == id } ?: boosters[id]
+    fun booster(id: ResourceLocation) = (draftNow() as? BoosterDisplay)?.takeIf { it.id == id } ?: boosters[id]
 
     fun rarityName(id: ResourceLocation): MutableComponent =
         Component.translatableWithFallback("${CobbleBoosters.MOD_ID}.rarity.${id.namespace}.${id.path}", id.path)

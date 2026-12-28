@@ -58,7 +58,9 @@ class TrainerCardItem(properties: Properties, val kind: CustomCardKind = CustomC
         if (!CardStatusText.previewShown()) {
             display?.flavor?.forEach { tooltip += textOrKey(it).copy().withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC) }
         }
-        val lines = CardStatusText.effectLines(CardValues.custom(data, kind).effects, stack) { effect, line ->
+        // The editor's draft preview: the stack carries the edit's values, which the data would replace.
+        val effects = if (CardDisplayRegistry.isDraft(data.trainer)) data.effects else CardValues.custom(data, kind).effects
+        val lines = CardStatusText.effectLines(effects, stack) { effect, line ->
             line.withStyle { it.withColor(CardStatusText.effectColor(effect.effect)) }
         }.toMutableList()
         if (kind == CustomCardKind.META) {

@@ -45,7 +45,7 @@ enum class CustomCardKind(val id: String, val defaultCategory: String) {
         TRAINER -> CardDisplayRegistry.trainer(id)
         ITEM -> CardDisplayRegistry.itemCard(id)
         // Meta cards come with the economy data, which clients receive too. The editor's draft preview first.
-        META -> (CardDisplayRegistry.draft as? TrainerDisplay)?.takeIf { it.id == id } ?: CardDataManager.economy.metaCards[id]?.card?.let { t ->
+        META -> CardDisplayRegistry.trainer(id)?.takeIf { CardDisplayRegistry.isDraft(id) } ?: CardDataManager.economy.metaCards[id]?.card?.let { t ->
             TrainerDisplay(
                 t.id,
                 t.name ?: "",

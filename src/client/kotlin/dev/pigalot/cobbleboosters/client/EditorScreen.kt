@@ -102,6 +102,9 @@ object ClientEditor {
     /** The request the last result answered (save, disable, find...). */
     var lastAction = ""
 
+    /** The id the last result was about. */
+    var lastId = ""
+
     /** A result for a change (save, disable, undo...) came in since the screen last asked for the problems list. */
     var changedSince = false
 
@@ -137,6 +140,9 @@ object ClientEditor {
                 if (mc.screen !is EditorScreen) {
                     // A fresh start: nothing left from an earlier world or server.
                     clearEntry()
+                    previewsSent = 0
+                    previewsBack = 0
+                    draftKey = ""
                     entries = emptyList()
                     history = emptyList()
                     problems = emptyList()
@@ -214,6 +220,7 @@ object ClientEditor {
                 ok = o.get("ok").asBoolean
                 messages = o.getAsJsonArray("messages").map { it.asString }
                 lastAction = o.get("action")?.asString.orEmpty()
+                lastId = o.get("id")?.asString.orEmpty()
                 if (lastAction in CHANGE_ACTIONS) changedSince = true
                 if (lastAction == "save") saveResults++
                 results++
@@ -839,7 +846,11 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
                 font,
                 l.folder.x,
                 l.folder.bottom,
-                l.folder.w.coerceAtLeast(132),
+                (
+                    all.maxOfOrNull {
+                        font.width(folderRowLabel(it)) + 20
+                    } ?: 0
+                    ).coerceAtLeast(l.folder.w).coerceAtLeast(132).coerceAtMost(width - l.folder.x - 4),
                 groups + if (rest.isEmpty()) emptyList() else listOf(Component.translatable("screen.cobbleboosters.editor.folder.group.other") to rest),
                 ClientEditor.folder,
                 ::folderRowLabel,
@@ -900,6 +911,8 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
     /** A new entry with [id], empty or a copy of the edit open now. Nothing is sent until Save. */
     private fun startNew(id: String, copy: Boolean) {
         val e = ClientEditor
+        // An edit kept for an entry of this id (since removed) isn't this new one's.
+        entryDrafts.remove("${e.folder}|$id")
         val json = if (copy && e.id != null) current() else "{\n}"
         e.id = net.minecraft.resources.ResourceLocation.tryParse(id)?.toString() ?: return
         e.json = json
@@ -922,7 +935,8 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
     private fun take(e: ClientEditor) {
         // Leaving an entry with an unsaved edit: keep it to come back to (a new entry is asked about before this).
         val leaving = editingId
-        if (leaving != null && (leaving != e.id || editingFolder != e.folder) && boxFingerprint != "none" && (unsaved() || serverMoved)) {
+        // (Not unsaved(): a folder change has already cleared the open id.)
+        if (leaving != null && (leaving != e.id || editingFolder != e.folder) && boxFingerprint != "none" && (serverMoved || !same(current(), boxBase))) {
             entryDrafts["$editingFolder|$leaving"] = EntryDraft(editingFolder, leaving, current(), boxBase, boxFingerprint)
         }
         box.setValue(e.json)
@@ -930,13 +944,15 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         // A file that isn't a JSON object (or no file) opens as JSON only.
         formUsable = form.load(e.json, keepScroll = editingJsonFor == e.id && e.id != null)
         editingJsonFor = e.id
+        if (e.id != editingId || e.folder != editingFolder) e.draftKey = ""
         editingFolder = e.folder
         editingId = e.id
         boxBase = e.loadedJson
         boxFingerprint = e.fingerprint
         serverMoved = false
         // Back to an entry with a kept edit: put it back, against the copy it started from (a conflict if that moved).
-        e.id?.let { entryDrafts.remove("${e.folder}|$it") }?.let { d ->
+        // A kept edit that is the server's copy now (its save went through meanwhile) is nothing to put back.
+        e.id?.let { entryDrafts.remove("${e.folder}|$it") }?.takeUnless { same(it.text, e.loadedJson) }?.let { d ->
             box.setValue(d.text)
             formUsable = form.load(d.text, keepScroll = false)
             boxBase = d.base
@@ -1088,8 +1104,9 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
                 Component.translatable("screen.cobbleboosters.editor.popup.drafts", names.size, list),
                 listOf(
                     Component.translatable("screen.cobbleboosters.editor.popup.review") to {
-                        val d = kept.first()
-                        leave { openElsewhere(d.folder, d.id) }
+                        // A folder this server doesn't have: drop those, they can't be opened.
+                        entryDrafts.values.removeIf { it.folder !in ClientEditor.folders }
+                        entryDrafts.values.firstOrNull()?.let { d -> leave { openElsewhere(d.folder, d.id) } }
                     },
                     Component.translatable("screen.cobbleboosters.editor.popup.discard_all") to {
                         entryDrafts.clear()
@@ -1120,7 +1137,6 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
     override fun tick() {
         val e = ClientEditor
         ticks++
-        askDraftPreview()
         if (resultsSeen != e.results) {
             resultsSeen = e.results
             // The unsaved popup's Save: go on once that save's own result is in, and only if it was accepted.
@@ -1129,6 +1145,10 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
                     afterSave = null
                     if (e.ok && e.saveResults == afterSaveTicket) a()
                 }
+            }
+            // Opening an entry that is gone: an edit kept for it can't go back, so drop it (and say so).
+            if (e.lastAction == "get" && !e.ok && entryDrafts.remove("${e.folder}|${e.lastId}") != null) {
+                e.messages = e.messages + Component.translatable("screen.cobbleboosters.editor.draft_dropped", e.lastId).string
             }
             if (panelRect(EditorLayout.Panel.HISTORY) != null) e.send("history")
             // A change may have fixed or broken something (not a find, a test or an export).
@@ -1139,8 +1159,8 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         }
         if (seen != e.revision) {
             seen = e.revision
-            if (editingJsonFor != e.id) {
-                // Another entry was opened.
+            if (e.id != editingId || e.folder != editingFolder) {
+                // Another entry was opened (not just any reply while it is on its way: that would wipe the edit).
                 take(e)
             } else if (e.saved) {
                 // This screen's save went through: take the server's copy unless more was typed since.
@@ -1168,6 +1188,8 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
             // The preview column comes and goes with the folder; the dock's panels change with it.
             if (EditorLayout.of(width, height, hasPreview(), dockFolded).sections != layout.sections) relayout()
         }
+        // After the replies: the form holds the open entry's edit, not the one being left.
+        if (e.id == editingId && e.folder == editingFolder) askDraftPreview()
         updateButtons()
     }
 
@@ -1502,7 +1524,8 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
             hits += EditorLayout.Rect(bx, r.y, w, r.h) to { action() }
             right = bx - 4
         }
-        val by = ClientEditor.by
+        // Not yourself (your own disable or undo): then the conflict came from a reload, say.
+        val by = ClientEditor.by.takeUnless { it == minecraft?.user?.name }.orEmpty()
         val text = (
             if (by.isNotEmpty()) {
                 Component.translatable(
@@ -1617,7 +1640,12 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
     private data class Shown(val stack: net.minecraft.world.item.ItemStack, val look: Any?, val caption: Component?, val error: String? = null)
 
     /** The edit's token for the draft preview. */
-    private fun tokenOf(text: String) = Integer.toHexString(text.hashCode()) + ":" + text.length
+    private fun tokenOf(text: String): String {
+        tokenCache?.let { (t, k) -> if (t === text || t == text) return k }
+        return (Integer.toHexString(text.hashCode()) + ":" + text.length).also { tokenCache = text to it }
+    }
+
+    private var tokenCache: Pair<String, String>? = null
 
     /**
      * The saved card when nothing is edited; otherwise the card as the edit makes it (from the server's draft preview),
@@ -1652,6 +1680,7 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
     private var previewText = ""
     private var previewChangedAt = 0
     private var previewAsked = ""
+    private var previewSentAt = 0
 
     private fun askDraftPreview() {
         val e = ClientEditor
@@ -1663,12 +1692,15 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
             previewChangedAt = ticks
             return
         }
+        // One at a time; a reply that never came (an error on the server, a lost connection) stops waiting after 5 s.
+        if (e.previewsSent > e.previewsBack && ticks - previewSentAt > 100) e.previewsBack = e.previewsSent
         if (ticks - previewChangedAt < 8 || e.previewsSent > e.previewsBack || text.length > MAX_PREVIEW) return
         val token = tokenOf(text)
         val ask = "${e.folder}|$id|$token"
         if (ask == previewAsked || (e.draftKey == "${e.folder}|$id" && e.draftToken == token)) return
         if (e.send("preview", id = id, body = "$token\n$text")) {
             previewAsked = ask
+            previewSentAt = ticks
             e.previewsSent++
         }
     }
@@ -1713,7 +1745,7 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         g.pose().popPose()
         g.disableScissor()
         // Clipped: hover for the whole card.
-        if (r.contains(mx.toDouble(), my.toDouble()) && (lines.size * 10 + 8) * scale > availH) {
+        if (r.contains(mx.toDouble(), my.toDouble()) && (scale < 1f || (lines.size * 10 + 8) * scale > availH)) {
             withLook(shown.look) { g.renderTooltip(font, shown.stack, mx, my) }
         }
     }

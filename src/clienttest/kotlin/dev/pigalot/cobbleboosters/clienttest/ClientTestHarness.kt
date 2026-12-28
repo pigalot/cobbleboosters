@@ -965,8 +965,21 @@ object ClientTestHarness : ClientModInitializer {
             }
             shot(mc, "13t_editor_draft_preview")
             screen.pinPreviewForTest()
-            screen.children().filterIsInstance<net.minecraft.client.gui.components.EditBox>().firstOrNull { it.value == "Kanto Draft Professor" }?.value =
-                "Kanto Professor"
+            // A folder change keeps the edit too.
+            screen.openElsewhereForTest("set", "cbclient:kanto_starters")
+            true
+        }
+        step("editor draft folder away", 15) { mc ->
+            val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
+            if (dev.pigalot.cobbleboosters.client.ClientEditor.folder != "set") results += "FAIL editor draft folder: didn't change folder"
+            screen.openElsewhereForTest("trainer_card", "cbclient:kanto_professor")
+            true
+        }
+        step("editor draft folder back", 15) { mc ->
+            val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
+            val box = screen.children().filterIsInstance<net.minecraft.client.gui.components.EditBox>().firstOrNull { it.value == "Kanto Draft Professor" }
+            if (box == null) results += "FAIL editor draft folder: the edit wasn't kept across a folder change"
+            box?.value = "Kanto Professor"
             true
         }
         // Sub-forms: an effect's set gate opens as a form; a pool's selector as the selector builder, with its species count.

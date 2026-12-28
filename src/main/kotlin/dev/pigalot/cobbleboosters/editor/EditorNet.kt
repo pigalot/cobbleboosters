@@ -320,6 +320,23 @@ object EditorNet {
         } catch (e: Exception) {
             return fail("not JSON yet")
         }
+        if (folder !in PREVIEW_FOLDERS) return fail("no preview for $folder")
+        try {
+            draftPreviewOf(player, folder, id, json, o)
+        } catch (e: Exception) {
+            fail("can't be shown: $e")
+        } catch (e: StackOverflowError) {
+            fail("nested too deep")
+        }
+    }
+
+    private val PREVIEW_FOLDERS = setOf("trainer_card", "item_card", "meta_card", "booster")
+
+    private fun draftPreviewOf(player: ServerPlayer, folder: String, id: ResourceLocation, json: com.google.gson.JsonElement, o: JsonObject) {
+        fun fail(why: String) {
+            o.addProperty("error", why.take(300))
+            send(player, "preview", o)
+        }
         val built = EditorService.preview(folder, id, json) ?: return fail("can't be built")
         val set = built.set
         val buf = io.netty.buffer.Unpooled.buffer()
