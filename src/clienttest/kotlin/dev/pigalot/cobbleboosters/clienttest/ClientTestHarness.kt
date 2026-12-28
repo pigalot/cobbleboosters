@@ -929,6 +929,46 @@ object ClientTestHarness : ClientModInitializer {
             screen.resize(mc, mc.window.guiScaledWidth, mc.window.guiScaledHeight)
             true
         }
+        // Drafts: an edit is kept when another entry opens (no popup) and put back on coming back; the preview follows it.
+        step("editor draft edit", 5) { mc ->
+            val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
+            val name = screen.children().filterIsInstance<net.minecraft.client.gui.components.EditBox>().firstOrNull { it.value == "Kanto Professor" }
+            if (name == null) {
+                results += "FAIL editor draft: no name box"
+                return@step true
+            }
+            name.value = "Kanto Draft Professor"
+            screen.openForTest("cbclient:clan_crest")
+            if (screen.overlayForTest()) results += "FAIL editor draft: switching entries asked"
+            true
+        }
+        step("editor draft away", 10) { mc ->
+            val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
+            if (dev.pigalot.cobbleboosters.client.ClientEditor.id != "cbclient:clan_crest") results += "FAIL editor draft: clan_crest didn't open"
+            if (!screen.draftedForTest("cbclient:kanto_professor")) results += "FAIL editor draft: kanto_professor's edit not kept"
+            screen.openForTest("cbclient:kanto_professor")
+            true
+        }
+        step("editor draft back", 40) { mc ->
+            val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
+            if (screen.children().filterIsInstance<net.minecraft.client.gui.components.EditBox>().none { it.value == "Kanto Draft Professor" }) {
+                results += "FAIL editor draft: the edit wasn't put back"
+            }
+            screen.pinPreviewForTest()
+            true
+        }
+        step("editor draft preview shot", 5) { mc ->
+            val screen = mc.screen as dev.pigalot.cobbleboosters.client.EditorScreen
+            val caption = screen.previewCaptionForTest()
+            if (caption != net.minecraft.network.chat.Component.translatable("screen.cobbleboosters.editor.preview.draft").string) {
+                results += "FAIL editor draft preview: caption '$caption'"
+            }
+            shot(mc, "13t_editor_draft_preview")
+            screen.pinPreviewForTest()
+            screen.children().filterIsInstance<net.minecraft.client.gui.components.EditBox>().firstOrNull { it.value == "Kanto Draft Professor" }?.value =
+                "Kanto Professor"
+            true
+        }
         // Other GUI scales: 960×540 (dock: preview, problems, Tools and History beside the form) and 640×360 (preview column).
         step("editor scale 2", 5) { mc ->
             editorScaleBefore = mc.options.guiScale().get()

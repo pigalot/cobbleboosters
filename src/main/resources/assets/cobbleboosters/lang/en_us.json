@@ -618,5 +618,11 @@
   "screen.cobbleboosters.editor.pick_short": "Pick an entry ▾",
   "screen.cobbleboosters.editor.tools.all": "All ▾",
   "screen.cobbleboosters.editor.tools.common": "any folder",
-  "screen.cobbleboosters.editor.tools.confirm": "Run with confirm"
+  "screen.cobbleboosters.editor.tools.confirm": "Run with confirm",
+  "screen.cobbleboosters.editor.popup.drafts": "Unsaved edits in %s entries: %s",
+  "screen.cobbleboosters.editor.popup.review": "Go to one",
+  "screen.cobbleboosters.editor.popup.discard_all": "Discard all and close",
+  "screen.cobbleboosters.editor.conflict.by": "⚠ Changed by %s while you were editing",
+  "screen.cobbleboosters.editor.preview.draft": "your edit",
+  "screen.cobbleboosters.editor.preview.updating": "updating…"
 }

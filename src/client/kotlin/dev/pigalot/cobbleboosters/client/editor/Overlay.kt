@@ -197,6 +197,8 @@ class FolderDropdown(
     private val anchorW: Int,
     private val groups: List<Pair<Component, List<String>>>,
     private val current: String,
+    /** The text of a row (the folder name, with counts say). */
+    private val label: (String) -> String = { it },
     private val onPick: (String) -> Unit,
 ) : Overlay(font) {
     private val rowH = 11
@@ -230,7 +232,7 @@ class FolderDropdown(
             }
             val over = mouseX >= x && mouseX < x + w && mouseY >= ry && mouseY < ry + rowH
             if (folder == sel || over) g.fill(x, ry, x + w, ry + rowH, if (over) 0x60FFFFFF else 0x40FFFFFF)
-            g.drawString(font, font.plainSubstrByWidth(folder, w - 14), x + 11, ry + 2, if (folder == current) 0xFFD050 else 0xFFFFFF, false)
+            g.drawString(font, font.plainSubstrByWidth(label(folder), w - 14), x + 11, ry + 2, if (folder == current) 0xFFD050 else 0xFFFFFF, false)
         }
     }
 

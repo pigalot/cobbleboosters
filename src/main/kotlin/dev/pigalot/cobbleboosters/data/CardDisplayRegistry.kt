@@ -282,7 +282,7 @@ object CardDisplayRegistry {
         )
     }
 
-    private fun customDisplay(t: TrainerCardDefinition) = TrainerDisplay(
+    fun customDisplay(t: TrainerCardDefinition) = TrainerDisplay(
         t.id,
         t.name ?: "",
         t.category,
@@ -349,13 +349,22 @@ object CardDisplayRegistry {
 
     fun effect(id: ResourceLocation) = effects[id]
 
-    fun trainer(id: ResourceLocation) = trainers[id]
+    /**
+     * The editor's draft preview: a card or booster's look from an unsaved edit, used in place of the synced one while
+     * the preview draws (client render thread only; null otherwise).
+     */
+    @Volatile
+    var draft: Any? = null
 
-    fun itemCard(id: ResourceLocation) = itemCards[id]
+    private fun draftTrainer(id: ResourceLocation) = (draft as? TrainerDisplay)?.takeIf { it.id == id }
+
+    fun trainer(id: ResourceLocation) = draftTrainer(id) ?: trainers[id]
+
+    fun itemCard(id: ResourceLocation) = draftTrainer(id) ?: itemCards[id]
 
     fun rarity(id: ResourceLocation) = rarities[id]
 
-    fun booster(id: ResourceLocation) = boosters[id]
+    fun booster(id: ResourceLocation) = (draft as? BoosterDisplay)?.takeIf { it.id == id } ?: boosters[id]
 
     fun rarityName(id: ResourceLocation): MutableComponent =
         Component.translatableWithFallback("${CobbleBoosters.MOD_ID}.rarity.${id.namespace}.${id.path}", id.path)

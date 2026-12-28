@@ -205,6 +205,21 @@ object EditorService {
         return apply(who, "undo", changes.map { Triple(it.folder, it.id, it.before) }, emptyMap(), undoes = batch)
     }
 
+    /**
+     * The data as it would be with [json] as [folder] entry [id] (nothing saved or checked), for the screen's draft
+     * preview; null if it can't be built.
+     */
+    fun preview(folder: String, id: ResourceLocation, json: JsonElement): CardDataManager.Loaded? {
+        if (folder !in CardDataManager.FOLDERS || !json.isJsonObject || !EditorLayer.safeId(id)) return null
+        val layer = EditorLayer.files.mapValues { HashMap(it.value) }.toMutableMap()
+        layer.getOrPut(folder) { HashMap() }[id] = json
+        return try {
+            CardDataManager.rebuild(CardDataManager.datapackRaw, CardDataManager.readErrors, layer.filterValues { it.isNotEmpty() }, log = false)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     private fun apply(
         who: String,
         action: String,

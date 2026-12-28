@@ -182,12 +182,24 @@ object EditorNet {
             o.addProperty("broken", folder to id.toString() in broken)
             a.add(o)
         }
+        // Entries and edits in every folder, for the folder dropdown.
+        val counts = JsonObject()
+        for (f in CardDataManager.FOLDERS) {
+            counts.add(
+                f,
+                JsonArray().apply {
+                    add(EditorService.ids(f).size)
+                    add(EditorLayer.files[f]?.size ?: 0)
+                },
+            )
+        }
         send(
             player,
             "list",
             JsonObject().apply {
                 addProperty("folder", folder)
                 add("entries", a)
+                add("counts", counts)
             }
         )
     }
@@ -203,6 +215,8 @@ object EditorNet {
         o.addProperty("pack", EditorService.datapack(folder, id) != null)
         o.addProperty("edited", EditorLayer.get(folder, id) != null)
         o.addProperty("saved", saved)
+        // Who changed it last (the conflict line names them).
+        EditorService.lastChange(folder, id)?.let { o.addProperty("by", it.who) }
         preview(player, folder, id)?.let { o.addProperty("preview", it) }
         // Load errors naming this id (the whole id, not a longer one starting with it).
         val named = Regex("(^|\\s)" + Regex.escape(id.toString()) + "($|[:\\s])")
@@ -284,6 +298,73 @@ object EditorNet {
         return net.minecraft.world.item.ItemStack.CODEC.encodeStart(ops, stack).result().orElse(null)?.toString()
     }
 
+    /**
+     * The screen's draft preview: [body] is "<token>\n<json>". Builds the data with the unsaved JSON in place (nothing is
+     * saved) and sends the card as it would look, with its look encoded, or why it can't be shown.
+     */
+    private fun draftPreview(player: ServerPlayer, folder: String, id: ResourceLocation, body: String) {
+        val o = JsonObject()
+        o.addProperty("folder", folder)
+        o.addProperty("id", id.toString())
+        o.addProperty("token", body.substringBefore('\n'))
+        fun fail(why: String) {
+            o.addProperty("error", why.take(300))
+            send(player, "preview", o)
+        }
+        val json = try {
+            JsonParser.parseString(body.substringAfter('\n'))
+        } catch (e: Exception) {
+            return fail("not JSON yet")
+        }
+        val built = EditorService.preview(folder, id, json) ?: return fail("can't be built")
+        val set = built.set
+        val buf = io.netty.buffer.Unpooled.buffer()
+        val stack = when (folder) {
+            "trainer_card", "item_card", "meta_card" -> {
+                val kind = when (folder) {
+                    "trainer_card" -> dev.pigalot.cobbleboosters.card.CustomCardKind.TRAINER
+                    "item_card" -> dev.pigalot.cobbleboosters.card.CustomCardKind.ITEM
+                    else -> dev.pigalot.cobbleboosters.card.CustomCardKind.META
+                }
+                val def = when (kind) {
+                    dev.pigalot.cobbleboosters.card.CustomCardKind.TRAINER -> set.trainerCards[id]
+                    dev.pigalot.cobbleboosters.card.CustomCardKind.ITEM -> set.itemCards[id]
+                    dev.pigalot.cobbleboosters.card.CustomCardKind.META -> built.economy.metaTrainerCards[id]
+                }
+                def?.let {
+                    dev.pigalot.cobbleboosters.data.TrainerDisplay.STREAM_CODEC.encode(
+                        buf,
+                        dev.pigalot.cobbleboosters.data.CardDisplayRegistry.customDisplay(it)
+                    )
+                    o.addProperty("look", "trainer")
+                    dev.pigalot.cobbleboosters.card.TrainerCardItem.stack(dev.pigalot.cobbleboosters.card.TrainerCardData.of(it), kind)
+                }
+            }
+            "booster" -> set.boosters[id]?.let { b ->
+                val species = runCatching { dev.pigalot.cobbleboosters.booster.SpeciesCatalog.all }.getOrDefault(emptyList())
+                val cover = dev.pigalot.cobbleboosters.booster.BoosterOpener(set).cover(b, species)?.toString() ?: ""
+                dev.pigalot.cobbleboosters.data.BoosterDisplay.STREAM_CODEC.encode(
+                    buf,
+                    dev.pigalot.cobbleboosters.data.BoosterDisplay(b.id, b.name ?: "", b.color, b.cardCount, cover),
+                )
+                o.addProperty("look", "booster")
+                dev.pigalot.cobbleboosters.booster.BoosterPackItem.stack(id)
+            }
+            else -> return fail("no preview for $folder")
+        }
+        if (stack == null) {
+            // Left out of the data: say why (its first load error).
+            val named = Regex("(^|\\s)" + Regex.escape(id.toString()) + "($|[:\\s])")
+            return fail(built.errors.firstOrNull { named.containsMatchIn(it) } ?: "not in the data")
+        }
+        val bytes = ByteArray(buf.readableBytes())
+        buf.readBytes(bytes)
+        o.addProperty("display", java.util.Base64.getEncoder().encodeToString(bytes))
+        val ops = player.server.registryAccess().createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE)
+        net.minecraft.world.item.ItemStack.CODEC.encodeStart(ops, stack).result().orElse(null)?.let { o.addProperty("stack", it.toString()) }
+        send(player, "preview", o)
+    }
+
     fun handle(player: ServerPlayer, p: EditorRequestPayload) {
         if (!allowed(player)) return
         val who = player.gameProfile.name
@@ -331,6 +412,7 @@ object EditorNet {
             }
             "refresh_cards" -> result(player, true, listOf("${CardWalker.refresh(player.server)} cards updated"))
             "tool" -> tool(player, p.body)
+            "preview" -> needId()?.let { draftPreview(player, p.folder, it, p.body) }
         }
     }
 }

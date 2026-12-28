@@ -60,6 +60,25 @@ object ClientEditor {
     /** The open entry as a card stack (trainer, item, meta cards and boosters), for the preview. */
     var preview: net.minecraft.world.item.ItemStack = net.minecraft.world.item.ItemStack.EMPTY
 
+    /** Who changed the open entry last ("" if no one has through the editor). */
+    var by = ""
+
+    /** Entries and edits per folder, for the folder dropdown. */
+    var counts: Map<String, Pair<Int, Int>> = emptyMap()
+
+    // The draft preview: the card as the unsaved edit would make it, for "<folder>|<id>" and the edit's token.
+    var draftKey = ""
+    var draftToken = ""
+    var draftStack: net.minecraft.world.item.ItemStack = net.minecraft.world.item.ItemStack.EMPTY
+
+    /** Its look (a TrainerDisplay or BoosterDisplay), used in place of the synced one while the preview draws. */
+    var draftLook: Any? = null
+
+    /** Why the edit can't be previewed, or null. */
+    var draftError: String? = null
+    var previewsSent = 0
+    var previewsBack = 0
+
     /** The last Tools command's output. */
     var toolLines: List<String> = emptyList()
     var toolOk = true
@@ -128,6 +147,29 @@ object ClientEditor {
                     val e = it.asJsonObject
                     Entry(e.get("id").asString, e.get("pack").asBoolean, e.get("edited").asBoolean, e.get("off").asBoolean, e.get("broken")?.asBoolean == true)
                 }
+                o.getAsJsonObject("counts")?.let { c ->
+                    counts = c.entrySet().associate { (k, v) -> k to (v.asJsonArray[0].asInt to v.asJsonArray[1].asInt) }
+                }
+            }
+            "preview" -> {
+                previewsBack++
+                if (o.get("folder").asString == folder && o.get("id").asString == id) {
+                    draftKey = "$folder|$id"
+                    draftToken = o.get("token").asString
+                    draftError = o.get("error")?.asString
+                    draftStack = o.get("stack")?.asString?.let(::decodeStack) ?: net.minecraft.world.item.ItemStack.EMPTY
+                    draftLook = try {
+                        val buf = io.netty.buffer.Unpooled.wrappedBuffer(java.util.Base64.getDecoder().decode(o.get("display")?.asString ?: ""))
+                        when (o.get("look")?.asString) {
+                            "trainer" -> dev.pigalot.cobbleboosters.data.TrainerDisplay.STREAM_CODEC.decode(buf)
+                            "booster" -> dev.pigalot.cobbleboosters.data.BoosterDisplay.STREAM_CODEC.decode(buf)
+                            else -> null
+                        }
+                    } catch (e: Exception) {
+                        null
+                    }
+                    if (draftError == null && draftStack.isEmpty) draftError = "can't be shown"
+                }
             }
             "entry" -> if (o.get("folder").asString == folder) entry(o)
             "history" -> history = o.getAsJsonArray("changes").map {
@@ -173,6 +215,7 @@ object ClientEditor {
         edited = o.get("edited").asBoolean
         errors = o.getAsJsonArray("errors").map { it.asString }
         saved = o.get("saved")?.asBoolean == true
+        by = o.get("by")?.asString.orEmpty()
         preview = o.get("preview")?.asString?.let(::decodeStack) ?: net.minecraft.world.item.ItemStack.EMPTY
         loadedJson = json
     }
@@ -189,6 +232,7 @@ object ClientEditor {
 
     fun clearEntry() {
         preview = net.minecraft.world.item.ItemStack.EMPTY
+        by = ""
         id = null
         json = ""
         loadedJson = ""
@@ -302,6 +346,22 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
 
     /** The entry changed on the server while this screen held unsaved changes. */
     private var serverMoved = false
+
+    /** An unsaved edit left for another entry: kept while the screen is open, put back on coming back. */
+    private data class EntryDraft(val folder: String, val id: String, val text: String, val base: String, val fingerprint: String)
+
+    /** By "<folder>|<id>". */
+    private val entryDrafts = LinkedHashMap<String, EntryDraft>()
+
+    /** The folder and id of the entry in the form ([editingJsonFor] is cleared while another is on its way). */
+    private var editingFolder = ""
+    private var editingId: String? = null
+
+    /** The open entry has an edit that isn't saved (or a conflict). */
+    private fun dirty() = ClientEditor.id != null && (unsaved() || serverMoved)
+
+    /** [id] in the open folder has an unsaved edit (kept, or open now). */
+    private fun drafted(id: String) = entryDrafts.containsKey("${ClientEditor.folder}|$id") || (id == ClientEditor.id && dirty())
 
     private val rowH = 11
 
@@ -743,11 +803,14 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
                 search.value,
                 { q ->
                     if (search.value != q) search.value = q
-                    rows().map { r -> r.entry?.let { EntryRow(it.id, r.text, mark(it).first, mark(it).second) } ?: EntryRow(null, r.text, "", 0x909090) }
+                    rows().map { r ->
+                        r.entry?.let { EntryRow(it.id, r.text + if (drafted(it.id)) " ●" else "", mark(it).first, mark(it).second) }
+                            ?: EntryRow(null, r.text, "", 0x909090)
+                    }
                 },
                 ClientEditor.id,
                 { q -> search.value = q },
-            ) { id -> if (id != ClientEditor.id) guard { openEntry(id) } },
+            ) { id -> if (id != ClientEditor.id) leave { openEntry(id) } },
         )
     }
 
@@ -764,7 +827,8 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
                 l.folder.w.coerceAtLeast(132),
                 groups + if (rest.isEmpty()) emptyList() else listOf(Component.translatable("screen.cobbleboosters.editor.folder.group.other") to rest),
                 ClientEditor.folder,
-            ) { f -> if (f != ClientEditor.folder) guard { setFolder(f) } },
+                ::folderRowLabel,
+            ) { f -> if (f != ClientEditor.folder) leave { setFolder(f) } },
         )
     }
 
@@ -792,7 +856,7 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         }
     }
 
-    private fun askNew() = guard {
+    private fun askNew() = leave {
         val e = ClientEditor
         val ns = (e.id ?: e.entries.firstOrNull()?.id)?.substringBefore(':', "") ?: ""
         open(
@@ -841,15 +905,38 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
 
     /** Puts the server's copy of the open entry in the form and the box. */
     private fun take(e: ClientEditor) {
+        // Leaving an entry with an unsaved edit: keep it to come back to (a new entry is asked about before this).
+        val leaving = editingId
+        if (leaving != null && (leaving != e.id || editingFolder != e.folder) && boxFingerprint != "none" && (unsaved() || serverMoved)) {
+            entryDrafts["$editingFolder|$leaving"] = EntryDraft(editingFolder, leaving, current(), boxBase, boxFingerprint)
+        }
         box.setValue(e.json)
         form.folder = e.folder
         // A file that isn't a JSON object (or no file) opens as JSON only.
         formUsable = form.load(e.json, keepScroll = editingJsonFor == e.id && e.id != null)
         editingJsonFor = e.id
+        editingFolder = e.folder
+        editingId = e.id
         boxBase = e.loadedJson
         boxFingerprint = e.fingerprint
         serverMoved = false
+        // Back to an entry with a kept edit: put it back, against the copy it started from (a conflict if that moved).
+        e.id?.let { entryDrafts.remove("${e.folder}|$it") }?.let { d ->
+            box.setValue(d.text)
+            formUsable = form.load(d.text, keepScroll = false)
+            boxBase = d.base
+            boxFingerprint = d.fingerprint
+            serverMoved = d.fingerprint != e.fingerprint
+        }
         if (this::saveButton.isInitialized) applyView()
+    }
+
+    /**
+     * Runs [action], which opens another entry or folder. The open entry's unsaved edit is kept (see [take]), so this
+     * only asks for a new entry, which has no server copy to come back to.
+     */
+    private fun leave(action: () -> Unit) {
+        if (ClientEditor.id != null && boxFingerprint == "none" && unsaved()) guard(action) else action()
     }
 
     /** Sends the edit; false if it wasn't sent (no entry, or not JSON). */
@@ -974,7 +1061,37 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         return super.charTyped(codePoint, modifiers)
     }
 
-    override fun onClose() = guard { super.onClose() }
+    override fun onClose() {
+        val kept = entryDrafts.values.toList()
+        if (kept.isEmpty()) return guard { super.onClose() }
+        // Edits kept for other entries (and maybe this one): go to one, or drop them all.
+        val names = (listOfNotNull(ClientEditor.id?.takeIf { dirty() }) + kept.map { it.id }).map { it.substringAfter(':') }
+        val list = names.take(4).joinToString(", ") + if (names.size > 4) ", …" else ""
+        open(
+            ChoicePopup(
+                font,
+                Component.translatable("screen.cobbleboosters.editor.popup.drafts", names.size, list),
+                listOf(
+                    Component.translatable("screen.cobbleboosters.editor.popup.review") to {
+                        val d = kept.first()
+                        leave { openElsewhere(d.folder, d.id) }
+                    },
+                    Component.translatable("screen.cobbleboosters.editor.popup.discard_all") to {
+                        entryDrafts.clear()
+                        super.onClose()
+                    },
+                    Component.translatable("screen.cobbleboosters.editor.popup.cancel") to {},
+                ),
+            ),
+        )
+    }
+
+    /** A folder dropdown row: name, entries, edits, and unsaved edits here. */
+    private fun folderRowLabel(f: String): String {
+        val (n, edits) = ClientEditor.counts[f] ?: return f
+        val drafts = entryDrafts.values.count { it.folder == f } + if (f == ClientEditor.folder && dirty()) 1 else 0
+        return "$f  $n" + (if (edits > 0) " · ✎$edits" else "") + if (drafts > 0) " · ●$drafts" else ""
+    }
 
     private var drafts: Pair<String, String>? = null
     private var toolDraft: String? = null
@@ -987,6 +1104,8 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
 
     override fun tick() {
         val e = ClientEditor
+        ticks++
+        askDraftPreview()
         if (resultsSeen != e.results) {
             resultsSeen = e.results
             // The unsaved popup's Save: go on once that save's own result is in, and only if it was accepted.
@@ -1063,7 +1182,7 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         if (l.contains(mouseX, mouseY) && !(previewPinned && previewIcon() != null)) {
             val i = ((mouseY - l.y) / rowH).toInt() + scroll
             rows().getOrNull(i)?.entry?.let { entry ->
-                if (entry.id != ClientEditor.id) guard { openEntry(entry.id) }
+                if (entry.id != ClientEditor.id) leave { openEntry(entry.id) }
                 return true
             }
         }
@@ -1153,11 +1272,14 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         }
         // Under 640 wide the preview is an icon in the tab row; hover for the card.
         previewIcon()?.let { (px, py) ->
-            g.renderItem(e.preview, px, py)
+            val shown = shownPreview()
             val pinned = previewPinned && !layout.narrow
-            if (pinned) g.fill(px - 1, py + 16, px + 17, py + 17, 0xFFFFFFFF.toInt())
             val over = mx >= px && mx < px + 16 && my >= py && my < py + 16
-            if (over && !pinned) g.renderTooltip(font, e.preview, mx, my)
+            withLook(shown.look) {
+                g.renderItem(shown.stack, px, py)
+                if (over && !pinned) g.renderTooltip(font, shown.stack, mx, my)
+            }
+            if (pinned) g.fill(px - 1, py + 16, px + 17, py + 17, 0xFFFFFFFF.toInt())
             // Click pins it in place of the list (not narrow: there is no list); again to bring the list back.
             if (!layout.narrow) hits += EditorLayout.Rect(px, py, 16, 16) to { previewPinned = !previewPinned }
         }
@@ -1173,6 +1295,18 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
 
     /** Narrow: opens the entry dropdown; for tests. */
     fun openEntriesForTest() = openEntries()
+
+    /** Opens [id] in this folder as a list click does; for tests. */
+    fun openForTest(id: String) = leave { openEntry(id) }
+
+    /** Whether a popup or dropdown is open; for tests. */
+    fun overlayForTest() = overlay != null
+
+    /** Whether [id] has an unsaved edit kept or open; for tests. */
+    fun draftedForTest(id: String) = drafted(id)
+
+    /** The preview's caption ("" for none); for tests. */
+    fun previewCaptionForTest() = shownPreview().caption?.string ?: ""
 
     /** Clicks the preview icon (pins the preview over the list); for tests. False if there is no icon. */
     fun pinPreviewForTest(): Boolean {
@@ -1197,7 +1331,7 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
     /** Where the preview icon is drawn (under 640 wide, with a preview), for hover; null when it isn't shown. */
     fun previewIcon(): Pair<Int, Int>? {
         if (layout.sections.any { EditorLayout.Panel.PREVIEW in it.panels }) return null
-        if (ClientEditor.preview.isEmpty || ClientEditor.id == null) return null
+        if (ClientEditor.id == null || shownPreview().stack.isEmpty) return null
         val right = layout.tabs.right - (if (layout.dockPossible && dockFolded) 24 else 0)
         return Pair(right - 18, layout.tabs.y + 2)
     }
@@ -1217,8 +1351,10 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
             if (entry.id == ClientEditor.id) g.fill(l.x, y, l.right, y + rowH, 0x60FFFFFF)
             val (mark, color) = mark(entry)
             g.drawString(font, mark, l.x + 2, y + 2, color, false)
-            val room = l.w - 14
+            val kept = drafted(entry.id)
+            val room = l.w - 14 - if (kept) 8 else 0
             g.drawString(font, font.plainSubstrByWidth(r.text, room), l.x + 12, y + 2, color, false)
+            if (kept) g.drawString(font, "●", l.right - 8, y + 2, 0xFFD050, false)
             if (mx >= l.x && mx < l.right && my >= y && my < y + rowH && font.width(r.text) > room) hover = entry.id
         }
         if (list.isEmpty()) g.drawString(font, "…", l.x + 4, l.y + 2, 0x909090, false)
@@ -1345,7 +1481,17 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
             hits += EditorLayout.Rect(bx, r.y, w, r.h) to { action() }
             right = bx - 4
         }
-        val text = Component.translatable("screen.cobbleboosters.editor.conflict").string
+        val by = ClientEditor.by
+        val text = (
+            if (by.isNotEmpty()) {
+                Component.translatable(
+                    "screen.cobbleboosters.editor.conflict.by",
+                    by
+                )
+            } else {
+                Component.translatable("screen.cobbleboosters.editor.conflict")
+            }
+            ).string
         g.drawString(font, font.plainSubstrByWidth(text, right - r.x - 2), r.x, r.y + 2, 0xFF6060, false)
     }
 
@@ -1446,29 +1592,113 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
     }
 
     /** The card as players see it, drawn in place and clipped to its panel. */
+    /** What the preview shows: the stack, the look to draw it with (a draft's), and a caption. */
+    private data class Shown(val stack: net.minecraft.world.item.ItemStack, val look: Any?, val caption: Component?, val error: String? = null)
+
+    /** The edit's token for the draft preview. */
+    private fun tokenOf(text: String) = Integer.toHexString(text.hashCode()) + ":" + text.length
+
+    /**
+     * The saved card when nothing is edited; otherwise the card as the edit makes it (from the server's draft preview),
+     * an older draft while a new one is on its way, or the saved card with why the edit can't be shown.
+     */
+    private fun shownPreview(): Shown {
+        val e = ClientEditor
+        if (!unsaved()) return Shown(e.preview, null, null)
+        val mine = e.draftKey == "${e.folder}|${e.id}"
+        val fresh = mine && e.draftToken == tokenOf(current())
+        return when {
+            fresh && e.draftError != null ->
+                Shown(e.preview, null, Component.translatable("screen.cobbleboosters.editor.preview.saved"), e.draftError)
+            fresh -> Shown(e.draftStack, e.draftLook, Component.translatable("screen.cobbleboosters.editor.preview.draft"))
+            mine && !e.draftStack.isEmpty -> Shown(e.draftStack, e.draftLook, Component.translatable("screen.cobbleboosters.editor.preview.updating"))
+            else -> Shown(e.preview, null, Component.translatable("screen.cobbleboosters.editor.preview.saved"))
+        }
+    }
+
+    /** Draws with a draft's look in place of the synced one (cards and boosters are drawn from it by id). */
+    private inline fun <T> withLook(look: Any?, draw: () -> T): T {
+        dev.pigalot.cobbleboosters.data.CardDisplayRegistry.draft = look
+        return try {
+            draw()
+        } finally {
+            dev.pigalot.cobbleboosters.data.CardDisplayRegistry.draft = null
+        }
+    }
+
+    // The draft preview's requests: sent once the edit has been still for a moment, one at a time.
+    private var ticks = 0
+    private var previewText = ""
+    private var previewChangedAt = 0
+    private var previewAsked = ""
+
+    private fun askDraftPreview() {
+        val e = ClientEditor
+        val id = e.id ?: return
+        if (!hasPreview() || !unsaved()) return
+        val text = current()
+        if (text != previewText) {
+            previewText = text
+            previewChangedAt = ticks
+            return
+        }
+        if (ticks - previewChangedAt < 8 || e.previewsSent > e.previewsBack || text.length > MAX_PREVIEW) return
+        val token = tokenOf(text)
+        val ask = "${e.folder}|$id|$token"
+        if (ask == previewAsked || (e.draftKey == "${e.folder}|$id" && e.draftToken == token)) return
+        if (e.send("preview", id = id, body = "$token\n$text")) {
+            previewAsked = ask
+            e.previewsSent++
+        }
+    }
+
     private fun renderPreview(g: GuiGraphics, r: EditorLayout.Rect, mx: Int, my: Int) {
         val e = ClientEditor
-        if (e.preview.isEmpty || e.id == null) {
+        val shown = shownPreview()
+        if (shown.stack.isEmpty || e.id == null) {
             g.drawString(font, "—", r.x + 2, r.y + 2, 0x909090, false)
             return
         }
-        g.renderItem(e.preview, r.x + 2, r.y)
-        val caption = if (unsaved()) Component.translatable("screen.cobbleboosters.editor.preview.saved") else null
-        caption?.let { g.drawString(font, font.substrByWidth(it, r.w - 22).string, r.x + 22, r.y + 4, 0xA0A0A0, false) }
-        val key = Pair(e.revision, r.w)
-        val lines = previewLines?.takeIf { it.first == key }?.second
-            ?: getTooltipFromItem(minecraft!!, e.preview).flatMap { font.split(it, (r.w - 12).coerceAtLeast(40)) }.also { previewLines = key to it }
+        withLook(shown.look) { g.renderItem(shown.stack, r.x + 2, r.y) }
+        shown.caption?.let { g.drawString(font, font.substrByWidth(it, r.w - 22).string, r.x + 22, r.y + 4, 0xA0A0A0, false) }
+        var top = r.y + 26
+        // Why the edit can't be shown, over the saved card.
+        shown.error?.let { err ->
+            for (line in font.split(Component.literal(err), r.w - 6).take(3)) {
+                g.drawString(font, line, r.x + 2, top - 6, 0xFF6060, false)
+                top += 10
+            }
+        }
+        val availW = (r.w - 12).coerceAtLeast(40)
+        val availH = (r.bottom - top - 2).coerceAtLeast(20)
+        val key = listOf(e.revision, r.w, availH, System.identityHashCode(shown.stack), shown.look)
+        val (scale, lines) = previewLines?.takeIf { it.first == key }?.second ?: withLook(shown.look) {
+            // Scaled to fit, wrapping wider as it shrinks, never under half size; past that it clips.
+            val raw = getTooltipFromItem(minecraft!!, shown.stack)
+            var fit = 1f to emptyList<net.minecraft.util.FormattedCharSequence>()
+            for (s in PREVIEW_SCALES) {
+                val split = raw.flatMap { font.split(it, (availW / s).toInt()) }
+                fit = s to split
+                if ((split.size * 10 + 8) * s <= availH) break
+            }
+            fit
+        }.also { previewLines = key to it }
         val tx = r.x + 6
-        val ty = r.y + 26
-        g.enableScissor(r.x, r.y + 18, r.right, r.bottom)
-        g.renderTooltip(font, lines, { _, _, _, _, _, _ -> org.joml.Vector2i(tx, ty) }, tx, ty)
+        g.enableScissor(r.x, top - 8, r.right, r.bottom)
+        g.pose().pushPose()
+        g.pose().translate(tx.toFloat(), top.toFloat(), 0f)
+        g.pose().scale(scale, scale, 1f)
+        withLook(shown.look) { g.renderTooltip(font, lines, { _, _, _, _, _, _ -> org.joml.Vector2i(0, 0) }, 0, 0) }
+        g.pose().popPose()
         g.disableScissor()
         // Clipped: hover for the whole card.
-        if (r.contains(mx.toDouble(), my.toDouble()) && lines.size * 10 + 12 > r.h - 18) g.renderTooltip(font, e.preview, mx, my)
+        if (r.contains(mx.toDouble(), my.toDouble()) && (lines.size * 10 + 8) * scale > availH) {
+            withLook(shown.look) { g.renderTooltip(font, shown.stack, mx, my) }
+        }
     }
 
-    /** The preview card's lines, by reply revision and panel width (building them every frame is wasteful). */
-    private var previewLines: Pair<Pair<Int, Int>, List<net.minecraft.util.FormattedCharSequence>>? = null
+    /** The preview card's lines and scale, by reply, size and what is shown (building them every frame is wasteful). */
+    private var previewLines: Pair<List<Any?>, Pair<Float, List<net.minecraft.util.FormattedCharSequence>>>? = null
 
     private var problemsScroll = 0
 
@@ -1511,7 +1741,7 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         if (others.isNotEmpty()) {
             add(Component.translatable("screen.cobbleboosters.editor.problems.all", others.map { it.folder to it.id }.distinct().size).string, 0xFFFFFF)
             for ((key, ps) in others.groupBy { it.folder to it.id }) {
-                add("${key.first} ${key.second}", 0xFFD050) { guard { openElsewhere(key.first, key.second) } }
+                add("${key.first} ${key.second}", 0xFFD050) { leave { openElsewhere(key.first, key.second) } }
                 // The message without the "<folder> <id>" it starts with (kept: "level gold: ...").
                 for (p in ps.take(3)) add("  " + p.message.removePrefix("${key.first} ${key.second}").removePrefix(":").trim(), 0xC08080)
             }
@@ -1654,7 +1884,7 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
             }
             // Click the row to open the entry it changed.
             if (c.id.isNotEmpty() && !(c.folder == e.folder && c.id == e.id)) {
-                hits += EditorLayout.Rect(r.x, y - 1, rowRight - r.x, pitch) to { guard { openElsewhere(c.folder, c.id) } }
+                hits += EditorLayout.Rect(r.x, y - 1, rowRight - r.x, pitch) to { leave { openElsewhere(c.folder, c.id) } }
                 if (overRow) g.renderTooltip(font, Component.translatable("screen.cobbleboosters.editor.history.open"), mx, my)
             }
             y += pitch
@@ -1703,6 +1933,12 @@ class EditorScreen : Screen(Component.translatable("screen.cobbleboosters.editor
         )
 
         /** Commands that are a dry run without `confirm`. */
+        /** Preview scales tried, largest first. */
+        private val PREVIEW_SCALES = listOf(1f, 0.9f, 0.8f, 0.7f, 0.6f, 0.5f)
+
+        /** Edits longer than this aren't sent for a draft preview. */
+        private const val MAX_PREVIEW = 200_000
+
         private val CONFIRMABLE = listOf("editor retire ", "reroll ")
 
         /** The last 10 commands run from Tools, while the game runs. */
